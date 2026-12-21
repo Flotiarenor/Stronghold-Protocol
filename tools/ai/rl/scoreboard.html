@@ -1,0 +1,1085 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>候选打分器看板 · Stronghold Protocol</title>
+<meta name="description" content="Stronghold Protocol AI 候选打分器看板：top-1① 阶梯、pairwise τ、漏怪代价、宽池 K 曲线与 pairwise 复核定论（K=5/6 没有任何变体显著为负，网络筛选不值）、数据规模与成本、已证否清单。">
+<style>
+:root{
+  --bg:#080d18;--panel:#0f1729;--panel2:#111c33;--line:#1e2a44;--line2:#243554;
+  --text:#e6edf7;--muted:#9fb2cd;--dim:#7488a5;--faint:#5b6d88;
+  --cyan:#38bdf8;--teal:#34d399;--amber:#fbbf24;--rose:#fb7185;--violet:#a78bfa;--slate:#94a3b8;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Code",Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;padding:0;color:var(--text);font-family:var(--sans);font-size:15px;line-height:1.65;
+  background:
+    radial-gradient(1100px 620px at 12% -12%,rgba(56,189,248,.16),transparent 58%),
+    radial-gradient(900px 560px at 92% -6%,rgba(52,211,153,.10),transparent 55%),
+    radial-gradient(900px 700px at 50% 112%,rgba(167,139,250,.08),transparent 60%),
+    var(--bg);
+  background-attachment:fixed;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:1220px;margin:0 auto;padding:34px 22px 64px}
+a{color:var(--cyan)}
+code{font-family:var(--mono);font-size:.88em;background:#0a1425;border:1px solid #1b2b46;border-radius:5px;padding:1px 5px;color:#b9d4f5;word-break:break-word}
+strong{color:#fff}
+.hero{
+  position:relative;border:1px solid var(--line2);border-radius:22px;padding:34px 36px 30px;
+  background:linear-gradient(135deg,rgba(17,31,56,.96),rgba(10,17,32,.96) 58%,rgba(13,24,42,.96));
+  box-shadow:0 24px 70px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.04);
+  overflow:hidden;
+}
+.hero::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(620px 240px at 88% 4%,rgba(56,189,248,.12),transparent 70%)}
+.kicker{display:flex;align-items:center;gap:10px;color:#8ec5e8;font-size:12px;letter-spacing:.16em;text-transform:uppercase;font-weight:700}
+.kicker .dot{width:8px;height:8px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 4px rgba(52,211,153,.14)}
+h1{margin:16px 0 0;font-size:clamp(30px,4.6vw,46px);line-height:1.18;letter-spacing:-.015em;font-weight:850;color:#f8fbff}
+h1 .thin{font-weight:500;color:#b8cbe4}
+.verdict{
+  margin:18px 0 0;font-size:clamp(19px,2.5vw,27px);line-height:1.5;font-weight:750;color:#f4f8ff;max-width:30em;
+  border-left:4px solid var(--amber);padding:4px 0 4px 18px;
+}
+.verdict .no{color:#fda4af}
+.verdict .maybe{color:#fde68a;white-space:nowrap}
+.verdict .yes{color:#86efac}
+.subverdict{margin:12px 0 0 22px;color:#9fb2cd;font-size:14.5px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #263b5c;background:#0c1729;color:#a9c0dd;border-radius:999px;padding:5px 12px;font-size:12.5px;white-space:nowrap}
+.chip b{color:#e6edf7;font-weight:650}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:24px}
+.kpi{border:1px solid #213453;background:rgba(9,16,30,.72);border-radius:14px;padding:14px 16px}
+.kpi .k{font-size:11.5px;letter-spacing:.08em;color:#8197b5;text-transform:uppercase;font-weight:700}
+.kpi .v{font-size:clamp(23px,2.5vw,30px);font-weight:850;line-height:1.25;margin-top:6px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.kpi .d{font-size:12px;color:#8296b3;margin-top:3px;line-height:1.55}
+.kpi.amber .v{color:var(--amber)}
+.kpi.cyan .v{color:var(--cyan)}
+.kpi.teal .v{color:var(--teal)}
+.kpi.rose .v{color:var(--rose)}
+
+.panel{
+  margin-top:24px;border:1px solid var(--line);border-radius:20px;padding:28px 30px 26px;
+  background:linear-gradient(180deg,rgba(16,27,49,.94),rgba(10,17,32,.94));
+  box-shadow:0 16px 46px rgba(0,0,0,.24);
+}
+.panel-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.panel-head .num{font-family:var(--mono);font-size:13px;font-weight:700;color:#0a1425;background:linear-gradient(135deg,#7dd3fc,#34d399);border-radius:8px;padding:3px 8px;letter-spacing:.03em}
+.panel-head h2{margin:0;font-size:clamp(20px,2.2vw,25px);line-height:1.32;letter-spacing:-.01em;font-weight:800;color:#f3f8ff}
+.tag{margin-left:auto;font-size:12px;font-weight:700;border:1px solid #2a4266;color:#9fd0f5;background:#0b1a2e;border-radius:999px;padding:4px 11px;white-space:nowrap}
+.lead{color:#b4c6de;margin:12px 0 0;font-size:15px;line-height:1.8;max-width:96ch}
+.lead b{color:#e9f2ff}
+.chart-wrap{margin-top:16px;overflow-x:auto;border:1px solid #1a2944;border-radius:14px;background:linear-gradient(180deg,#0b1528,#0a1324);padding:9px 8px 6px}
+.chart-wrap svg{display:block;width:100%;min-width:760px;height:auto}
+.chart-wrap.narrow svg{min-width:480px}
+.grid2{display:grid;grid-template-columns:1.3fr 1fr;gap:22px;align-items:center}
+.grid2-even{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-top:16px}
+.note{border:1px solid #1d2d4a;background:#0b1425;border-radius:13px;padding:14px 16px}
+.note h3{margin:0 0 6px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:#7f96b5;font-weight:800}
+.note p{margin:0;color:#b7c8df;font-size:13.5px;line-height:1.75}
+.note p + p{margin-top:6px}
+.note b{color:#eaf2ff}
+.note .hl-amber{color:var(--amber)}
+.note .hl-teal{color:var(--teal)}
+.note .hl-rose{color:var(--rose)}
+.fine{margin:16px 0 0;padding-top:12px;border-top:1px dashed #21324f;color:#7589a6;font-size:12.5px;line-height:1.8}
+.fine b{color:#9fb2cd;font-weight:650}
+
+.hero-num{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.hero-num .tau{font-family:var(--mono);font-size:clamp(40px,5vw,58px);font-weight:800;line-height:1;color:var(--amber);letter-spacing:-.02em}
+.hero-num .sub{color:#94a9c5;font-size:13.5px}
+.tau-copy p{margin:0 0 10px;color:#b7c8df;font-size:14px;line-height:1.8}
+.tau-copy p:last-child{margin-bottom:0}
+.pill-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.pill{display:inline-flex;align-items:baseline;gap:7px;border:1px solid #223756;background:#0a1628;border-radius:10px;padding:6px 11px;font-size:12.5px;color:#93a9c6}
+.pill b{font-family:var(--mono);font-size:14.5px;color:#f1f6ff;font-weight:750}
+
+.warn{
+  display:flex;gap:13px;align-items:flex-start;margin:16px 0 0;padding:14px 17px;border-radius:12px;
+  border:1px solid rgba(251,191,36,.42);border-left:4px solid var(--amber);
+  background:linear-gradient(90deg,rgba(251,191,36,.11),rgba(251,191,36,.04));
+  color:#fde68a;font-size:15px;line-height:1.7;font-weight:650;
+}
+.warn .icon{font-size:19px;line-height:1.25;color:var(--amber);flex:none}
+.warn small{display:block;margin-top:4px;color:#c8b98e;font-size:12.5px;font-weight:500;line-height:1.7}
+
+.settled{
+  display:flex;gap:13px;align-items:flex-start;margin:16px 0 0;padding:14px 17px;border-radius:12px;
+  border:1px solid rgba(52,211,153,.42);border-left:4px solid var(--teal);
+  background:linear-gradient(90deg,rgba(52,211,153,.11),rgba(52,211,153,.035));
+  color:#d5f5e6;font-size:15px;line-height:1.7;font-weight:650;
+}
+.settled .icon{font-size:19px;line-height:1.25;color:var(--teal);flex:none}
+.settled .no{color:#fda4af}
+.settled small{display:block;margin-top:4px;color:#a8c9bf;font-size:12.5px;font-weight:500;line-height:1.7}
+
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px;color:#93a9c6;font-size:12.5px;align-items:center}
+.legend .item{display:inline-flex;align-items:center;gap:7px}
+.legend .swatch{display:inline-block;width:22px;height:0;border-top:2px solid var(--slate)}
+.legend .swatch.dash{border-top:2px dashed #7b8daa}
+.legend .swatch.perfect{border-top:2px dashed var(--teal)}
+.legend .dot{display:inline-block;width:9px;height:9px;border-radius:50%}
+.legend .dot.red{background:var(--rose)}
+.legend .dot.amber{background:var(--amber)}
+.legend .dot.green{background:var(--teal)}
+
+.table-scroll{margin-top:14px;overflow-x:auto;border:1px solid #1c2c48;border-radius:12px;background:#0a1425}
+table{border-collapse:collapse;width:100%;font-size:13px;min-width:760px}
+th,td{padding:9px 11px;border-bottom:1px solid #182842;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left;padding-left:15px}
+th:last-child,td:last-child{padding-right:15px}
+thead th{background:#0d1a2f;color:#8198b7;font-size:11.5px;letter-spacing:.03em;font-weight:700;position:sticky;top:0}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:rgba(56,189,248,.035)}
+tr.row-tie td{background:rgba(251,191,36,.045)}
+tr.row-key td{background:rgba(56,189,248,.055)}
+td.bad{color:#fda4af;font-weight:650}
+td.good{color:#6ee7b7;font-weight:650}
+td.tie{color:#fde68a;font-weight:650}
+.re-delta{font-family:var(--mono);font-weight:750;font-size:13.5px}
+.re-delta.bad{color:#fda4af}
+.re-delta.good{color:#6ee7b7}
+.re-delta.tie{color:#fde68a}
+.re-ci{display:block;color:#8298b6;font-family:var(--mono);font-size:11px;margin-top:1px}
+table.re-table{min-width:980px}
+.badge{display:inline-block;font-size:10.5px;font-weight:700;border-radius:999px;padding:1px 6px;margin-left:5px;vertical-align:1px;letter-spacing:.01em}
+.badge.tie{color:#fde68a;background:rgba(251,191,36,.12);border:1px solid rgba(251,191,36,.3)}
+.badge.good{color:#86efac;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.28)}
+.badge.bad{color:#fda4af;background:rgba(251,113,133,.1);border:1px solid rgba(251,113,133,.28)}
+
+.bullets{margin:14px 0 0;padding:0 0 0 0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:9px 22px}
+.bullets li{position:relative;padding-left:18px;color:#b7c8df;font-size:13.8px;line-height:1.75}
+.bullets li::before{content:"";position:absolute;left:2px;top:.68em;width:6px;height:6px;border-radius:50%;background:#3f5f88}
+.bullets li b{color:#eef5ff}
+.bullets li.bad::before{background:var(--rose)}
+.bullets li.good::before{background:var(--teal)}
+.bullets li.tie::before{background:var(--amber)}
+
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:12px;margin-top:16px}
+.stat{border:1px solid #1e304e;background:linear-gradient(180deg,#0c182c,#0a1424);border-radius:14px;padding:16px 17px 15px;min-height:150px}
+.stat .s-label{font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;color:#7f96b5;font-weight:750}
+.stat .big{font-family:var(--mono);font-size:clamp(24px,2.4vw,31px);font-weight:800;line-height:1.22;margin-top:8px;color:#f5f9ff;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.stat .big .unit{font-family:var(--sans);font-size:12.5px;font-weight:600;color:#90a6c4;letter-spacing:0}
+.stat .sub{font-size:12.5px;color:#a9bcd6;margin-top:2px;font-weight:600}
+.stat p{margin:9px 0 0;color:#8297b4;font-size:12px;line-height:1.7}
+.stat.cyan .big{color:#7dd3fc}
+.stat.amber .big{color:#fcd34d}
+.stat.teal .big{color:#6ee7b7}
+.stat.violet .big{color:#c4b5fd}
+
+.two-col{display:grid;grid-template-columns:1.08fr .92fr;gap:20px;margin-top:16px}
+.box{border:1px solid #1e304e;border-radius:14px;padding:18px 20px;background:#0b1425}
+.box.bad-box{background:linear-gradient(180deg,rgba(60,20,32,.34),rgba(11,20,37,.85));border-color:#3a2434}
+.box.good-box{background:linear-gradient(180deg,rgba(12,45,40,.28),rgba(11,20,37,.85));border-color:#1d3d42}
+.box h3{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px;color:#f1f6ff;letter-spacing:-.005em}
+.box h3 .glyph{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;font-size:13px;font-weight:800;flex:none}
+.box.bad-box h3 .glyph{background:rgba(251,113,133,.14);color:#fda4af;border:1px solid rgba(251,113,133,.3)}
+.box.good-box h3 .glyph{background:rgba(52,211,153,.12);color:#6ee7b7;border:1px solid rgba(52,211,153,.28)}
+.xlist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.xlist li{position:relative;padding-left:20px;color:#b6c7de;font-size:13.3px;line-height:1.72}
+.xlist li::before{content:"✕";position:absolute;left:1px;top:0;color:#fb7185;font-size:11px;font-weight:800;line-height:1.95}
+.box.good-box .xlist li::before{content:"✓";color:#34d399;font-size:12px}
+.xlist b{color:#f0f6ff}
+.next{list-style:none;counter-reset:step;margin:0;padding:0;display:grid;gap:10px}
+.next li{counter-increment:step;position:relative;padding-left:30px;color:#b6c7de;font-size:13.3px;line-height:1.72}
+.next li::before{content:counter(step);position:absolute;left:0;top:.15em;width:20px;height:20px;border-radius:50%;background:rgba(52,211,153,.13);border:1px solid rgba(52,211,153,.3);color:#6ee7b7;font-family:var(--mono);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.next b{color:#f0f6ff}
+.box .box-foot{margin:12px 0 0;padding-top:10px;border-top:1px dashed #22344f;color:#7c91ae;font-size:12px;line-height:1.7}
+
+.case-link{margin-top:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;border:1px solid #233b5d;border-radius:13px;background:linear-gradient(90deg,rgba(56,189,248,.07),rgba(52,211,153,.04));padding:13px 16px;color:#b8cbe4;font-size:13.3px;line-height:1.7}
+.case-link .lead-in{font-weight:750;color:#e9f3ff}
+.case-link .stat-inline{font-family:var(--mono);font-weight:750;color:#7dd3fc}
+.case-link .sep{color:#3d5577}
+
+footer{margin-top:34px;border-top:1px solid var(--line);padding-top:22px;color:#7589a6;font-size:12.5px;line-height:1.85}
+footer h3{margin:0 0 8px;font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:#8aa1bf;font-weight:800}
+footer .foot-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+footer ul{margin:0;padding-left:18px}
+footer li{margin:2px 0}
+footer .stamp{margin-top:16px;padding-top:12px;border-top:1px dashed #1f2f4b;display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between;color:#607590;font-size:12px}
+footer code{font-size:11.5px;padding:0 4px;white-space:normal}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+svg text{font-family:var(--sans)}
+svg .lbl{fill:#d3e0f2;font-size:13px}
+svg .val{fill:#f6f9fe;font-size:13.5px;font-weight:750}
+svg .val.inside{fill:#06101d}
+svg .ax{fill:#7e93b0;font-size:11px;font-variant-numeric:tabular-nums}
+svg .cap{fill:#8fa3bf;font-size:12px}
+svg .kval{font-family:var(--mono);font-size:12.5px;font-weight:750;font-variant-numeric:tabular-nums}
+
+@media (max-width:1000px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid2{grid-template-columns:1fr}
+  .two-col{grid-template-columns:1fr}
+  .bullets{grid-template-columns:1fr}
+  footer .foot-grid{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .wrap{padding:20px 13px 46px}
+  .hero{padding:24px 19px 22px;border-radius:17px}
+  .panel{padding:21px 16px 19px;border-radius:16px}
+  .kpis{grid-template-columns:1fr}
+  .verdict{padding-left:13px}
+  .subverdict{margin-left:17px}
+}
+@media print{
+  body{background:#fff;color:#111}
+  .panel,.hero,.chart-wrap,.note,.stat,.box,.kpi{box-shadow:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div class="kicker"><span class="dot"></span>Stronghold Protocol · 卫戍协议重制 · AI 研究看板</div>
+  <h1>候选打分器：<span class="thin">神经网络策略现在训练到什么水平？</span></h1>
+  <p class="verdict">网络<span class="yes">能排序</span>，但<span class="no">挑不准</span>；引擎真模拟<span class="yes">仍远强于</span>任何已训模型；<span class="no" style="white-space:nowrap">「网络筛选」已复核：不值</span>。</p>
+  <p class="subverdict">说白了：现在还不能拿它替代模拟，也不该拿它来筛模拟候选 —— 换成最强 pairwise 模型后，这个结论没有变。</p>
+  <div class="chips">
+    <span class="chip">对象 <b>coop1:ABYSS</b> · 单座位团队模拟 · 终极难度</span>
+    <span class="chip">阶段 <b>R5 起</b>（R1–R4 未训、R15 无样本）</span>
+    <span class="chip">数据截至 <b>2026-12-21</b>（含 pairwise 复核）</span>
+    <span class="chip">复核状态 <b>已完成 · 定论：不值</b></span>
+    <span class="chip">所有数字来自 <b>已有 NOTES / JSON</b>，不新跑实验</span>
+  </div>
+  <div class="kpis">
+    <div class="kpi amber">
+      <div class="k">排序质量 · pairwise</div>
+      <div class="v">τ 0.2666</div>
+      <div class="d">两两同序 ≈ 63.3%；随机 50%；当前最强排序器</div>
+    </div>
+    <div class="kpi cyan">
+      <div class="k">top-1② · 只在引擎排过序的候选里挑</div>
+      <div class="v">63.73%</div>
+      <div class="d">pairwise；岭回归 61.25% · reg 59.86%</div>
+    </div>
+    <div class="kpi">
+      <div class="k">top-1① · 在约 6 个候选里挑中最好那个</div>
+      <div class="v" style="color:#fb7185">35.54%</div>
+      <div class="d">pairwise；永远选候选 0 是 26.8%，随机 1/C 是 15.3%</div>
+    </div>
+    <div class="kpi teal">
+      <div class="k">漏怪代价 · 比最好的多漏</div>
+      <div class="v">+0.719 <span style="font-size:14px;color:#8197b5;font-weight:600">vs 引擎 +0.030</span></div>
+      <div class="d">pairwise rankable 口径，约 24 倍差距</div>
+    </div>
+  </div>
+</header>
+
+<section class="panel" id="ladder">
+  <div class="panel-head">
+    <span class="num">01</span>
+    <h2>阶梯图：在约 6 个候选里挑中最好的那个</h2>
+    <span class="tag">top-1① · 越高越好</span>
+  </div>
+  <p class="lead">口径①：模型给本行<b>所有</b>候选打分，取分数最好的那个，看它的真实漏怪是否等于这一行的最小值。每行平均约 <b>6.8 个候选</b>，全部是真跑过 Battle 的布局；<b>不是</b>「从 48 个里挑」（宽池的 1-of-48 更难，单独见第 04 块）。</p>
+  <div class="chart-wrap">
+<svg viewBox="0 0 1120 392" role="img" aria-labelledby="ladderTitle ladderDesc">
+<title id="ladderTitle">top-1① 阶梯图：在约 6 个候选里挑中最好那个的比例</title>
+<desc id="ladderDesc">随机 1/C 15.3%，永远选候选 0 26.8%，Transformer v1 14.8%，Transformer v2（argmin 修正） 13.3%，岭回归（295 维手工特征） ≈36%，pairwise（当前最强排序器） 35.5%，引擎真模拟（跑完取最小） ≈100%</desc>
+<line x1="272" y1="40" x2="272" y2="342" stroke="#22314f" stroke-width="1"/>
+<text x="272" y="362" text-anchor="middle" class="ax">0%</text>
+<line x1="473" y1="40" x2="473" y2="342" stroke="#22314f" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="473" y="362" text-anchor="middle" class="ax">25%</text>
+<line x1="674" y1="40" x2="674" y2="342" stroke="#22314f" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="674" y="362" text-anchor="middle" class="ax">50%</text>
+<line x1="875" y1="40" x2="875" y2="342" stroke="#22314f" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="875" y="362" text-anchor="middle" class="ax">75%</text>
+<line x1="1076" y1="40" x2="1076" y2="342" stroke="#22314f" stroke-width="1"/>
+<text x="1076" y="362" text-anchor="middle" class="ax">100%</text>
+<text x="272" y="24" class="cap">top-1① · 命中本行最小漏怪的比例（越高越好）</text>
+<text x="1076" y="24" text-anchor="end" class="cap">每行约 6 个候选，全部真跑过 Battle</text>
+<circle cx="15" cy="69" r="4" fill="#64748b"/>
+<text x="26" y="73.6" class="lbl">随机 1/C</text>
+<text x="260" y="73.6" text-anchor="end" class="val">15.3%</text>
+<rect x="272" y="59" width="804" height="20" rx="5" fill="#12203a"/>
+<rect x="272" y="59" width="122.9" height="20" rx="5" fill="#64748b" fill-opacity="0.92"/>
+<circle cx="15" cy="111" r="4" fill="#94a3b8"/>
+<text x="26" y="115.6" class="lbl">永远选候选 0</text>
+<text x="260" y="115.6" text-anchor="end" class="val">26.8%</text>
+<rect x="272" y="101" width="804" height="20" rx="5" fill="#12203a"/>
+<rect x="272" y="101" width="215.4" height="20" rx="5" fill="#94a3b8" fill-opacity="0.92"/>
+<line x1="14" y1="125" x2="1076" y2="125" stroke="#1e2a44" stroke-width="1" stroke-dasharray="2 6"/>
+<circle cx="15" cy="153" r="4" fill="#fb7185"/>
+<text x="26" y="157.6" class="lbl">Transformer v1</text>
+<text x="260" y="157.6" text-anchor="end" class="val">14.8%</text>
+<rect x="272" y="143" width="804" height="20" rx="5" fill="#12203a"/>
+<rect x="272" y="143" width="118.8" height="20" rx="5" fill="#fb7185" fill-opacity="0.92"/>
+<circle cx="15" cy="195" r="4" fill="#fb7185"/>
+<text x="26" y="199.6" class="lbl">Transformer v2（argmin 修正）</text>
+<text x="260" y="199.6" text-anchor="end" class="val">13.3%</text>
+<rect x="272" y="185" width="804" height="20" rx="5" fill="#12203a"/>
+<rect x="272" y="185" width="106.9" height="20" rx="5" fill="#fb7185" fill-opacity="0.92"/>
+<line x1="14" y1="209" x2="1076" y2="209" stroke="#1e2a44" stroke-width="1" stroke-dasharray="2 6"/>
+<circle cx="15" cy="237" r="4" fill="#38bdf8"/>
+<text x="26" y="241.6" class="lbl">岭回归（295 维手工特征）</text>
+<text x="260" y="241.6" text-anchor="end" class="val">≈36%</text>
+<rect x="272" y="227" width="804" height="20" rx="5" fill="#12203a"/>
+<rect x="272" y="227" width="289.4" height="20" rx="5" fill="#38bdf8" fill-opacity="0.92"/>
+<circle cx="15" cy="279" r="4" fill="#fbbf24"/>
+<text x="26" y="283.6" class="lbl">pairwise（当前最强排序器）</text>
+<text x="260" y="283.6" text-anchor="end" class="val">35.5%</text>
+<rect x="272" y="269" width="804" height="20" rx="5" fill="#12203a"/>
+<rect x="272" y="269" width="285.7" height="20" rx="5" fill="#fbbf24" fill-opacity="0.92"/>
+<line x1="14" y1="293" x2="1076" y2="293" stroke="#1e2a44" stroke-width="1" stroke-dasharray="2 6"/>
+<circle cx="15" cy="321" r="4" fill="#34d399"/>
+<text x="26" y="325.6" class="lbl">引擎真模拟（跑完取最小）</text>
+<text x="260" y="325.6" text-anchor="end" class="val">≈100%</text>
+<rect x="272" y="311" width="804" height="20" rx="5" fill="#12203a"/>
+<rect x="272" y="311" width="804.0" height="20" rx="5" fill="#34d399" fill-opacity="0.92"/>
+</svg>
+  </div>
+  <div class="notes">
+    <div class="note">
+      <h3>旁边放着的口径②</h3>
+      <p>只在引擎真排过序的（<code>complete | cap</code>）候选里挑，命中该行最小漏怪：<b class="hl-teal">pairwise 63.73%</b>；ridge 61.25%；reg 59.86%。口径②更贴近「搜索时谁更好」，但只覆盖引擎已排序的候选。</p>
+    </div>
+    <div class="note">
+      <h3>τ / 两两比较（下一块细看）</h3>
+      <p>pairwise <b>τ = 0.2666</b>，换算候选对同序约 <b class="hl-amber">63.3%</b>；ridge base τ = 0.2195；在宽池 48 选 1 上，ridge 的 τ 只有 <b class="hl-amber">0.1867</b>。</p>
+    </div>
+    <div class="note">
+      <h3>为什么说「挑不准」</h3>
+      <p>最强的 pairwise 在口径①也只有 <b class="hl-rose">35.54%</b>：约 2/3 的行会把「最好的那个」错过去。它的 top-1① 与 ridge（36.0%）几乎同级，真正的提升只在 τ 与口径②。</p>
+    </div>
+  </div>
+  <p class="fine"><b>行集与口径提醒：</b>随机 1/C 与「永远选候选 0」是同一份 val 全部 7,742 行（NOTES-encoder-v2 §5）；Transformer v1 14.78% 与岭回归 36.0% 是判别行（NOTES-tabular-probe §3；v1 全行为 16.84%）；pairwise 35.54% 是 listwise val 的 5,608 判别行；Transformer v2 13.3% 取自 PROGRESS §2.1 的 argmin 修正后读数（NOTES-listwise §1.1 在 783 行子集上另给「全行」20.31%，不是同一分母，未在本页重算）。换种子的噪声尺：top-1① ±0.8 pt（NOTES-listwise §0.2）。口径①本身有偏：36.3% 的候选是 <code>stop</code> 下界、44% 的 argmin 选择落在它们身上，所以 listwise 报告建议主看 τ + 口径② + Δ(rankable)。</p>
+</section>
+
+<section class="panel" id="tau">
+  <div class="panel-head">
+    <span class="num">02</span>
+    <h2>τ / 两两比较：排序有一点点信号，离「挑准」还很远</h2>
+    <span class="tag">Kendall τ-b · 行内</span>
+  </div>
+  <div class="grid2" style="margin-top:14px">
+    <div class="chart-wrap narrow" style="margin-top:0">
+<svg viewBox="0 0 560 206" role="img" aria-labelledby="tauTitle tauDesc">
+<title id="tauTitle">两两比较：候选对同序的比例</title>
+<desc id="tauDesc">引擎按真值排序 100%，pairwise（换算） 63.3%，随机 50%</desc>
+<line x1="166" y1="18" x2="166" y2="166" stroke="#22314f" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="166" y="184" text-anchor="middle" class="ax">0%</text>
+<line x1="349" y1="18" x2="349" y2="166" stroke="#22314f" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="349" y="184" text-anchor="middle" class="ax">50%</text>
+<line x1="532" y1="18" x2="532" y2="166" stroke="#22314f" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="532" y="184" text-anchor="middle" class="ax">100%</text>
+<text x="10" y="50.6" class="lbl">引擎按真值排序</text>
+<rect x="166" y="35" width="366" height="22" rx="5" fill="#12203a"/>
+<rect x="166" y="35" width="366.0" height="22" rx="5" fill="#34d399" fill-opacity="0.92"/>
+<text x="523.0" y="50.6" text-anchor="end" class="val inside">100%</text>
+<text x="10" y="98.6" class="lbl">pairwise（换算）</text>
+<rect x="166" y="83" width="366" height="22" rx="5" fill="#12203a"/>
+<rect x="166" y="83" width="231.8" height="22" rx="5" fill="#fbbf24" fill-opacity="0.92"/>
+<text x="406.8" y="98.6" class="val">63.3%</text>
+<text x="10" y="146.6" class="lbl">随机</text>
+<rect x="166" y="131" width="366" height="22" rx="5" fill="#12203a"/>
+<rect x="166" y="131" width="183.0" height="22" rx="5" fill="#64748b" fill-opacity="0.92"/>
+<text x="358.0" y="146.6" class="val">50%</text>
+</svg>
+    </div>
+    <div class="tau-copy">
+      <div class="hero-num"><span class="tau">τ 0.2666</span><span class="sub">pairwise · 5,604 行 · 26.66 个百分点</span></div>
+      <p style="margin-top:14px">Kendall τ-b 衡量「模型分与真实漏怪」的行内同序程度。τ = 0.2666 表示：在<b>可比较的候选对上</b>，同序对减逆序对占 26.66%，等价于约 <b class="hl-amber">(1 + τ) / 2 = 63.3%</b> 的候选对同序（有并列时 τ-b 会修正，这里是换算示意）。</p>
+      <p>对照：随机排序 <b>50%</b>；引擎把候选全跑完、按真实漏怪排序 <b>100%</b>。也就是说网络的两两判断比抛硬币好，但每 3 对里仍有约 1 对排反。</p>
+      <div class="pill-row">
+        <span class="pill">pairwise top-1② <b>63.73%</b></span>
+        <span class="pill">ridge base τ <b>0.2195</b></span>
+        <span class="pill">ridge base+rel2 τ <b>0.2302</b></span>
+        <span class="pill">宽池 48 选 1 · ridge τ <b>0.1867</b></span>
+      </div>
+    </div>
+  </div>
+  <p class="fine"><b>出处：</b>pairwise τ 与 top-1② 来自 <code>out/models/listwise-report.json</code>（<code>runs.pair.selectors.mu</code>，val 7,742 行 / 53,535 候选，其中 5,608 判别行）；ridge base 与 base+rel2 来自同文件 <code>ridge</code>；宽池 τ 来自 <code>out/wide-pool/eval.json</code>（report 半 729 行，其中 713 行可算）。<b>提醒：</b>PROGRESS §3 写「ridge 修正后 τ 只有 0.230」，0.230 是 <code>base+rel2</code> 的数；不带 rel2 的 ridge base 是 0.2195（NOTES-listwise §1.3 表）。pairwise 是纯 pairwise 目标、没有绝对刻度，所以只有 τ / top-1 / Δ 有意义，不能拿它的预测值当漏怪数。</p>
+</section>
+
+<section class="panel" id="regret">
+  <div class="panel-head">
+    <span class="num">03</span>
+    <h2>漏怪代价：模型挑的平均比最好的多漏 0.72 个</h2>
+    <span class="tag">rankable 口径 · 越低越好</span>
+  </div>
+  <p class="lead">同一行里，把「模型挑的候选的真实漏怪」减掉「本行最好的候选的漏怪」，再取平均。引擎只差 <b>0.030</b>，因为引擎就是真跑约 6.9 场取最好；模型要付的则是 <b>+0.719（约 24 倍）</b>。</p>
+  <div class="grid2-even" style="margin-top:16px">
+    <div class="chart-wrap" style="margin-top:0">
+<svg viewBox="0 0 640 232" role="img" aria-labelledby="regretTitle regretDesc">
+<title id="regretTitle">漏怪代价：模型挑的候选平均比本行最好的候选多漏多少</title>
+<desc id="regretDesc">引擎真模拟 +0.030 个漏怪，pairwise（rankable） +0.719 个漏怪，岭回归（rankable） +0.879 个漏怪，永远选候选 0 +2.767 个漏怪</desc>
+<line x1="176" y1="24" x2="176" y2="198" stroke="#22314f" stroke-width="1" stroke-dasharray=""/>
+<text x="176" y="216" text-anchor="middle" class="ax">0</text>
+<line x1="318.66666666666663" y1="24" x2="318.66666666666663" y2="198" stroke="#22314f" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="318.66666666666663" y="216" text-anchor="middle" class="ax">1</text>
+<line x1="461.3333333333333" y1="24" x2="461.3333333333333" y2="198" stroke="#22314f" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="461.3333333333333" y="216" text-anchor="middle" class="ax">2</text>
+<line x1="604" y1="24" x2="604" y2="198" stroke="#22314f" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="604" y="216" text-anchor="middle" class="ax">3</text>
+<text x="176" y="20" class="cap">平均多漏的怪（漏怪数，越低越好）</text>
+<circle cx="15" cy="51" r="4" fill="#34d399"/>
+<text x="26" y="55.6" class="lbl">引擎真模拟</text>
+<rect x="176" y="41" width="428" height="20" rx="5" fill="#12203a"/>
+<rect x="176" y="41" width="4.3" height="20" rx="5" fill="#34d399" fill-opacity="0.92"/>
+<text x="189.3" y="55.6" class="val">+0.030</text>
+<circle cx="15" cy="93" r="4" fill="#fbbf24"/>
+<text x="26" y="97.6" class="lbl">pairwise（rankable）</text>
+<rect x="176" y="83" width="428" height="20" rx="5" fill="#12203a"/>
+<rect x="176" y="83" width="102.6" height="20" rx="5" fill="#fbbf24" fill-opacity="0.92"/>
+<text x="287.6" y="97.6" class="val">+0.719</text>
+<circle cx="15" cy="135" r="4" fill="#38bdf8"/>
+<text x="26" y="139.6" class="lbl">岭回归（rankable）</text>
+<rect x="176" y="125" width="428" height="20" rx="5" fill="#12203a"/>
+<rect x="176" y="125" width="125.4" height="20" rx="5" fill="#38bdf8" fill-opacity="0.92"/>
+<text x="310.4" y="139.6" class="val">+0.879</text>
+<circle cx="15" cy="177" r="4" fill="#94a3b8"/>
+<text x="26" y="181.6" class="lbl">永远选候选 0</text>
+<rect x="176" y="167" width="428" height="20" rx="5" fill="#12203a"/>
+<rect x="176" y="167" width="394.8" height="20" rx="5" fill="#94a3b8" fill-opacity="0.92"/>
+<text x="561.8" y="181.6" text-anchor="end" class="val inside">+2.767</text>
+</svg>
+    </div>
+    <div class="tau-copy" style="align-self:center">
+      <p><b class="hl-amber">pairwise：+0.719 个漏怪</b>，约为引擎 +0.030 的 <b>24 倍</b>。它已经是当前最强排序器，τ 0.2666、口径② 63.73% 都是真的，但「平均多付 0.72 个漏怪」就是它为这份排序能力付的代价。</p>
+      <p>岭回归（旧报告口径）是 <b class="hl-cyan">+0.879</b>，约引擎的 <b>29 倍</b>（PROGRESS §0 / §1.6 说的「29 倍差距」）；永远选候选 0 是 <b>+2.767</b>。三者都远高于引擎。</p>
+      <p style="color:#8296b3;font-size:12.5px">口径说明：pairwise 的 +0.719 是 <code>delta_rank</code>（只在引擎真排过序的 <code>complete | cap</code> 候选里比，val 全量）；引擎 +0.030、岭回归 +0.879、候选 0 +2.767 来自 NOTES-tabular-probe §3 的 ΔN rankable（报告集 3,990 行）。</p>
+    </div>
+  </div>
+  <p class="fine"><b>不要把这行读成「模型在宽池里也只差 0.72」：</b>宽池 48 选 1 更宽也更难，ridge 的 top-1 比 B6 多 <b>+2.514</b> 个漏怪（K=1：8.218 vs B6 5.704）。上图的 +0.72 是「在引擎已经排过序的约 6 个候选里挑」的口径，两者不要混。</p>
+</section>
+
+<section class="panel" id="kcurve">
+  <div class="panel-head">
+    <span class="num">04</span>
+    <h2>K 曲线：从 48 个候选里筛 K 个去真模拟，比直接跑 B6 更好吗？</h2>
+    <span class="tag">宽池 report 半 · 729 行 / 96 场 · 岭回归原曲线</span>
+  </div>
+  <div class="settled" role="note">
+    <span class="icon" aria-hidden="true">✓</span>
+    <div>复核完成 · 定论：<span class="no">网络筛选不值</span>。换成最强 pairwise 模型后结论不变：K=5 / K=6 没有任何 pairwise 变体显著为负，等预算 K ≈ 6.72 仍落在 K=6 / K=7 的打平区。
+      <small>本块是原 K 曲线（岭回归筛选器）；修正后的 ridge 与上一轮逐位一致（max |diff| = 0）：K=5 +0.266（CI [+0.111, +0.428]，显著为正、更差）、K=6 +0.095（CI 跨 0）、K=7 −0.104。交付 pair 原样上 48 池 K=5 +0.425、K=6 +0.236，均显著为正（更差）；适配最好的微调 pair K=5 +0.159、K=6 −0.051，均跨 0。pairwise 的完整对照见下一块 05；PROGRESS §3 已把「不值」写为定论。</small>
+    </div>
+  </div>
+  <p class="lead" style="margin-top:14px">池子：每行 <b>48 个候选</b>（bot 自己造的 6.821 个 + 一次编辑变异），<b>全部真跑过 Battle</b>。岭回归给 48 个候选打分，选预测漏怪最小的 K 个真模拟，记它们真实漏怪的最小值；B6 是「只跑 bot 自己的候选」能拿到的最好结果（report 半均值 <b>5.704</b>）。纵轴是「模型 top-K 漏怪 − B6」，负 = 比 B6 少漏。</p>
+  <div class="chart-wrap">
+<svg viewBox="0 0 1120 436" role="img" aria-labelledby="kTitle kDesc">
+<title id="kTitle">宽池筛选 K 曲线：模型 top-K 与 B6 的漏怪差</title>
+<desc id="kDesc">K 从 1 到 16（取 1、4、5、6、7、8、16），纵轴为模型 top-K 漏怪减去 B6。该曲线使用修正后的岭回归筛选器：K=6 与 K=7 的 95% 置信区间跨 0；K=8 与 K=16 显著更好但要更多时间。换成 pairwise 的复核见第 05 块，结论不变：网络筛选不值。</desc>
+<text x="74" y="24" class="cap">Δ 漏怪 vs B6（负 = 比 B6 少漏；0 = 与 B6 打平）</text>
+<text x="1084" y="24" text-anchor="end" class="cap">报告半 729 行 / 96 场 · B6 = 5.704</text>
+<line x1="74" y1="337.6" x2="1084" y2="337.6" stroke="#1c2a45" stroke-width="1" stroke-dasharray="2 5"/>
+<text x="64" y="341.4" text-anchor="end" class="ax">-1.5</text>
+<line x1="74" y1="305.7" x2="1084" y2="305.7" stroke="#1c2a45" stroke-width="1" stroke-dasharray="2 5"/>
+<text x="64" y="309.5" text-anchor="end" class="ax">-1</text>
+<line x1="74" y1="273.7" x2="1084" y2="273.7" stroke="#1c2a45" stroke-width="1" stroke-dasharray="2 5"/>
+<text x="64" y="277.5" text-anchor="end" class="ax">-0.5</text>
+<line x1="74" y1="241.7" x2="1084" y2="241.7" stroke="#1c2a45" stroke-width="1" stroke-dasharray=""/>
+<text x="64" y="245.5" text-anchor="end" class="ax">0</text>
+<line x1="74" y1="209.8" x2="1084" y2="209.8" stroke="#1c2a45" stroke-width="1" stroke-dasharray="2 5"/>
+<text x="64" y="213.6" text-anchor="end" class="ax">+0.5</text>
+<line x1="74" y1="177.8" x2="1084" y2="177.8" stroke="#1c2a45" stroke-width="1" stroke-dasharray="2 5"/>
+<text x="64" y="181.6" text-anchor="end" class="ax">+1</text>
+<line x1="74" y1="145.9" x2="1084" y2="145.9" stroke="#1c2a45" stroke-width="1" stroke-dasharray="2 5"/>
+<text x="64" y="149.7" text-anchor="end" class="ax">+1.5</text>
+<line x1="74" y1="113.9" x2="1084" y2="113.9" stroke="#1c2a45" stroke-width="1" stroke-dasharray="2 5"/>
+<text x="64" y="117.7" text-anchor="end" class="ax">+2</text>
+<line x1="74" y1="82.0" x2="1084" y2="82.0" stroke="#1c2a45" stroke-width="1" stroke-dasharray="2 5"/>
+<text x="64" y="85.8" text-anchor="end" class="ax">+2.5</text>
+<line x1="74" y1="50.0" x2="1084" y2="50.0" stroke="#1c2a45" stroke-width="1" stroke-dasharray="2 5"/>
+<text x="64" y="53.8" text-anchor="end" class="ax">+3</text>
+<line x1="74" y1="241.7" x2="1084" y2="241.7" stroke="#8fa3bf" stroke-width="1.4"/>
+<text x="80" y="235.7" class="cap">B6 基线 0</text>
+<line x1="74" y1="331.9" x2="1084" y2="331.9" stroke="#34d399" stroke-width="1.3" stroke-dasharray="7 5" opacity="0.75"/>
+<text x="82" y="346.9" class="cap" style="fill:#6ee7b7">完美筛选器 4.294（Δ −1.410）</text>
+<polyline points="110.0,62.9 266.3,196.6 422.7,214.7 579.0,231.7 735.3,242.4 891.7,251.1 1048.0,281.5" fill="none" stroke="#7b8daa" stroke-width="1.6" stroke-dasharray="6 5" opacity="0.9"/>
+<circle cx="110.0" cy="62.9" r="3.2" fill="#7b8daa"/>
+<circle cx="266.3" cy="196.6" r="3.2" fill="#7b8daa"/>
+<circle cx="422.7" cy="214.7" r="3.2" fill="#7b8daa"/>
+<circle cx="579.0" cy="231.7" r="3.2" fill="#7b8daa"/>
+<circle cx="735.3" cy="242.4" r="3.2" fill="#7b8daa"/>
+<circle cx="891.7" cy="251.1" r="3.2" fill="#7b8daa"/>
+<circle cx="1048.0" cy="281.5" r="3.2" fill="#7b8daa"/>
+<polyline points="110.0,81.0 266.3,205.1 422.7,224.7 579.0,235.7 735.3,248.4 891.7,255.0 1048.0,291.0" fill="none" stroke="#b6c6dd" stroke-width="1.5" opacity="0.75"/>
+<line x1="110.0" y1="62.7" x2="110.0" y2="98.7" stroke="#fb7185" stroke-width="2" opacity="0.9"/>
+<line x1="105.0" y1="62.7" x2="115.0" y2="62.7" stroke="#fb7185" stroke-width="2"/>
+<line x1="105.0" y1="98.7" x2="115.0" y2="98.7" stroke="#fb7185" stroke-width="2"/>
+<circle cx="110.0" cy="81.0" r="5.5" fill="#fb7185" stroke="#0b1220" stroke-width="1.5"/>
+<text x="110.0" y="67.0" text-anchor="middle" class="kval" style="fill:#fb7185">+2.514</text>
+<text x="110.0" y="368.0" text-anchor="middle" class="ax" style="fill:#cbd5e1;font-size:12px">K=1</text>
+<line x1="266.3" y1="193.6" x2="266.3" y2="215.9" stroke="#fb7185" stroke-width="2" opacity="0.9"/>
+<line x1="261.3" y1="193.6" x2="271.3" y2="193.6" stroke="#fb7185" stroke-width="2"/>
+<line x1="261.3" y1="215.9" x2="271.3" y2="215.9" stroke="#fb7185" stroke-width="2"/>
+<circle cx="266.3" cy="205.1" r="5.5" fill="#fb7185" stroke="#0b1220" stroke-width="1.5"/>
+<text x="266.3" y="191.1" text-anchor="middle" class="kval" style="fill:#fb7185">+0.573</text>
+<text x="266.3" y="368.0" text-anchor="middle" class="ax" style="fill:#cbd5e1;font-size:12px">K=4</text>
+<line x1="422.7" y1="214.4" x2="422.7" y2="234.6" stroke="#fb7185" stroke-width="2" opacity="0.9"/>
+<line x1="417.7" y1="214.4" x2="427.7" y2="214.4" stroke="#fb7185" stroke-width="2"/>
+<line x1="417.7" y1="234.6" x2="427.7" y2="234.6" stroke="#fb7185" stroke-width="2"/>
+<circle cx="422.7" cy="224.7" r="5.5" fill="#fb7185" stroke="#0b1220" stroke-width="1.5"/>
+<text x="422.7" y="210.7" text-anchor="middle" class="kval" style="fill:#fb7185">+0.266</text>
+<text x="422.7" y="368.0" text-anchor="middle" class="ax" style="fill:#cbd5e1;font-size:12px">K=5</text>
+<line x1="579.0" y1="225.6" x2="579.0" y2="245.7" stroke="#fbbf24" stroke-width="2" opacity="0.9"/>
+<line x1="574.0" y1="225.6" x2="584.0" y2="225.6" stroke="#fbbf24" stroke-width="2"/>
+<line x1="574.0" y1="245.7" x2="584.0" y2="245.7" stroke="#fbbf24" stroke-width="2"/>
+<circle cx="579.0" cy="235.7" r="10" fill="none" stroke="#fbbf24" stroke-width="1.3" opacity="0.85"/>
+<circle cx="579.0" cy="235.7" r="5.5" fill="#fbbf24" stroke="#0b1220" stroke-width="1.5"/>
+<text x="579.0" y="221.7" text-anchor="middle" class="kval" style="fill:#fbbf24">+0.095</text>
+<text x="579.0" y="368.0" text-anchor="middle" class="ax" style="fill:#cbd5e1;font-size:12px">K=6</text>
+<text x="579.0" y="387.0" text-anchor="middle" class="ax" style="fill:#86efac">−11% 墙钟</text>
+<line x1="735.3" y1="238.5" x2="735.3" y2="258.0" stroke="#fbbf24" stroke-width="2" opacity="0.9"/>
+<line x1="730.3" y1="238.5" x2="740.3" y2="238.5" stroke="#fbbf24" stroke-width="2"/>
+<line x1="730.3" y1="258.0" x2="740.3" y2="258.0" stroke="#fbbf24" stroke-width="2"/>
+<circle cx="735.3" cy="248.4" r="10" fill="none" stroke="#fbbf24" stroke-width="1.3" opacity="0.85"/>
+<circle cx="735.3" cy="248.4" r="5.5" fill="#fbbf24" stroke="#0b1220" stroke-width="1.5"/>
+<text x="735.3" y="270.4" text-anchor="middle" class="kval" style="fill:#fbbf24">−0.104</text>
+<text x="735.3" y="368.0" text-anchor="middle" class="ax" style="fill:#cbd5e1;font-size:12px">K=7</text>
+<text x="735.3" y="387.0" text-anchor="middle" class="ax" style="fill:#fca5a5">+4% 墙钟</text>
+<line x1="891.7" y1="245.1" x2="891.7" y2="264.8" stroke="#34d399" stroke-width="2" opacity="0.9"/>
+<line x1="886.7" y1="245.1" x2="896.7" y2="245.1" stroke="#34d399" stroke-width="2"/>
+<line x1="886.7" y1="264.8" x2="896.7" y2="264.8" stroke="#34d399" stroke-width="2"/>
+<circle cx="891.7" cy="255.0" r="5.5" fill="#34d399" stroke="#0b1220" stroke-width="1.5"/>
+<text x="891.7" y="277.0" text-anchor="middle" class="kval" style="fill:#34d399">−0.207</text>
+<text x="891.7" y="368.0" text-anchor="middle" class="ax" style="fill:#cbd5e1;font-size:12px">K=8</text>
+<text x="891.7" y="387.0" text-anchor="middle" class="ax" style="fill:#fca5a5">+19% 墙钟</text>
+<line x1="1048.0" y1="282.5" x2="1048.0" y2="300.2" stroke="#34d399" stroke-width="2" opacity="0.9"/>
+<line x1="1043.0" y1="282.5" x2="1053.0" y2="282.5" stroke="#34d399" stroke-width="2"/>
+<line x1="1043.0" y1="300.2" x2="1053.0" y2="300.2" stroke="#34d399" stroke-width="2"/>
+<circle cx="1048.0" cy="291.0" r="5.5" fill="#34d399" stroke="#0b1220" stroke-width="1.5"/>
+<text x="1048.0" y="313.0" text-anchor="middle" class="kval" style="fill:#34d399">−0.771</text>
+<text x="1048.0" y="368.0" text-anchor="middle" class="ax" style="fill:#cbd5e1;font-size:12px">K=16</text>
+<text x="1048.0" y="387.0" text-anchor="middle" class="ax" style="fill:#fca5a5">+137% 墙钟</text>
+<rect x="555.2" y="118" width="204" height="28" rx="8" fill="#2a2312" stroke="#a17a1f" stroke-width="1"/>
+<text x="657.2" y="136.5" text-anchor="middle" class="cap" style="fill:#fde68a;font-size:12.5px">K=6 / K=7：CI 跨 0 → 打平</text>
+<text x="657.2" y="406.0" text-anchor="middle" class="ax" style="fill:#fbbf24">等预算点 K ≈ 6.72</text>
+</svg>
+  </div>
+  <div class="legend">
+    <span class="item"><span class="swatch" style="border-top-color:#b6c6dd"></span>模型 top-K（岭回归）</span>
+    <span class="item"><span class="swatch dash"></span>同预算不筛：前缀 best-of-K（多模拟随机邻居）</span>
+    <span class="item"><span class="swatch perfect"></span>完美筛选器 4.294（整池最小）</span>
+    <span class="item"><span class="dot red"></span>CI 全 &gt; 0：显著更差</span>
+    <span class="item"><span class="dot amber"></span>CI 跨 0：打平</span>
+    <span class="item"><span class="dot green"></span>CI 全 &lt; 0：显著更好</span>
+    <span class="item">竖线 = 95% bootstrap CI</span>
+  </div>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>K</th>
+          <th>模型 top-K 漏怪</th>
+          <th>Δ vs B6</th>
+          <th>95% CI</th>
+          <th>好 / 平 / 差（行数）</th>
+          <th>不筛·多模拟 Δ</th>
+          <th>筛选 + K 次模拟（vs B6 墙钟）</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="">
+            <td><b>K=1</b></td>
+            <td>8.218</td>
+            <td class="bad">+2.514 <span class="badge bad">显著更差</span></td>
+            <td>[+2.239, +2.801]</td>
+            <td>39 / 254 / 436</td>
+            <td>+2.798</td>
+            <td>138.5 ms（−84%）</td>
+          </tr>
+          <tr class="">
+            <td><b>K=4</b></td>
+            <td>6.277</td>
+            <td class="bad">+0.573 <span class="badge bad">显著更差</span></td>
+            <td>[+0.405, +0.753]</td>
+            <td>113 / 389 / 227</td>
+            <td>+0.706</td>
+            <td>528.5 ms（−40%）</td>
+          </tr>
+          <tr class="">
+            <td><b>K=5</b></td>
+            <td>5.970</td>
+            <td class="bad">+0.266 <span class="badge bad">显著更差</span></td>
+            <td>[+0.111, +0.428]</td>
+            <td>134 / 404 / 191</td>
+            <td>+0.422</td>
+            <td>658.5 ms（−25%）</td>
+          </tr>
+          <tr class="row-tie">
+            <td><b>K=6</b></td>
+            <td>5.798</td>
+            <td class="tie">+0.095 <span class="badge tie">跨 0</span></td>
+            <td>[−0.062, +0.252]</td>
+            <td>148 / 415 / 166</td>
+            <td>+0.156</td>
+            <td>788.5 ms（−11%）</td>
+          </tr>
+          <tr class="row-tie">
+            <td><b>K=7</b></td>
+            <td>5.599</td>
+            <td class="tie">−0.104 <span class="badge tie">跨 0</span></td>
+            <td>[−0.255, +0.051]</td>
+            <td>162 / 429 / 138</td>
+            <td>−0.011</td>
+            <td>918.5 ms（+4%）</td>
+          </tr>
+          <tr class="">
+            <td><b>K=8</b></td>
+            <td>5.497</td>
+            <td class="good">−0.207 <span class="badge good">显著更好</span></td>
+            <td>[−0.361, −0.052]</td>
+            <td>176 / 433 / 120</td>
+            <td>−0.147</td>
+            <td>1048.5 ms（+19%）</td>
+          </tr>
+          <tr class="">
+            <td><b>K=16</b></td>
+            <td>4.933</td>
+            <td class="good">−0.771 <span class="badge good">显著更好</span></td>
+            <td>[−0.915, −0.638]</td>
+            <td>256 / 425 / 48</td>
+            <td>−0.621</td>
+            <td>2088.5 ms（+137%）</td>
+          </tr>
+      </tbody>
+    </table>
+  </div>
+  <ul class="bullets">
+    <li class="tie"><b>等预算点 K ≈ 6.72 打平。</b>K=6 漏 5.798（Δ +0.095，CI [−0.062, +0.252]），比 B6 便宜约 11%；K=7 漏 5.599（Δ −0.104，CI [−0.255, +0.051]），比 B6 贵约 4%。两个 CI 都跨 0。</li>
+    <li class="bad"><b>K=5 显著更差。</b>Δ +0.266，CI [+0.111, +0.428]，比 B6 多漏 0.266；虽然只要 658.5 ms（比 B6 便宜约 25%）。任务书字面问的「挑 5 个」不成立。</li>
+    <li class="good"><b>K=8 / K=16 更好，但收益主要来自「多模拟」。</b>Δ −0.207 / −0.771，代价是墙钟约 +19% / +137%；同预算「不筛、只多模拟随机邻居」（前缀列）已经拿到 −0.147 / −0.621。网络净贡献仅 −0.060 / −0.149（可挖空间的约 4% / 11%）。</li>
+    <li><b>池子本来就没多少空间。</b>B6 = 5.704，完美筛选器（整池 48 个里最小）= 4.294，整个 48 池只值 <b>−1.410</b>；<b>35.1%</b> 的行 B6 已经是 0 漏怪（256/729）；只有 <b>48.7%</b> 的行存在比 B6 更好的候选（355/729）。</li>
+    <li><b>误差是双峰的，排序信号弱。</b>行内 τ 只有 0.1867；模型 top-1 摸到全池最优 <b>28.9%</b>（并列算摸到；乱抽 1/48 = 2.1%），top-1 相对名次中位 <b>9 / 48</b>、均值 14.0。top-1 是 bot 原始候选的比例 34.4%，而真实最优有 51% 是 bot 原始候选。</li>
+    <li><b>不是训练不足。</b>用 teacher 的 bot 原始候选训练的对照筛选器（同一特征空间），在 train-select 上每个 K 都更差（K=6：6.1909 vs 宽池训练的 5.7664；行数 351，只用 train 半）。</li>
+  </ul>
+  <p class="fine"><b>读表：</b>K ∈ {1, 4, 5, 6, 7, 8, 16} 取自任务书要求（NOTES-wide-pool §3 还含 K=2）。B6 = report 半 729 行 / 96 场（matchSeed ≥ 1265；train 半 740 行）里 originals 的最小漏怪均值；Δ 的 CI 是逐行配对差的 4,000 次 bootstrap（seed 0x5EED）。「筛选 + K 次模拟」= 8.5 ms + K × 130 ms（任务书成本假设；B6 = 6.783 × 130 = 881.8 ms，等预算 K = 6.718）。实测每候选 227.6 ms、特征+打分 14.18 ms/行时，等预算点仍是约 6.72（NOTES-wide-pool §4）。<b>注意：</b>6098/6098 个 bot 原始候选重跑与记录完全一致；不完整的 3922 条重跑全部 ≥ 记录。另：N=64 的宽度收益来自 <code>NOTES-candidate-ceiling</code>，与这里的 48 池筛选是两回事。</p>
+</section>
+
+<section class="panel" id="reeval">
+  <div class="panel-head">
+    <span class="num">05</span>
+    <h2>复核：换成最强 pairwise，结论不变——网络筛选不值</h2>
+    <span class="tag">定论 · 宽池 report 半 729 行 / 96 场</span>
+  </div>
+  <p class="lead">同一批 729 行、同一个 B6 = <b>5.704</b>、同一种 4,000 次逐行 bootstrap。交付的 <code>listwise-pair.pt</code> 原样给 48 个候选打分；另在宽池 <b>train 半 740 行</b>上重训 12 步 / 从交付权重微调 120 步做分布内适配（步数只用 train-select 选，report 半不参与）。<b>结果：K=5 / K=6 没有任何 pairwise 变体显著为负；等预算 K ≈ 6.72 仍落在 K=6 / K=7 的打平区。</b>上一轮「不值」的结论没有被推翻，PROGRESS §3 已写为定论。</p>
+  <div class="chart-wrap">
+<svg viewBox="0 0 1120 314" role="img" aria-labelledby="forestTitle forestDesc">
+<title id="forestTitle">pairwise 复核森林图：K=5 到 K=16 的 Δ 漏怪与 95% 置信区间</title>
+<desc id="forestDesc">岭回归（修正对照）：K=5 +0.266 [+0.111, +0.428]，K=6 +0.095 [−0.062, +0.252]，K=7 −0.104 [−0.255, +0.051]，K=8 −0.207 [−0.361, −0.052]，K=16 −0.771 [−0.915, −0.638]；交付 pair（原样）：K=5 +0.425 [+0.221, +0.621]，K=6 +0.236 [+0.041, +0.424]，K=7 +0.100 [−0.093, +0.288]，K=8 −0.027 [−0.217, +0.154]，K=16 −0.661 [−0.829, −0.505]；pair 重训（12 步）：K=5 +0.317 [+0.169, +0.475]，K=6 +0.137 [−0.012, +0.295]，K=7 −0.077 [−0.218, +0.066]，K=8 −0.208 [−0.352, −0.065]，K=16 −0.737 [−0.872, −0.606]；pair 微调（120 步，最好）：K=5 +0.159 [−0.003, +0.321]，K=6 −0.051 [−0.208, +0.107]，K=7 −0.152 [−0.306, −0.001]，K=8 −0.231 [−0.387, −0.077]，K=16 −0.823 [−0.971, −0.684]。Δ 为正表示比 B6 多漏，CI 下界大于 0 记为显著为正（更差）。</desc>
+<text x="16" y="21" class="cap">Δ 漏怪 vs B6（负 = 比 B6 少漏；正 = 多漏 = 更差）</text>
+<text x="1104" y="21" text-anchor="end" class="cap">B6 = 5.704 · 点 = Δ，横线 = 95% bootstrap CI</text>
+<rect x="230.0" y="28" width="171.2" height="276" rx="9" fill="#0b1528" opacity="0.75"/>
+<text x="315.6" y="47" text-anchor="middle" class="ax" style="fill:#cbd5e1;font-size:12.5px;font-weight:700">K=5</text>
+<rect x="405.2" y="28" width="171.2" height="276" rx="9" fill="#0c1830" opacity="0.75"/>
+<text x="490.8" y="47" text-anchor="middle" class="ax" style="fill:#cbd5e1;font-size:12.5px;font-weight:700">K=6</text>
+<rect x="580.4" y="28" width="171.2" height="276" rx="9" fill="#0b1528" opacity="0.75"/>
+<text x="666.0" y="47" text-anchor="middle" class="ax" style="fill:#cbd5e1;font-size:12.5px;font-weight:700">K=7</text>
+<rect x="755.6" y="28" width="171.2" height="276" rx="9" fill="#0c1830" opacity="0.75"/>
+<text x="841.2" y="47" text-anchor="middle" class="ax" style="fill:#cbd5e1;font-size:12.5px;font-weight:700">K=8</text>
+<rect x="930.8" y="28" width="171.2" height="276" rx="9" fill="#0b1528" opacity="0.75"/>
+<text x="1016.4" y="47" text-anchor="middle" class="ax" style="fill:#cbd5e1;font-size:12.5px;font-weight:700">K=16</text>
+<circle cx="15" cy="88" r="4" fill="#38bdf8"/>
+<text x="26" y="92" class="lbl" style="font-size:12.5px">岭回归（修正对照）</text>
+<text x="26" y="109" class="ax">48 候选 τ 0.187 · 复现上一轮</text>
+<line x1="323.6" y1="64.0" x2="323.6" y2="114.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="332.4" y1="94" x2="357.6" y2="94" stroke="#fb7185" stroke-width="2" opacity="0.95"/>
+<line x1="332.4" y1="89" x2="332.4" y2="99" stroke="#fb7185" stroke-width="2"/>
+<line x1="357.6" y1="89" x2="357.6" y2="99" stroke="#fb7185" stroke-width="2"/>
+<circle cx="344.7" cy="94" r="4.6" fill="#fb7185" stroke="#0b1220" stroke-width="1.4"/>
+<text x="344.7" y="81" text-anchor="middle" class="kval" style="fill:#fb7185;font-size:11.5px">+0.266</text>
+<line x1="498.8" y1="64.0" x2="498.8" y2="114.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="493.8" y1="94" x2="518.8" y2="94" stroke="#fbbf24" stroke-width="2" opacity="0.95"/>
+<line x1="493.8" y1="89" x2="493.8" y2="99" stroke="#fbbf24" stroke-width="2"/>
+<line x1="518.8" y1="89" x2="518.8" y2="99" stroke="#fbbf24" stroke-width="2"/>
+<circle cx="506.3" cy="94" r="4.6" fill="#fbbf24" stroke="#0b1220" stroke-width="1.4"/>
+<text x="506.3" y="81" text-anchor="middle" class="kval" style="fill:#fbbf24;font-size:11.5px">+0.095</text>
+<line x1="674.0" y1="64.0" x2="674.0" y2="114.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="653.7" y1="94" x2="678.0" y2="94" stroke="#fbbf24" stroke-width="2" opacity="0.95"/>
+<line x1="653.7" y1="89" x2="653.7" y2="99" stroke="#fbbf24" stroke-width="2"/>
+<line x1="678.0" y1="89" x2="678.0" y2="99" stroke="#fbbf24" stroke-width="2"/>
+<circle cx="665.7" cy="94" r="4.6" fill="#fbbf24" stroke="#0b1220" stroke-width="1.4"/>
+<text x="665.7" y="81" text-anchor="middle" class="kval" style="fill:#fbbf24;font-size:11.5px">−0.104</text>
+<line x1="849.2" y1="64.0" x2="849.2" y2="114.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="820.4" y1="94" x2="845.0" y2="94" stroke="#34d399" stroke-width="2" opacity="0.95"/>
+<line x1="820.4" y1="89" x2="820.4" y2="99" stroke="#34d399" stroke-width="2"/>
+<line x1="845.0" y1="89" x2="845.0" y2="99" stroke="#34d399" stroke-width="2"/>
+<circle cx="832.7" cy="94" r="4.6" fill="#34d399" stroke="#0b1220" stroke-width="1.4"/>
+<text x="832.7" y="81" text-anchor="middle" class="kval" style="fill:#34d399;font-size:11.5px">−0.207</text>
+<line x1="1024.4" y1="64.0" x2="1024.4" y2="114.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="951.5" y1="94" x2="973.6" y2="94" stroke="#34d399" stroke-width="2" opacity="0.95"/>
+<line x1="951.5" y1="89" x2="951.5" y2="99" stroke="#34d399" stroke-width="2"/>
+<line x1="973.6" y1="89" x2="973.6" y2="99" stroke="#34d399" stroke-width="2"/>
+<circle cx="963.0" cy="94" r="4.6" fill="#34d399" stroke="#0b1220" stroke-width="1.4"/>
+<text x="963.0" y="81" text-anchor="middle" class="kval" style="fill:#34d399;font-size:11.5px">−0.771</text>
+<line x1="14" y1="115" x2="1104" y2="115" stroke="#1b2a45" stroke-width="1" stroke-dasharray="2 6"/>
+<circle cx="15" cy="150" r="4" fill="#fbbf24"/>
+<text x="26" y="154" class="lbl" style="font-size:12.5px">交付 pair（原样）</text>
+<text x="26" y="171" class="ax">48 候选 τ 0.066 · 训练分布不匹配</text>
+<line x1="323.6" y1="126.0" x2="323.6" y2="176.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="341.1" y1="156" x2="373.0" y2="156" stroke="#fb7185" stroke-width="2" opacity="0.95"/>
+<line x1="341.1" y1="151" x2="341.1" y2="161" stroke="#fb7185" stroke-width="2"/>
+<line x1="373.0" y1="151" x2="373.0" y2="161" stroke="#fb7185" stroke-width="2"/>
+<circle cx="357.4" cy="156" r="4.6" fill="#fb7185" stroke="#0b1220" stroke-width="1.4"/>
+<text x="357.4" y="143" text-anchor="middle" class="kval" style="fill:#fb7185;font-size:11.5px">+0.425</text>
+<line x1="498.8" y1="126.0" x2="498.8" y2="176.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="502.0" y1="156" x2="532.5" y2="156" stroke="#fb7185" stroke-width="2" opacity="0.95"/>
+<line x1="502.0" y1="151" x2="502.0" y2="161" stroke="#fb7185" stroke-width="2"/>
+<line x1="532.5" y1="151" x2="532.5" y2="161" stroke="#fb7185" stroke-width="2"/>
+<circle cx="517.5" cy="156" r="4.6" fill="#fb7185" stroke="#0b1220" stroke-width="1.4"/>
+<text x="517.5" y="143" text-anchor="middle" class="kval" style="fill:#fb7185;font-size:11.5px">+0.236</text>
+<line x1="674.0" y1="126.0" x2="674.0" y2="176.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="666.5" y1="156" x2="696.9" y2="156" stroke="#fbbf24" stroke-width="2" opacity="0.95"/>
+<line x1="666.5" y1="151" x2="666.5" y2="161" stroke="#fbbf24" stroke-width="2"/>
+<line x1="696.9" y1="151" x2="696.9" y2="161" stroke="#fbbf24" stroke-width="2"/>
+<circle cx="681.9" cy="156" r="4.6" fill="#fbbf24" stroke="#0b1220" stroke-width="1.4"/>
+<text x="681.9" y="143" text-anchor="middle" class="kval" style="fill:#fbbf24;font-size:11.5px">+0.100</text>
+<line x1="849.2" y1="126.0" x2="849.2" y2="176.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="831.9" y1="156" x2="861.4" y2="156" stroke="#fbbf24" stroke-width="2" opacity="0.95"/>
+<line x1="831.9" y1="151" x2="831.9" y2="161" stroke="#fbbf24" stroke-width="2"/>
+<line x1="861.4" y1="151" x2="861.4" y2="161" stroke="#fbbf24" stroke-width="2"/>
+<circle cx="847.0" cy="156" r="4.6" fill="#fbbf24" stroke="#0b1220" stroke-width="1.4"/>
+<text x="847.0" y="143" text-anchor="middle" class="kval" style="fill:#fbbf24;font-size:11.5px">−0.027</text>
+<line x1="1024.4" y1="126.0" x2="1024.4" y2="176.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="958.4" y1="156" x2="984.2" y2="156" stroke="#34d399" stroke-width="2" opacity="0.95"/>
+<line x1="958.4" y1="151" x2="958.4" y2="161" stroke="#34d399" stroke-width="2"/>
+<line x1="984.2" y1="151" x2="984.2" y2="161" stroke="#34d399" stroke-width="2"/>
+<circle cx="971.7" cy="156" r="4.6" fill="#34d399" stroke="#0b1220" stroke-width="1.4"/>
+<text x="971.7" y="143" text-anchor="middle" class="kval" style="fill:#34d399;font-size:11.5px">−0.661</text>
+<line x1="14" y1="177" x2="1104" y2="177" stroke="#1b2a45" stroke-width="1" stroke-dasharray="2 6"/>
+<circle cx="15" cy="212" r="4" fill="#a78bfa"/>
+<text x="26" y="216" class="lbl" style="font-size:12.5px">pair 重训（12 步）</text>
+<text x="26" y="233" class="ax">48 候选 τ 0.189 · 随机初始化</text>
+<line x1="323.6" y1="188.0" x2="323.6" y2="238.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="337.0" y1="218" x2="361.3" y2="218" stroke="#fb7185" stroke-width="2" opacity="0.95"/>
+<line x1="337.0" y1="213" x2="337.0" y2="223" stroke="#fb7185" stroke-width="2"/>
+<line x1="361.3" y1="213" x2="361.3" y2="223" stroke="#fb7185" stroke-width="2"/>
+<circle cx="348.8" cy="218" r="4.6" fill="#fb7185" stroke="#0b1220" stroke-width="1.4"/>
+<text x="348.8" y="205" text-anchor="middle" class="kval" style="fill:#fb7185;font-size:11.5px">+0.317</text>
+<line x1="498.8" y1="188.0" x2="498.8" y2="238.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="497.8" y1="218" x2="522.2" y2="218" stroke="#fbbf24" stroke-width="2" opacity="0.95"/>
+<line x1="497.8" y1="213" x2="497.8" y2="223" stroke="#fbbf24" stroke-width="2"/>
+<line x1="522.2" y1="213" x2="522.2" y2="223" stroke="#fbbf24" stroke-width="2"/>
+<circle cx="509.7" cy="218" r="4.6" fill="#fbbf24" stroke="#0b1220" stroke-width="1.4"/>
+<text x="509.7" y="205" text-anchor="middle" class="kval" style="fill:#fbbf24;font-size:11.5px">+0.137</text>
+<line x1="674.0" y1="188.0" x2="674.0" y2="238.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="656.6" y1="218" x2="679.2" y2="218" stroke="#fbbf24" stroke-width="2" opacity="0.95"/>
+<line x1="656.6" y1="213" x2="656.6" y2="223" stroke="#fbbf24" stroke-width="2"/>
+<line x1="679.2" y1="213" x2="679.2" y2="223" stroke="#fbbf24" stroke-width="2"/>
+<circle cx="667.8" cy="218" r="4.6" fill="#fbbf24" stroke="#0b1220" stroke-width="1.4"/>
+<text x="667.8" y="205" text-anchor="middle" class="kval" style="fill:#fbbf24;font-size:11.5px">−0.077</text>
+<line x1="849.2" y1="188.0" x2="849.2" y2="238.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="821.1" y1="218" x2="844.0" y2="218" stroke="#34d399" stroke-width="2" opacity="0.95"/>
+<line x1="821.1" y1="213" x2="821.1" y2="223" stroke="#34d399" stroke-width="2"/>
+<line x1="844.0" y1="213" x2="844.0" y2="223" stroke="#34d399" stroke-width="2"/>
+<circle cx="832.6" cy="218" r="4.6" fill="#34d399" stroke="#0b1220" stroke-width="1.4"/>
+<text x="832.6" y="205" text-anchor="middle" class="kval" style="fill:#34d399;font-size:11.5px">−0.208</text>
+<line x1="1024.4" y1="188.0" x2="1024.4" y2="238.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="954.9" y1="218" x2="976.1" y2="218" stroke="#34d399" stroke-width="2" opacity="0.95"/>
+<line x1="954.9" y1="213" x2="954.9" y2="223" stroke="#34d399" stroke-width="2"/>
+<line x1="976.1" y1="213" x2="976.1" y2="223" stroke="#34d399" stroke-width="2"/>
+<circle cx="965.7" cy="218" r="4.6" fill="#34d399" stroke="#0b1220" stroke-width="1.4"/>
+<text x="965.7" y="205" text-anchor="middle" class="kval" style="fill:#34d399;font-size:11.5px">−0.737</text>
+<line x1="14" y1="239" x2="1104" y2="239" stroke="#1b2a45" stroke-width="1" stroke-dasharray="2 6"/>
+<circle cx="15" cy="274" r="4" fill="#34d399"/>
+<text x="26" y="278" class="lbl" style="font-size:12.5px">pair 微调（120 步，最好）</text>
+<text x="26" y="295" class="ax">48 候选 τ 0.193 · 从交付权重</text>
+<line x1="323.6" y1="250.0" x2="323.6" y2="300.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="323.3" y1="280" x2="349.1" y2="280" stroke="#fbbf24" stroke-width="2" opacity="0.95"/>
+<line x1="323.3" y1="275" x2="323.3" y2="285" stroke="#fbbf24" stroke-width="2"/>
+<line x1="349.1" y1="275" x2="349.1" y2="285" stroke="#fbbf24" stroke-width="2"/>
+<circle cx="336.2" cy="280" r="4.6" fill="#fbbf24" stroke="#0b1220" stroke-width="1.4"/>
+<text x="336.2" y="267" text-anchor="middle" class="kval" style="fill:#fbbf24;font-size:11.5px">+0.159</text>
+<line x1="498.8" y1="250.0" x2="498.8" y2="300.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="482.2" y1="280" x2="507.3" y2="280" stroke="#fbbf24" stroke-width="2" opacity="0.95"/>
+<line x1="482.2" y1="275" x2="482.2" y2="285" stroke="#fbbf24" stroke-width="2"/>
+<line x1="507.3" y1="275" x2="507.3" y2="285" stroke="#fbbf24" stroke-width="2"/>
+<circle cx="494.7" cy="280" r="4.6" fill="#fbbf24" stroke="#0b1220" stroke-width="1.4"/>
+<text x="494.7" y="267" text-anchor="middle" class="kval" style="fill:#fbbf24;font-size:11.5px">−0.051</text>
+<line x1="674.0" y1="250.0" x2="674.0" y2="300.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="649.6" y1="280" x2="673.8" y2="280" stroke="#34d399" stroke-width="2" opacity="0.95"/>
+<line x1="649.6" y1="275" x2="649.6" y2="285" stroke="#34d399" stroke-width="2"/>
+<line x1="673.8" y1="275" x2="673.8" y2="285" stroke="#34d399" stroke-width="2"/>
+<circle cx="661.8" cy="280" r="4.6" fill="#34d399" stroke="#0b1220" stroke-width="1.4"/>
+<text x="661.8" y="267" text-anchor="middle" class="kval" style="fill:#34d399;font-size:11.5px">−0.152</text>
+<line x1="849.2" y1="250.0" x2="849.2" y2="300.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="818.4" y1="280" x2="843.0" y2="280" stroke="#34d399" stroke-width="2" opacity="0.95"/>
+<line x1="818.4" y1="275" x2="818.4" y2="285" stroke="#34d399" stroke-width="2"/>
+<line x1="843.0" y1="275" x2="843.0" y2="285" stroke="#34d399" stroke-width="2"/>
+<circle cx="830.8" cy="280" r="4.6" fill="#34d399" stroke="#0b1220" stroke-width="1.4"/>
+<text x="830.8" y="267" text-anchor="middle" class="kval" style="fill:#34d399;font-size:11.5px">−0.231</text>
+<line x1="1024.4" y1="250.0" x2="1024.4" y2="300.0" stroke="#2a3d5e" stroke-width="1" stroke-dasharray="2 4"/>
+<line x1="947.1" y1="280" x2="969.9" y2="280" stroke="#34d399" stroke-width="2" opacity="0.95"/>
+<line x1="947.1" y1="275" x2="947.1" y2="285" stroke="#34d399" stroke-width="2"/>
+<line x1="969.9" y1="275" x2="969.9" y2="285" stroke="#34d399" stroke-width="2"/>
+<circle cx="958.9" cy="280" r="4.6" fill="#34d399" stroke="#0b1220" stroke-width="1.4"/>
+<text x="958.9" y="267" text-anchor="middle" class="kval" style="fill:#34d399;font-size:11.5px">−0.823</text>
+<text x="228" y="311" class="ax">每列独立零线；横线触不到零线右侧 = CI 全 &gt; 0（显著为正、更差）；穿过零线 = 跨 0（打平）；全在零线左侧 = 显著为负（更好）</text>
+</svg>
+  </div>
+  <div class="legend">
+    <span class="item"><span class="dot red"></span>CI 全 &gt; 0：Δ 显著为正 = 比 B6 多漏（更差）</span>
+    <span class="item"><span class="dot amber"></span>CI 跨 0：打平</span>
+    <span class="item"><span class="dot green"></span>CI 全 &lt; 0：显著为负 = 更好</span>
+    <span class="item">每列一档 K；点 = Δ，横线 = 95% CI</span>
+  </div>
+  <div class="table-scroll">
+    <table class="re-table">
+      <thead>
+        <tr>
+          <th>K</th>
+          <th>ridge 修正（对照）</th>
+          <th>交付 pair（原样上 48 池）</th>
+          <th>pair 重训（12 步）</th>
+          <th>pair 微调（120 步，适配最好）</th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="">
+            <td><b>K=1</b></td><td>
+              <span class="re-delta bad">+2.514</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+2.239, +2.801]</span>
+            </td><td>
+              <span class="re-delta bad">+3.171</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+2.835, +3.502]</span>
+            </td><td>
+              <span class="re-delta bad">+2.402</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+2.139, +2.696]</span>
+            </td><td>
+              <span class="re-delta bad">+2.444</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+2.171, +2.728]</span>
+            </td>
+          </tr>
+          <tr class="">
+            <td><b>K=2</b></td><td>
+              <span class="re-delta bad">+1.444</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+1.222, +1.679]</span>
+            </td><td>
+              <span class="re-delta bad">+1.679</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+1.421, +1.933]</span>
+            </td><td>
+              <span class="re-delta bad">+1.317</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+1.118, +1.523]</span>
+            </td><td>
+              <span class="re-delta bad">+1.211</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+1.006, +1.421]</span>
+            </td>
+          </tr>
+          <tr class="">
+            <td><b>K=4</b></td><td>
+              <span class="re-delta bad">+0.573</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+0.405, +0.753]</span>
+            </td><td>
+              <span class="re-delta bad">+0.748</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+0.525, +0.960]</span>
+            </td><td>
+              <span class="re-delta bad">+0.558</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+0.402, +0.727]</span>
+            </td><td>
+              <span class="re-delta bad">+0.396</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+0.231, +0.564]</span>
+            </td>
+          </tr>
+          <tr class="row-key">
+            <td><b>K=5</b></td><td>
+              <span class="re-delta bad">+0.266</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+0.111, +0.428]</span>
+            </td><td>
+              <span class="re-delta bad">+0.425</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+0.221, +0.621]</span>
+            </td><td>
+              <span class="re-delta bad">+0.317</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+0.169, +0.475]</span>
+            </td><td>
+              <span class="re-delta tie">+0.159</span> <span class="badge tie">CI 跨 0（打平）</span>
+              <span class="re-ci">[−0.003, +0.321]</span>
+            </td>
+          </tr>
+          <tr class="row-key">
+            <td><b>K=6</b></td><td>
+              <span class="re-delta tie">+0.095</span> <span class="badge tie">CI 跨 0（打平）</span>
+              <span class="re-ci">[−0.062, +0.252]</span>
+            </td><td>
+              <span class="re-delta bad">+0.236</span> <span class="badge bad">显著为正（更差）</span>
+              <span class="re-ci">[+0.041, +0.424]</span>
+            </td><td>
+              <span class="re-delta tie">+0.137</span> <span class="badge tie">CI 跨 0（打平）</span>
+              <span class="re-ci">[−0.012, +0.295]</span>
+            </td><td>
+              <span class="re-delta tie">−0.051</span> <span class="badge tie">CI 跨 0（打平）</span>
+              <span class="re-ci">[−0.208, +0.107]</span>
+            </td>
+          </tr>
+          <tr class="">
+            <td><b>K=7</b></td><td>
+              <span class="re-delta tie">−0.104</span> <span class="badge tie">CI 跨 0（打平）</span>
+              <span class="re-ci">[−0.255, +0.051]</span>
+            </td><td>
+              <span class="re-delta tie">+0.100</span> <span class="badge tie">CI 跨 0（打平）</span>
+              <span class="re-ci">[−0.093, +0.288]</span>
+            </td><td>
+              <span class="re-delta tie">−0.077</span> <span class="badge tie">CI 跨 0（打平）</span>
+              <span class="re-ci">[−0.218, +0.066]</span>
+            </td><td>
+              <span class="re-delta good">−0.152</span> <span class="badge good">显著为负（更好）</span>
+              <span class="re-ci">[−0.306, −0.001]</span>
+            </td>
+          </tr>
+          <tr class="">
+            <td><b>K=8</b></td><td>
+              <span class="re-delta good">−0.207</span> <span class="badge good">显著为负（更好）</span>
+              <span class="re-ci">[−0.361, −0.052]</span>
+            </td><td>
+              <span class="re-delta tie">−0.027</span> <span class="badge tie">CI 跨 0（打平）</span>
+              <span class="re-ci">[−0.217, +0.154]</span>
+            </td><td>
+              <span class="re-delta good">−0.208</span> <span class="badge good">显著为负（更好）</span>
+              <span class="re-ci">[−0.352, −0.065]</span>
+            </td><td>
+              <span class="re-delta good">−0.231</span> <span class="badge good">显著为负（更好）</span>
+              <span class="re-ci">[−0.387, −0.077]</span>
+            </td>
+          </tr>
+          <tr class="">
+            <td><b>K=16</b></td><td>
+              <span class="re-delta good">−0.771</span> <span class="badge good">显著为负（更好）</span>
+              <span class="re-ci">[−0.915, −0.638]</span>
+            </td><td>
+              <span class="re-delta good">−0.661</span> <span class="badge good">显著为负（更好）</span>
+              <span class="re-ci">[−0.829, −0.505]</span>
+            </td><td>
+              <span class="re-delta good">−0.737</span> <span class="badge good">显著为负（更好）</span>
+              <span class="re-ci">[−0.872, −0.606]</span>
+            </td><td>
+              <span class="re-delta good">−0.823</span> <span class="badge good">显著为负（更好）</span>
+              <span class="re-ci">[−0.971, −0.684]</span>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+  </div>
+  <ul class="bullets">
+    <li class="bad"><b>K=5：交付 pair +0.425（CI [+0.221, +0.621]）显著为正（更差）</b>，比修正 ridge 的 +0.266 还差；重训 pair +0.317（[+0.169, +0.475]）也显著为正。最好的微调 pair +0.159（[−0.003, +0.321]）跨 0、点估计仍为正 —— <b>没有任何变体在 K=5 显著为负</b>；交付 pair-rel2 +0.465（[+0.272, +0.658]）同样显著更差。</li>
+    <li class="tie"><b>K=6：交付 pair +0.236（[+0.041, +0.424]）显著为正（更差）</b>；修正 ridge +0.095（[−0.062, +0.252]）跨 0，重训 pair +0.137（[−0.012, +0.295]）跨 0；最好的微调 pair 点估计转负 −0.051（[−0.208, +0.107]）但跨 0。<b>没有任何变体在 K=6 显著为负</b>。微调 pair 的 K=7 −0.152（[−0.306, −0.001]）勉强触 0，NOTES 提醒适配模型只有单种子 / 740 行，不宜过度解读。</li>
+    <li class="tie"><b>等预算点没变：K ≈ 6.72，仍落在 K=6 / K=7 之间。</b>修正 ridge 的 K=5 / K=6 / K=7 = +0.266 / +0.095 / −0.104，与上一轮逐位一致（max |diff| = 0）。K=8 / K=16 的数值收益（微调 pair −0.231 / −0.823）主要来自多模拟：同批行的前缀 best-of-K 已拿 −0.147 / −0.621，网络净贡献仅 −0.084 / −0.202，却要多付 +19% / +137% 的墙钟。最优选择仍是 K=0：不筛，直接模拟 bot 自己的 ~6.78 个。</li>
+    <li><b>为什么交付 pair 反而不如 ridge：不是目标坏了，是分布不匹配。</b>pair 只在 teacher 的 rankable 候选对上训练；宽池 report 的 4,945 个 originals 里 1,967 个（39.8%）在 teacher 是 stop、从未进入训练对；每行 48 个候选中约 41 个是交付权重从未见过的一次编辑变异候选。它在训练见过的 teacher-rankable originals 上仍强（orig-only 布局：τ 0.389 / top-1 79.4%），但在全部 48 候选上 τ 只有 0.066；分布内微调也只到 τ 0.193 ≈ ridge 0.187，远低于它在 teacher val 上的 0.267。</li>
+  </ul>
+  <p class="fine"><b>出处：</b><code>tools/ai/rl/NOTES-wide-pool-reeval.md</code> §0.3、§1–§4、§6、§7 与 <code>tools/ai/rl/out/wide-pool-reeval/reeval.json</code>（<code>report.pair</code>、<code>report.ridgeCorrected</code>、<code>report.pairRetrainedWide</code>、<code>report.pairFinetunedWide</code>、<code>report.pairRel2</code>、<code>comparison</code>、<code>ablations</code>、<code>fidelity</code>）。四个模型同一批 report 729 行 / 96 场、B6 = 5.7037、完美筛选器 = 4.2936；Δ 的 CI 是逐行配对差的 4,000 次 bootstrap。<b>口径：</b>「交付 pair / pair-rel2」是原样给 48 池打分；「重训 / 微调」只在宽池 train 半（740 行）上做，步数只用 train-select 选、report 半不参与，适配模型只有单随机种子（0），所以对适配版只下「与 ridge 同级、未显著更优」的结论。K=8/16 的墙钟按 8.5 ms + K × 130 ms 与 B6 = 881.8 ms 计算，与第 04 块同口径。</p>
+</section>
+
+<section class="panel" id="scale">
+  <div class="panel-head">
+    <span class="num">06</span>
+    <h2>数据规模与成本：实验已经不便宜，便宜的是迭代</h2>
+    <span class="tag">实测 / 引用</span>
+  </div>
+  <p class="lead">这些数字回答「这一堆实验到底跑了多少、还要花多少」：teacher 数据是 6,300 局的 <b>75,000 行 / 456,249 个候选</b>；宽池把 <b>70,512 个候选全部真跑</b>了一遍，花 34.5 分钟；而网络前向是 <b>64 个候选 8.48 ms</b>、训练一轮约 <b>3 分钟</b> —— 所以贵的是<b>真模拟</b>，不是网络本身。</p>
+  <div class="stats">
+    <div class="stat">
+      <div class="s-label">Teacher 数据</div>
+      <div class="big">75,000 <span class="unit">行</span></div>
+      <div class="sub">456,249 个候选</div>
+      <p>6,300 局 · R5+ 49,976 行 / R1–R4 25,024 行 · 0.478 GB · 采集 2.05 h</p>
+    </div>
+    <div class="stat cyan">
+      <div class="s-label">宽池：全部真跑 Battle</div>
+      <div class="big">70,512 <span class="unit">个候选</span></div>
+      <div class="sub">1,469 行 × 48 / 192 场</div>
+      <p>墙钟 34.5 min · 实测 227.6 ms/候选（任务参考 130 ms）· 聚合 34.0 场/秒（12 进程）</p>
+    </div>
+    <div class="stat teal">
+      <div class="s-label">JS 推理</div>
+      <div class="big">8.48 <span class="unit">ms / 64 候选</span></div>
+      <div class="sub">v2 编码一次 + 纯 JS 前向</div>
+      <p>与 PyTorch 最大误差 1.56e-7 · 权重 f32 21.37 MiB · 浏览器 / Node 通用（infer.mjs）</p>
+    </div>
+    <div class="stat violet">
+      <div class="s-label">训练成本</div>
+      <div class="big">≈3 <span class="unit">分钟 / 一轮</span></div>
+      <div class="sub">12 epoch / 42k 行 ≈ 180 s</div>
+      <p>显存 ≤ 1.5 GB（RTX 4090）· 迭代极便宜：贵的是标签（真跑）和真模拟，不是训练。</p>
+    </div>
+    <div class="stat amber">
+      <div class="s-label">筛选成本 · 别把两个 8.5 ms 混用</div>
+      <div class="big">14.18 <span class="unit">ms / 行（实测）</span></div>
+      <div class="sub">Python 特征 14.077 + 打分 0.107 ms</div>
+      <p>上面的 8.48 ms 是 JS 给 64 个候选做 Transformer 前向；宽池筛选是 Python 手工特征 + 岭回归，实测约 14.2 ms/行（NOTES-wide-pool §8 记 14.4 ms/行）。任务书成本账里假设的是 8.5 ms；用实测重算等预算点仍是约 6.72 次模拟，结论不变。</p>
+    </div>
+  </div>
+  <p class="fine"><b>成本账（B6 vs 筛 48）：</b>B6 = 6.783 次 × 130 ms = <b>881.8 ms</b>；筛 48 取 K = 8.5 + K×130 ms：K=5 658.5 ms（便宜约 25% 但更差）、K=6 788.5 ms（−11%）、K=7 918.5 ms（+4%）、K=8 1048.5 ms（+19%）、K=16 2088.5 ms（+137%）。实测每候选 227.6 ms 时，等预算 K = 6.78 − 14.2/227.6 ≈ 6.72（NOTES-wide-pool §4）。</p>
+</section>
+
+<section class="panel" id="rejected">
+  <div class="panel-head">
+    <span class="num">07</span>
+    <h2>已证否清单：这些路不要再试；还成立的只有宽度与生成器</h2>
+    <span class="tag">不要再试 / 下一步</span>
+  </div>
+  <div class="two-col">
+    <div class="box bad-box">
+      <h3><span class="glyph">✕</span>已证否（不要再试）</h3>
+      <ul class="xlist">
+        <li><b>网络筛选宽池候选：已复核，定论不值。</b>换成最强 pairwise 重跑宽池 K 曲线：K=5 / K=6 没有任何 pairwise 变体显著为负（交付 pair +0.425 / +0.236 显著为正、更差；最好的微调 pair +0.159 / −0.051 都跨 0）；等预算 K ≈ 6.72 仍打平，K=8/16 的收益主要来自多模拟。最优仍是 K=0：不筛，直接模拟 bot 自己的 ~6.78 个。</li>
+        <li><b>网络替代模拟：不行。</b>最好的手工特征模型 rankable 遗憾 +0.879，引擎 +0.030（约 29 倍）；Transformer v2 修正方向后也仍是 +0.953。</li>
+        <li><b>Transformer v1 / v2：不过关。</b>top-1① 14.78% / 13.3%，都低于「永远选候选 0」的 26.79%。</li>
+        <li><b>用 ΔN &lt; 0 判优劣：不可能。</b>这份数据的候选池就是引擎跑过的约 6.92 个，完美排序器下限也只有 −0.0296，ΔN 指标已废弃。</li>
+        <li><b>预测「会被早停」：不行。</b>分类头 64.1% vs 常数基线 63.7%，只学到先验。</li>
+        <li><b>加空间几何特征：救不了。</b>+118 维只让 ΔN 从 +0.848 变 +0.879（Δ0.03，约等于噪声）。缺的是战斗动力学。</li>
+        <li><b>候选序号 / 行内相对：假信号。</b>84.5% 的行里「最后一个活着的候选」就是最优，是早停副作用；rel2 修掉并列泄漏后，6 个神经目标全部变差。</li>
+        <li><b>纯 listwise 交叉熵：最差一组。</b>τ 0.0769、Δ(all) +1.280；<code>winner</code> 在 27.6% 的全平行上是随机 tiebreak。</li>
+        <li><b>带宽 / 后台进程 / GC：都不是瓶颈。</b>12 线程拷贝 66 GB/s，workload 只用 11–13 GB/s；并发甜点 12。</li>
+      </ul>
+    </div>
+    <div class="box good-box">
+      <h3><span class="glyph">✓</span>还成立：宽度本身有回报；下一步做分级预算</h3>
+      <ul class="xlist">
+        <li><b>搜索宽度真的有回报。</b>best-of-64 的平均最优漏怪比当前 6.09 个候选：随机邻居 −26.0%、贪心局部搜索 −37.8%，到 64 仍未饱和；同 64 次评估下贪心比一次性随机邻居多 45% 收益。</li>
+        <li><b>杠杆在候选生成器，不在打分器。</b>宽池 86% 是变异候选，平均漏怪 9.400 vs bot 原候选 8.617；奖金集中在 5–10% 的尾部。</li>
+      </ul>
+      <p class="box-foot" style="border-top:1px dashed #22344f;padding-top:11px;margin-top:12px"><b style="color:#a9c0dd">下一步顺序（PROGRESS §5）：</b></p>
+      <ol class="next" style="margin-top:8px">
+        <li><b>分级预算（先做）：</b>35% 的备战 B6 已是 0 漏怪，可直接跳过；先测「宽度 6→8/16」在真实对局里的收益与 CPU 代价（R10–R13 最值钱：B6 7.359 vs R5–R9 4.792）。若预算被迫加宽，K=8 是唯一单位时间收益还解释得通的点，但主要收益来自加宽本身，不是 pairwise 打分器（NOTES-wide-pool-reeval §6）。</li>
+        <li><b>真正的杠杆：候选生成器，不是打分器。</b>宽池 86% 是变异候选，平均漏怪 9.400 vs bot 原候选 8.617；奖金集中在 5–10% 的尾部。缺的是「造出更多好的」，不是「从 48 个里挑出好的」（PROGRESS §5.2）。</li>
+        <li><b>ML 的剩余位置：</b>学「提议」而不是「打分」—— 直接产出布局，再用真模拟验收；只在分级预算与候选生成器两条路做完之后再考虑（PROGRESS §5.3）。</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<div class="case-link">
+  <span class="lead-in">配套真实案例：</span>
+  <span><code>tools/ai/rl/NOTES-examples.md</code></span>
+  <span>report 半 8 行（48 个候选全真跑）：<span class="stat-inline">2</span> 行模型命中唯一最优，<span class="stat-inline">6</span> 行挑错（其中 2 行仍优于 B6、4 行劣于 B6）。</span>
+  <span style="flex-basis:100%;color:#8fa6c4">例子：R5 · seed 1310 真最优 0 漏，模型 top-1 挑到 18 漏；R9 · seed 1454 模型挑到 2 漏，但同一父本的 swap 变异只有 0 漏。</span>
+</div>
+
+<footer>
+  <div class="foot-grid">
+    <div>
+      <h3>数据日期</h3>
+      <p>截至 <b style="color:#b9cbe3">2026-12-21</b>（PROGRESS / NOTES / 产物文件的最后修改日期，含 pairwise 复核定论）。<br>页面生成：2026-12-21，由 <code>tools/ai/rl/scoreboard.mjs</code> 读取已有 JSON 生成。</p>
+      <p>本页为单文件离线页面：内联 CSS + 内联 SVG，<b>无脚本、无外部字体、无图片、无网络请求</b>。标注 ≈、×、% 的换算均由原始数字直接计算。</p>
+    </div>
+    <div>
+      <h3>所有数字的出处</h3>
+      <ul>
+        <li><code>tools/ai/rl/PROGRESS.md</code> §0、§1.2–1.6、§2、§2.1、§3、§5</li>
+        <li><code>tools/ai/rl/NOTES-listwise.md</code> §0.1、§0.2、§1.1、§1.3、§3、§4.1、§9、§10</li>
+        <li><code>tools/ai/rl/NOTES-wide-pool.md</code> §1.3、§2、§3、§4、§6、§7、§8</li>
+        <li><code>tools/ai/rl/NOTES-wide-pool-reeval.md</code> §0.3、§1–§4、§6、§7；<code>tools/ai/rl/out/wide-pool-reeval/reeval.json</code>（pairwise 复核：交付 pair / 重训 / 微调 / 修正 ridge）</li>
+        <li><code>tools/ai/rl/NOTES-tabular-probe.md</code> §3、§4、§5、§6</li>
+        <li><code>tools/ai/rl/NOTES-encoder-v2.md</code> §4、§5；<code>NOTES-candidate-ceiling.md</code> §2</li>
+        <li><code>tools/ai/rl/out/wide-pool/eval.json</code> · <code>wide-pool-manifest.json</code></li>
+        <li><code>tools/ai/rl/out/models/listwise-report.json</code></li>
+        <li>案例数据：<code>tools/ai/rl/out/wide-pool/wide-pool.jsonl</code>（report 半）→ <code>tools/ai/rl/NOTES-examples.md</code></li>
+      </ul>
+    </div>
+  </div>
+  <div class="stamp">
+    <span>Stronghold Protocol · AI 研究看板 · 只消费已有产物，不产生新实验结论</span>
+    <span>已复核，定论：网络能排序但挑不准；「网络筛选」不值（K=5 / K=6 无变体显著为负）</span>
+  </div>
+</footer>
+
+</div>
+</body>
+</html>

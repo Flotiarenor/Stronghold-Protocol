@@ -1,0 +1,389 @@
+// tools/ai/rl/browser-recorder.mjs — 固定种子 + 服务端录制 + 回合级回退的浏览器游戏启动器。
+//
+// 用法：
+//   node tools/ai/rl/browser-recorder.mjs --seed 1080 [--port 3000] [--host 127.0.0.1] [--out <dir>] [--no-obs]
+//
+// 它做四件事，全部在 tools/ 侧，不改 server/**：
+//   1. startServer({ seedFn: () => seed, versions: { enabled: ['act3autochess@V3_1_1'], default: ... },
+//                   matchHost: { matchModule: <tools/ai/rl/browser-recorder-match.mjs> } })
+//      seedFn 恒返回 seed：同一房间重开、新房间、重启脚本都是同一个 seed；版本固定 V3_1_1（只启用它）。
+//      matchModule 是 startServer 已有的 matchHost 测试选项：第三期版本本来就在 match host 子进程里跑，
+//      子进程改为加载我们的外观模块（内部仍是真正的 server/match/Match.js）。
+//   2. 环境变量 SP_REC_OUT / SP_REC_OBS 被子进程继承；录制文件在 <out>/attempts/（见 NOTES-browser-recorder.md）。
+//   3. 在同一个 HTTP server 上挂 /__rec/ 控制页（浏览器打开、点按钮「回到第 N 回合」）：
+//        GET  /__rec/            控制页（含状态轮询）
+//        GET  /__rec/status      JSON：seed/outDir/当前 attempt/round/phase/可回退的回合
+//        POST /__rec/rollback    {"round":N} → 子进程 Match.rollbackToRound(N)（经 MatchProxy._request 通用 call）
+//      做法：server 启动后把它的 request 监听器包一层，/__rec/* 由本启动器处理，其余原样交给 server。
+//   4. 写 <out>/session.json 与 sessions.jsonl。
+//
+// 玩家在浏览器里正常玩：打开 http://<host>:<port>/ → 创建同盟 → 终极 → （1 个座位，不加 AI 队友）→ 开始 →
+// 确认本局信息 → 选「复奏」(band_bonus) → 正常买/卖/刷新/移动/装备/Ready。回退时在另一个标签页打开 /__rec/。
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';import { isProcessEntry } from '../../../server/http/boot.js';
+import { startServer } from '../../../server/index.js';
+
+export const TARGET_VERSION = 'act3autochess@V3_1_1';
+export const DEFAULT_SEED = 1080;
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '../../..');
+const MATCH_MODULE = path.join(HERE, 'browser-recorder-match.mjs');
+const RESUME_CHECK = path.join(HERE, 'browser-recorder-resume-check.mjs');
+
+function parseArgs(argv) {
+  const o = { seed: null, port: null, host: '127.0.0.1', out: null, obs: true, help: false, resumeAttempt: null, round: null };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--help' || a === '-h') o.help = true;
+    else if (a === '--seed') o.seed = Number(argv[++i]);
+    else if (a.startsWith('--seed=')) o.seed = Number(a.slice('--seed='.length));
+    else if (a === '--port') o.port = Number(argv[++i]);
+    else if (a.startsWith('--port=')) o.port = Number(a.slice('--port='.length));
+    else if (a === '--host') o.host = String(argv[++i]);
+    else if (a.startsWith('--host=')) o.host = a.slice('--host='.length);
+    else if (a === '--out') o.out = String(argv[++i]);
+    else if (a.startsWith('--out=')) o.out = a.slice('--out='.length);
+    else if (a === '--resume-attempt') o.resumeAttempt = Number(argv[++i]);
+    else if (a.startsWith('--resume-attempt=')) o.resumeAttempt = Number(a.slice('--resume-attempt='.length));
+    else if (a === '--round' || a === '--resume-round') o.round = Number(argv[++i]);
+    else if (a.startsWith('--round=')) o.round = Number(a.slice('--round='.length));
+    else if (a.startsWith('--resume-round=')) o.round = Number(a.slice('--resume-round='.length));
+    else if (a === '--no-obs') o.obs = false;
+    else throw new Error(`unknown argument ${a}`);
+  }
+  return o;
+}
+
+/**
+ * 启动前校验（只读）：独立 node 子进程里加载 V3_1_1 数据，重放旧 attempt 的保留前缀到目标边界并 compareCheckpoint。
+ * 只读文件、不占端口、不影响运行中的旧 recorder；校验失败抛错（启动器直接退出，不会静默从 R1 开新局）。
+ */
+function runResumePreflight(outDir, attempt, round) {
+  const res = spawnSync(process.execPath, [RESUME_CHECK, outDir, String(attempt), String(round)], {
+    cwd: ROOT, encoding: 'utf8', timeout: 240000, windowsHide: true,
+    env: { ...process.env, SP_REC_OBS: '0' },
+  });
+  if (res.error) throw new Error(`resume preflight could not run: ${res.error.message}`);
+  const lines = String(res.stdout || '').split(/\r?\n/).filter((l) => l.trim());
+  let parsed = null;
+  for (let i = lines.length - 1; i >= 0 && !parsed; i--) { try { parsed = JSON.parse(lines[i]); } catch { /* keep looking */ } }
+  if (res.status !== 0 || !parsed || parsed.ok !== true) {
+    const why = parsed && parsed.error ? parsed.error
+      : (String(res.stderr || '').trim().split(/\r?\n/).slice(-6).join(' | ') || `exit ${res.status}`);
+    throw new Error(`resume preflight failed: ${why}`);
+  }
+  return parsed;
+}
+
+/** 规范化 / 校验续跑参数；返回 { attempt, round } 或 null（未指定）。opts 也接受 resumeRound 作为 round 的别名。 */
+function resumeOptions(opts) {
+  const hasA = opts.resumeAttempt != null;
+  const roundRaw = opts.round ?? opts.resumeRound ?? null;
+  const hasR = roundRaw != null;
+  if (!hasA && !hasR) return null;
+  if (!hasA) throw new Error('--round requires --resume-attempt <n>');
+  if (!hasR) throw new Error('--resume-attempt requires --round <n>（要从第几回合开始）');
+  const attempt = Number(opts.resumeAttempt);
+  const round = Number(roundRaw);
+  if (!(Number.isInteger(attempt) && attempt >= 1)) throw new Error('--resume-attempt must be a positive integer');
+  if (!(Number.isInteger(round) && round >= 1)) throw new Error('--round must be a positive integer');
+  return { attempt, round };
+}
+
+function htmlPage() {
+  const lines = [
+    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
+    '<title>Stronghold 录制控制台</title>',
+    '<style>body{font-family:system-ui,"Microsoft YaHei",sans-serif;max-width:760px;margin:24px auto;padding:0 16px;background:#14161a;color:#e6e6e6}',
+    'h1{font-size:20px} button{font-size:15px;padding:8px 14px;margin:4px;border-radius:8px;border:1px solid #4a6;background:#1f3a2a;color:#d8ffe4;cursor:pointer}',
+    'button:disabled{opacity:.4;cursor:default} .cur{border-color:#e3b341;background:#3a301f;color:#ffe8b0} pre{background:#0c0e11;padding:12px;border-radius:8px;overflow:auto;font-size:12px}',
+    '#st{font-size:14px;line-height:1.7} .ok{color:#7ee787} .bad{color:#ff7b72}</style></head><body>',
+    '<h1>Stronghold 录制控制台 · 固定种子浏览器对局</h1>',
+    '<div id="st">加载中…</div><div id="btns"></div><pre id="log"></pre>',
+    '<p style="font-size:13px;opacity:.75">回退 = 重开同一 seed 的新一局（attempt+1）。<b>回合回退</b> = 同一局内自动重放已确认前缀到该回合开始（按钮仅在休整期/机变阶段可用）。</p>',
+    '<script>',
+    'const st=document.getElementById("st"),btns=document.getElementById("btns"),log=document.getElementById("log");',
+    'let last=null;',
+    'function say(t,bad){log.textContent=new Date().toLocaleTimeString()+"  "+t+"\\n"+log.textContent;}',
+    'async function refresh(){try{const r=await fetch("/__rec/status",{cache:"no-store"});const j=await r.json();last=j;render(j);}catch(e){st.textContent="状态获取失败: "+e;}}',
+    'function render(j){const l=j.live;',
+    ' if(!l){st.innerHTML="<b>seed "+j.seed+"</b> · 版本 "+j.version+" · 还没有进行中的对局（在另一个标签页打开游戏并开始对局）。<br>输出目录: "+j.outDir;btns.innerHTML="";return;}',
+    ' st.innerHTML="<b>seed "+j.seed+"</b> · 版本 "+j.version+" · 房间 "+(l.roomCode||"-")+" · <b>attempt "+l.attempt+"</b> · 分支 "+l.branch+"<br>当前：第 "+l.round+" 回合 · "+l.phase+" · 已确认步骤 "+l.steps+" · 被拒 "+l.rejected+"<br>输出目录: "+j.outDir+(j.error?"<br><span class=bad>"+j.error+"</span>":"");',
+    ' btns.innerHTML="";',
+    ' const rounds=l.rounds||[];',
+    ' for(const c of rounds){const b=document.createElement("button");const cur=c.round===l.round;b.className=cur?"cur":"";b.textContent="回到第 "+c.round+" 回合开始"+(c.phase==="SP_DRAFT"?"（机变前）":"（休整期）")+(cur?" · 当前":"");',
+    '  b.disabled=!l.canRollback;b.onclick=()=>rollback(c.round);btns.appendChild(b);}',
+    ' if(!rounds.length)btns.innerHTML="<span style=opacity:.6>还没有回合 checkpoint（先打完第 1 回合的准备阶段）。</span>";',
+    ' if(!l.canRollback)btns.insertAdjacentHTML("beforeend","<div style=font-size:13px;opacity:.7>回退只在休整期（PREP）或机变阶段（SP_DRAFT）可用；作战/结算/最终攻势中请等回到休整期。</div>");',
+    '}',
+    'async function rollback(n){if(!confirm("确定回到第 "+n+" 回合开始？第 "+n+" 回合之后的当前分支会被标为 discarded。"))return;btns.querySelectorAll("button").forEach(b=>b.disabled=true);',
+    ' try{const r=await fetch("/__rec/rollback",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({round:n})});const j=await r.json();',
+    '  if(j.ok){say("✓ 已回到第 "+j.round+" 回合（"+j.phase+"），分支 "+j.branch+"；放弃意图 "+j.discardedIntents+" 条、checkpoint "+j.discardedCheckpoints+" 个；重放 "+j.replayMs+" ms，digest 一致");}else{say("✗ 回退失败："+(j.error||"")+" "+(j.detail||""),true);}}catch(e){say("✗ 请求失败："+e,true);}refresh();}',
+    'refresh();setInterval(refresh,1200);',
+    '</script></body></html>',
+  ];
+  return lines.join('\n');
+}
+
+const STATUS_JS = 'application/json; charset=utf-8';
+
+function sendJson(res, code, value) {
+  const body = JSON.stringify(value);
+  res.writeHead(code, { 'content-type': STATUS_JS, 'cache-control': 'no-store' });
+  res.end(body);
+}
+
+function readBody(req, limit = 4096) {
+  return new Promise((resolve, reject) => {
+    let n = 0;
+    const chunks = [];
+    req.on('data', (c) => { n += c.length; if (n > limit) { reject(new Error('body too large')); req.destroy(); return; } chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+/**
+ * 收尾 attempts 目录：清理 writeJsonAtomic 可能留下的 .tmp-*；把仍是 running 的 manifest 标成 aborted
+ * （version host 被 terminate 时其 fabric 的 dispose 不保证执行）。只在启动/关闭时调用。
+ */
+function sweepAttempts(outDir, reason) {
+  const dir = path.join(outDir, 'attempts');
+  let names;
+  try { names = fs.readdirSync(dir); } catch { return; }
+  for (const name of names) {
+    const f = path.join(dir, name);
+    if (name.includes('.tmp-')) { try { fs.rmSync(f, { force: true }); } catch { /* ignore */ } continue; }
+    if (!name.endsWith('.manifest.json')) continue;
+    try {
+      const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+      if (j.status === 'running') {
+        j.status = 'aborted';
+        j.endedAt = Date.now();
+        j.abortedReason = reason;
+        fs.writeFileSync(f, JSON.stringify(j, null, 2) + '\n');
+      }
+    } catch { /* 损坏的 manifest 留待人工检查 */ }
+  }
+}
+
+/**
+ * 启动固定 seed 的游戏服务器 + 录制 + 控制页。
+ * @param {{ seed?: number, port?: number, host?: string, out?: string, obs?: boolean, quiet?: boolean, log?: any }} [opts]
+ */
+export async function startBrowserRecorder(opts = {}) {
+  const seed = (Number(opts.seed ?? DEFAULT_SEED) >>> 0) || 1;
+  const port = opts.port ?? (Number(process.env.PORT) || 3000);
+  const host = opts.host ?? '127.0.0.1';
+  const obs = opts.obs !== false;
+  const outDir = path.resolve(opts.out ?? path.join(ROOT, 'tools', 'ai', 'rl', 'out', 'browser-recorder', `seed-${seed}`));
+  // 断点续跑：--resume-attempt N --round R（opts.resumeAttempt / opts.round）。参数错误或校验失败都在动任何文件/端口之前抛出。
+  const resumeReq = resumeOptions(opts);
+  const resumeInfo = resumeReq ? runResumePreflight(outDir, resumeReq.attempt, resumeReq.round) : null;
+  if (resumeInfo && ((Number(resumeInfo.seed) >>> 0) !== seed)) {
+    throw new Error(`resume preflight failed: seed ${seed} != recorded seed ${resumeInfo.seed} (use --seed ${resumeInfo.seed})`);
+  }
+  fs.mkdirSync(outDir, { recursive: true });
+  // 上次异常退出（进程被杀）没来得及收尾的 attempt：标 aborted，清掉临时文件。同目录不要同时跑两个启动器。
+  sweepAttempts(outDir, 'restart');
+
+  // 子进程（version match host）继承：录制目录 + 是否写 obs + 续跑请求（只在指定 --resume-attempt 时设置）。
+  process.env.SP_REC_OUT = outDir;
+  process.env.SP_REC_OBS = obs ? '1' : '0';
+  if (resumeReq) {
+    process.env.SP_REC_RESUME_ATTEMPT = String(resumeReq.attempt);
+    process.env.SP_REC_RESUME_ROUND = String(resumeReq.round);
+  } else {
+    delete process.env.SP_REC_RESUME_ATTEMPT;
+    delete process.env.SP_REC_RESUME_ROUND;
+  }
+  // 仅启用目标版本，并设为默认；不要 SP_VERSIONS / SP_VERSION_DEFAULT 的旧值干扰。
+  delete process.env.SP_VERSIONS;
+  delete process.env.SP_VERSION_DEFAULT;
+
+  const srv = await startServer({
+    port, host, quiet: opts.quiet === true, log: opts.log,
+    seedFn: () => seed,
+    versions: { enabled: [TARGET_VERSION], default: TARGET_VERSION },
+    matchHost: { matchModule: MATCH_MODULE },
+  });
+
+  const liveRoom = () => {
+    try {
+      for (const room of srv.lobby.rooms.values()) {
+        if (room && !room.disposed && room.match && !room.match.ended) return room;
+      }
+    } catch { /* ignore */ }
+    return null;
+  };
+
+  const callMatch = async (method, args) => {
+    const room = liveRoom();
+    if (!room) return { error: 'WRONG_PHASE', detail: 'no running match' };
+    const m = room.match;
+    try {
+      // 版本房：lobby 持有 MatchProxy（hosted:true）；它的通用 _request(method,args) 正是 entry.js `call` 的入口。
+      if (m && m.hosted === true && typeof m._request === 'function') return await m._request(method, args);
+      // 同进程 MatchClass（未启用版本 host 时才会用到；本启动器固定走版本 host）
+      if (m && typeof m[method] === 'function') return await m[method](...args);
+      return { error: 'WRONG_PHASE', detail: 'match is not a recorded match' };
+    } catch (e) {
+      return { error: 'INTERNAL', detail: String((e && e.message) || e) };
+    }
+  };
+
+  async function status() {
+    const room = liveRoom();
+    let live = null;
+    let error = null;
+    if (room) {
+      const info = await callMatch('recInfo', []);
+      if (info && info.ok) live = { ...info, roomCode: room.code, version: room.version || null, matchNo: room.matchCount ?? null };
+      else { error = `${info?.error || 'recInfo failed'} ${info?.detail || ''}`.trim(); live = { roomCode: room.code, version: room.version || null, round: null, phase: null, canRollback: false, rounds: [], error }; }
+    }
+    return { schema: 'sp-browser/1', seed, version: TARGET_VERSION, outDir, resume: resumeInfo, now: Date.now(), live, error };
+  }
+
+  // ---- /__rec/* 控制路由：包一层 server 的 request 监听器（不改 server 文件） ----
+  const original = srv.server.listeners('request');
+  srv.server.removeAllListeners('request');
+  srv.server.on('request', (req, res) => {
+    let pathname = '';
+    try { pathname = new URL(req.url, 'http://localhost').pathname; } catch { /* ignore */ }
+    if (pathname === '/__rec' || pathname.startsWith('/__rec/')) {
+      (async () => {
+        try {
+          if (pathname === '/__rec' || pathname === '/__rec/') {
+            if (req.method !== 'GET' && req.method !== 'HEAD') { sendJson(res, 405, { error: 'method not allowed' }); return; }
+            res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+            res.end(req.method === 'HEAD' ? undefined : htmlPage());
+            return;
+          }
+          if (pathname === '/__rec/status' && req.method === 'GET') { sendJson(res, 200, await status()); return; }
+          if (pathname === '/__rec/rollback' && req.method === 'POST') {
+            let body;
+            try { body = JSON.parse((await readBody(req)) || '{}'); }
+            catch { sendJson(res, 400, { error: 'BAD_MSG', detail: 'invalid JSON body' }); return; }
+            const round = Number(body && body.round);
+            const result = await callMatch('rollbackToRound', [round]);
+            sendJson(res, 200, result);
+            return;
+          }
+          // 仅本机控制台用：优雅关闭（selftest 重启验证 / 玩家收工）。子进程 version host 也会随 close() 结束。
+          if (pathname === '/__rec/shutdown' && req.method === 'POST') {
+            sendJson(res, 200, { ok: true });
+            setTimeout(() => { srv.close().catch(() => {}).finally(() => process.exit(0)); }, 50);
+            return;
+          }
+          sendJson(res, 404, { error: 'NOT_FOUND' });
+        } catch (e) {
+          try { sendJson(res, 500, { error: 'INTERNAL', detail: String((e && e.message) || e) }); } catch { /* ignore */ }
+        }
+      })();
+      return;
+    }
+    for (const h of original) h.call(srv.server, req, res);
+  });
+
+  // 同一 out 目录的多次启动：attempt 编号继续递增（旧 attempt 在新 attempt 开始时被标 discarded）。
+  const startedAt = Date.now();
+  const session = {
+    schema: 'sp-browser/1', seed, version: TARGET_VERSION, startedAt, pid: process.pid, port: srv.port,
+    url: `http://${host}:${srv.port}/`, controlUrl: `http://${host}:${srv.port}/__rec/`, outDir, obs,
+    matchModule: MATCH_MODULE,
+    ...(resumeInfo ? { resume: {
+      fromAttempt: resumeInfo.attempt, round: resumeInfo.round, phase: resumeInfo.phase, matchedBy: resumeInfo.matchedBy,
+      legacyCheckpoint: resumeInfo.legacyCheckpoint, prefixSteps: resumeInfo.prefixSteps, nextAttempt: resumeInfo.nextAttempt,
+    } } : {}),
+    lobby: {
+      seedFn: 'constant (' + seed + ')', versions: { enabled: [TARGET_VERSION], default: TARGET_VERSION },
+      defaultVersion: typeof srv.lobby.defaultVersion === 'function' ? srv.lobby.defaultVersion() : null,
+    },
+  };
+  try { fs.writeFileSync(path.join(outDir, 'session.json'), JSON.stringify(session, null, 2) + '\n'); } catch { /* ignore */ }
+  try { fs.appendFileSync(path.join(outDir, 'sessions.jsonl'), JSON.stringify(session) + '\n'); } catch { /* ignore */ }
+
+  srv.recorder = {
+    seed, version: TARGET_VERSION, outDir, status, rollback: (round) => callMatch('rollbackToRound', [round]),
+    info: (method) => callMatch(method, []), liveRoom, resume: resumeInfo,
+  };
+  // 关闭时收尾：version host 被 terminate 后 worker 里的 facade.dispose 不保证执行，这里把 running 的 manifest 标 aborted。
+  const origClose = srv.close.bind(srv);
+  let closedOnce = false;
+  srv.close = async () => {
+    if (closedOnce) return;
+    closedOnce = true;
+    // 先让 worker 里的 facade 写 aborted manifest（含 counts）；worker 无响应最多等 1.5 s，随后 close 会 terminate 它。
+    try {
+      const room = liveRoom();
+      const m = room && room.match;
+      if (m && m.hosted === true && typeof m._request === 'function') {
+        await Promise.race([
+          m._request('recFinalize', ['shutdown']).catch(() => null),
+          new Promise((resolve) => { const t = setTimeout(resolve, 1500); t.unref?.(); }),
+        ]);
+      }
+    } catch { /* ignore */ }
+    try { await origClose(); } finally { try { sweepAttempts(outDir, 'shutdown'); } catch { /* ignore */ } }
+  };
+  return srv;
+}
+
+async function main() {
+  let a;
+  try { a = parseArgs(process.argv.slice(2)); }
+  catch (e) { console.error(e.message); process.exitCode = 2; return; }
+  if (a.help) {
+    console.log([
+      '用法: node tools/ai/rl/browser-recorder.mjs --seed <n> [--port 3000] [--host 127.0.0.1] [--out <dir>] [--no-obs]',
+      '      node tools/ai/rl/browser-recorder.mjs --seed <n> --resume-attempt <A> --round <R> [--port 3000] ...',
+      '',
+      '固定 seed 启动真实的第三期下半服务器（act3autochess@V3_1_1），服务端录制玩家座位的 g.* 意图与状态，',
+      '提供 /__rec/ 控制页做回合级回退（自动重放已确认前缀 + digest 校验）。',
+      '',
+      '断点续跑（旧进程先 Ctrl+C）：--resume-attempt <A> --round <R> 读取旧 attempt-<A> 的保留前缀（accepted && !discarded 的',
+      'intents），重放到第 R 回合的第一个可交互边界（PREP；机变回合是 SP_DRAFT 前），用 compareCheckpoint 对照该回合的',
+      'checkpoint。校验通过后，浏览器照常在游戏页里「创建同盟 → 终极 → 1 个座位（不加 AI）→ 开始」，对局会直接落在',
+      'R 回合（复奏等选择由重放前缀带出），并写成下一个 attempt（前缀 R1..R(R-1) 一并写入，可从头重放）；旧 attempt 标',
+      'discarded + supersededBy。校验失败则启动器退出，不会静默从 R1 开新局。不指定 --resume-attempt 时行为与旧版一致。',
+      `默认输出目录: tools/ai/rl/out/browser-recorder/seed-<seed>`,
+    ].join('\n'));
+    return;
+  }
+  if (a.seed == null || !Number.isFinite(a.seed)) { console.error('缺少 --seed <n>（32 位无符号整数，固定对局种子）'); process.exitCode = 2; return; }
+  if (a.port != null && !(Number.isInteger(a.port) && a.port >= 0 && a.port <= 65535)) { console.error('--port 必须是 0..65535 的整数'); process.exitCode = 2; return; }
+  let resumeReq;
+  try { resumeReq = resumeOptions(a); }
+  catch (e) { console.error(e.message); process.exitCode = 2; return; }
+  let srv;
+  try { srv = await startBrowserRecorder({ seed: a.seed, port: a.port ?? undefined, host: a.host, out: a.out ?? undefined, obs: a.obs, resumeAttempt: resumeReq?.attempt, round: resumeReq?.round }); }
+  catch (e) { console.error('[browser-recorder] 启动失败:', (e && e.message) || e); process.exitCode = 1; return; }
+  console.log('');
+  console.log('================ Stronghold 固定种子浏览器录制 ================');
+  console.log(`  seed      : ${srv.recorder.seed}  (seedFn 恒返回该值；每次开新局/新房间/重启脚本都用它)`);
+  console.log(`  version   : ${TARGET_VERSION}  (只启用该版本并设为默认)`);
+  console.log(`  游戏      : http://${a.host}:${srv.port}/`);
+  console.log(`  录制控制台: http://${a.host}:${srv.port}/__rec/   （回合级回退按钮）`);
+  console.log(`  输出目录  : ${srv.recorder.outDir}`);
+  const res = srv.recorder.resume;
+  if (res) {
+    const pad = (n) => String(n).padStart(3, '0');
+    console.log(`  续跑      : attempt-${pad(res.attempt)} → attempt-${pad(res.nextAttempt)}，从 R${res.round}（${res.phase}）开始`);
+    console.log(`  checkpoint: 校验通过（${res.matchedBy}${res.legacyCheckpoint ? '，旧算法兼容 dmgDealt ±1' : ''}）；重放前缀 ${res.prefixSteps} 步 / ${res.prefixCheckpoints} checkpoint / ${res.prefixRoundFinals} roundFinal`);
+    console.log('  浏览器步骤: 刷新游戏页 → 创建同盟（coop）→ 终极（ABYSS）→ 1 个座位（不加 AI 队友）→ 开始对局');
+    console.log(`              → 不点「确认本局信息」、不重选复奏：直接进入第 ${res.round} 回合继续操作；录制控制台照常可回退`);
+  } else {
+    console.log('  步骤: 打开游戏 → 创建同盟 → 终极 → 1 个座位（不加 AI）→ 开始 → 确认本局信息 → 选「复奏」→ 正常操作');
+  }
+  console.log('==============================================================');
+  const stop = async () => { try { await srv.close(); } catch { /* ignore */ } process.exit(0); };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+}
+
+if (isProcessEntry(import.meta.url)) {
+  main().catch((e) => { console.error('[browser-recorder] 未处理的错误', e); process.exitCode = 1; });
+}
