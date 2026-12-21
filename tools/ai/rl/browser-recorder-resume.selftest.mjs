@@ -221,9 +221,20 @@ const main = async () => {
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(path.join(FIX, 'attempts'), { recursive: true });
   // 只读源：复制 attempts 到本脚本自己的 out 目录（之后的 discard/supersede/新 attempt 只改副本）。
+  // 源目录是真实采集目录，可能在 FROM 之后又续跑出了 attempt-004；夹具只取 1..FROM，并把副本里的 FROM
+  // 恢复成"续跑之前"的状态（只改副本，源目录一字不动）。
   for (const name of fs.readdirSync(path.join(SRC, 'attempts'))) {
-    if (/^attempt-\d+\.(jsonl|manifest\.json)$/.test(name)) fs.copyFileSync(path.join(SRC, 'attempts', name), path.join(FIX, 'attempts', name));
+    const m = /^attempt-(\d+)\.(jsonl|manifest\.json)$/.exec(name);
+    if (m && Number(m[1]) <= FROM) fs.copyFileSync(path.join(SRC, 'attempts', name), path.join(FIX, 'attempts', name));
   }
+  try {
+    const fixFrom = attemptFile(FIX, FROM, '.manifest.json');
+    const j = JSON.parse(fs.readFileSync(fixFrom, 'utf8'));
+    j.discarded = false;
+    delete j.supersededBy; delete j.resumedBy; delete j.resumeRound; delete j.resumedAt;
+    if (j.status === 'aborted') j.status = 'ended';
+    fs.writeFileSync(fixFrom, JSON.stringify(j, null, 2) + '\n');
+  } catch { /* 旧格式没有这些字段时忽略 */ }
   const realHashBefore = {
     'attempt-003.jsonl': sha256File(path.join(SRC, 'attempts', 'attempt-003.jsonl')),
     'attempt-003.manifest.json': sha256File(path.join(SRC, 'attempts', 'attempt-003.manifest.json')),

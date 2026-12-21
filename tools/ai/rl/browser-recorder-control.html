@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stronghold 采集控制台</title>
+<style>
+  body{font-family:system-ui,"Microsoft YaHei",sans-serif;max-width:900px;margin:20px auto;padding:0 16px;background:#14161a;color:#e6e6e6;line-height:1.55}
+  h1{font-size:20px;margin:0 0 14px}
+  h2{font-size:15px;margin:18px 0 6px;color:#9fd6b8;border-bottom:1px solid #2c3a33;padding-bottom:4px}
+  button{font-size:14px;padding:7px 12px;margin:4px 6px 4px 0;border-radius:8px;border:1px solid #4a6;background:#1f3a2a;color:#d8ffe4;cursor:pointer}
+  button:disabled{opacity:.4;cursor:default}
+  button.warn{border-color:#a65;background:#3a241f;color:#ffd8cc}
+  button.cur{border-color:#e3b341;background:#3a301f;color:#ffe8b0}
+  select,input{font-size:14px;padding:6px 8px;border-radius:6px;border:1px solid #455;background:#0f1216;color:#e6e6e6;margin-right:6px}
+  input{width:170px}
+  #status{font-size:14px}
+  .dim{font-size:13px;opacity:.75}
+  .ok{color:#7ee787}.bad{color:#ff7b72}.warnc{color:#ffd580}
+  a{color:#7cc4ff}
+  pre{background:#0c0e11;padding:12px;border-radius:8px;overflow:auto;font-size:12px;max-height:220px;white-space:pre-wrap}
+  .card{background:#1a1e23;border:1px solid #2a3037;border-radius:10px;padding:10px 12px;margin:8px 0}
+</style>
+</head>
+<body>
+<h1>Stronghold 采集控制台 · 远程好友版</h1>
+<div id="status" class="card">加载中…</div>
+
+<h2>回合级回退（同一局内，自动重放已确认前缀）</h2>
+<div id="rollbacks"></div>
+<div class="dim">只在休整期（PREP）或机变阶段（SP_DRAFT）可用；作战/结算/最终攻势中请等回到休整期。</div>
+
+<h2>重开 / 换 seed（新的一局，旧 attempt 保留并标 discarded）</h2>
+<div class="card">
+  <button id="same" class="act warn" onclick="newMatch({mode:'same'},'重开当前 seed')">重开当前 seed</button>
+  <button id="next" class="act" onclick="newMatch({mode:'next'},'用下一个可打 seed')">用下一个 seed 开新局</button>
+  <div style="margin-top:8px">
+    <select id="seedSel" title="可打种子清单"></select>
+    <button id="useSel" class="act" onclick="useSelectedSeed()">用所选 seed 开新局</button>
+  </div>
+  <div class="dim" id="seedInfo" style="margin-top:6px"></div>
+  <div class="dim" style="margin-top:6px">不想等打完：点这些按钮会先结束当前对局（记为 abandoned）再立刻开新局；游戏标签页会自动切到新对局。<br>若游戏页没有自动切过去，刷新游戏标签页即可（状态已经在新局）。</div>
+</div>
+
+<h2>玩家标识</h2>
+<div class="card">
+  <input id="nick" maxlength="32" placeholder="输入昵称（例如 alice）" autocomplete="off">
+  <button class="act" onclick="savePlayer()">保存昵称</button>
+  <div class="dim">昵称会写进之后每个 attempt 的 manifest 与每一行 JSONL；URL 也可用 <code>?player=昵称</code> 设置。</div>
+</div>
+
+<h2>状态 / 查看</h2>
+<div class="card">
+  <button onclick="refresh()">刷新状态</button>
+  <button onclick="toggleRaw()">显示/隐藏原始状态 JSON</button>
+  <div class="dim" id="urls"></div>
+  <pre id="raw" style="display:none"></pre>
+</div>
+
+<h2>日志</h2>
+<pre id="log"></pre>
+<div class="dim">地址栏里的主机换成服务器的地址就是朋友用的地址：游戏页 <code>&lt;地址&gt;/</code>，控制台 <code>&lt;地址&gt;/__rec/</code>。本页所有接口都是同源相对路径，不在页面里写死 127.0.0.1。</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let J = null;
+let seedListKey = '';
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function say(msg, bad){ const t = new Date().toLocaleTimeString(); $('log').textContent = t + '  ' + msg + '\n' + $('log').textContent; if (bad) console.warn(msg); }
+async function api(path, body){
+  const opt = body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  let j; try { j = await r.json(); } catch (e) { j = { error: 'BAD_RESPONSE', detail: await r.text().catch(() => '') }; }
+  return j;
+}
+async function refresh(){
+  try { J = await api('/__rec/status'); render(J); }
+  catch (e) { $('status').textContent = '状态获取失败: ' + e; }
+}
+function render(j){
+  const l = j.live, room = j.room, last = j.last;
+  let h = '';
+  h += '<div><b>玩家：' + esc(j.player || '(未设置，请在上方输入昵称)') + '</b>　当前/上次 seed：<b>' + esc(j.seed) + '</b>' + (j.selectedSeed != null ? '　下次指定 seed：<b class="warnc">' + esc(j.selectedSeed) + '</b>' : '') + '</div>';
+  h += '<div class="dim">版本 ' + esc(j.version) + ' · 轮转种子：' + (j.rotation ? '是' : '否') + (j.rotation && j.nextSeed != null ? '（下一个 ' + esc(j.nextSeed) + '）' : '') + ' · 输出目录 ' + esc(j.outDir) + '</div>';
+  if (room) h += '<div>房间 <b>' + esc(room.code) + '</b> · ' + esc(room.mode) + '/' + esc(room.difficulty) + ' · ' + esc(room.version || '') + ' · ' + (room.inMatch ? '<span class="ok">对局进行中</span>' : '<span class="warnc">房间在大厅（没有进行中的对局）</span>') + '</div>';
+  if (l) {
+    h += '<div style="margin-top:6px"><b>attempt ' + esc(l.attempt) + '</b> · 分支 ' + esc(l.branch) + ' · 第 <b>' + esc(l.round) + '</b> 回合 · <b class="ok">' + esc(l.phase) + '</b> · 已确认步骤 ' + esc(l.steps) + ' · 被拒 ' + esc(l.rejected) + ' · checkpoint ' + ((l.rounds || []).length) + '</div>';
+    h += '<div class="dim">录制玩家 ' + esc(l.player || '-') + ' · seed ' + esc(l.seed) + ' · room ' + esc(l.roomCode || '-') + ' · ' + (l.ended ? '已结束' : '进行中') + '</div>';
+  } else {
+    h += '<div style="margin-top:6px" class="warnc">当前没有进行中的对局。' + (room ? '点上方「重开当前 seed」或选一个 seed 开新局即可。' : '请先在游戏页（<a href="/" target="_blank">/</a>）创建房间：同盟 → 终极 → 1 个座位（不加 AI）→ 开始。') + '</div>';
+  }
+  if (last) {
+    const out = last.outcome || {};
+    const resTxt = last.status === 'ended' ? (out.victory ? '胜利' : '失败') + (out.reason ? '（' + out.reason + '）' : '') + (out.roundsPassed != null ? ' · 通过 ' + out.roundsPassed + ' 回合' : '') : esc(last.status || '');
+    h += '<div class="dim">上一个 attempt-' + String(last.attempt).padStart(3, '0') + '：seed ' + esc(last.seed) + ' · 玩家 ' + esc(last.player || '-') + ' · ' + resTxt + '</div>';
+  }
+  $('status').innerHTML = h;
+
+  // 回退按钮
+  const rb = $('rollbacks'); rb.innerHTML = '';
+  const rounds = l ? (l.rounds || []) : [];
+  if (l && rounds.length) {
+    for (const c of rounds) {
+      const b = document.createElement('button');
+      b.className = 'act' + (c.round === l.round ? ' cur' : '');
+      b.textContent = '回到第 ' + c.round + ' 回合开始' + (c.phase === 'SP_DRAFT' ? '（机变前）' : '（休整期）') + (c.round === l.round ? ' · 当前' : '');
+      b.disabled = !l.canRollback;
+      b.onclick = () => rollback(c.round);
+      rb.appendChild(b);
+    }
+  } else {
+    rb.innerHTML = '<span class="dim">还没有回合 checkpoint（先打完第 1 回合的准备阶段）。</span>';
+  }
+
+  // seed 选择（列表不变时保留当前选中）
+  const items = j.seeds || [];
+  const key = items.map((x) => x.seed).join(',');
+  const sel = $('seedSel');
+  if (key !== seedListKey) {
+    seedListKey = key;
+    sel.innerHTML = '';
+    for (const it of items) {
+      const o = document.createElement('option');
+      o.value = String(it.seed);
+      let t = String(it.seed) + (it.played ? '（已打）' : '（未打）');
+      if (it.forcedResult) t += ' · 复奏' + it.forcedResult + ' R' + it.forcedRounds + ' LP' + it.forcedLp;
+      if (it.stageId) t += ' · ' + it.stageId + '/' + it.bossId;
+      o.textContent = t;
+      sel.appendChild(o);
+    }
+  }
+  if (J && J.selectedSeed != null && [...sel.options].some((o) => o.value === String(J.selectedSeed))) sel.value = String(J.selectedSeed);
+  $('seedInfo').textContent = items.length
+    ? '可打种子清单（' + items.filter((x) => !x.played).length + ' 个未打 / ' + items.length + ' 个）：' + items.map((x) => x.seed).join(', ')
+    : '没有可打种子清单（可在启动器加 --seeds 1010,1014,...）';
+  $('same').disabled = false;
+  $('useSel').disabled = false;
+  $('next').disabled = !items.length;
+  const nick = $('nick');
+  if (document.activeElement !== nick && nick.value === '' && j.player) nick.value = j.player;
+  $('urls').innerHTML = '本机：<a href="' + esc(j.urls.local) + '" target="_blank">' + esc(j.urls.local) + '</a> · 局域网/公网可达地址：' + ((j.urls.lan || []).length ? (j.urls.lan || []).map((u) => '<a href="' + esc(u) + '" target="_blank">' + esc(u) + '</a>').join(' · ') : '（未发现非回环地址）') + '。<br>朋友把上面地址的主机部分换成自己的可达地址后打开 <code>/</code> 与 <code>/__rec/</code>。';
+  if ($('raw').style.display !== 'none') $('raw').textContent = JSON.stringify(j, null, 2);
+}
+function lock(){ document.querySelectorAll('.act').forEach((b) => { b.disabled = true; }); }
+async function rollback(n){
+  if (!confirm('确定回到第 ' + n + ' 回合开始？第 ' + n + ' 回合之后的当前分支会被标为 discarded。')) return;
+  lock();
+  const j = await api('/__rec/rollback', { round: n });
+  if (j.ok) say('✓ 已回到第 ' + j.round + ' 回合（' + j.phase + '），分支 ' + j.branch + '；放弃意图 ' + j.discardedIntents + ' 条、checkpoint ' + j.discardedCheckpoints + ' 个；重放 ' + j.replayMs + ' ms，digest 一致');
+  else say('✗ 回退失败：' + (j.error || '') + ' ' + (j.detail || ''), true);
+  refresh();
+}
+async function newMatch(body, label){
+  if (!confirm('确定「' + label + '」？当前对局（如果有）会立刻结束并保留为旧 attempt（discarded），然后直接开始新的一局。')) return;
+  lock();
+  const j = await api('/__rec/new-match', body);
+  if (j.ok) say('✓ ' + label + '：已开新局 seed ' + j.seed + '，attempt ' + j.attempt + (j.player ? '，玩家 ' + j.player : ''));
+  else say('✗ ' + label + ' 失败：' + (j.error || '') + ' ' + (j.detail || ''), true);
+  await refresh();
+}
+function useSelectedSeed(){
+  const v = Number($('seedSel').value || 0);
+  if (!v) { say('请先在清单里选择一个 seed', true); return; }
+  newMatch({ seed: v }, '用 seed ' + v + ' 开新局');
+}
+async function savePlayer(){
+  const p = $('nick').value.trim();
+  const j = await api('/__rec/player', { player: p });
+  if (j.ok) { say('✓ 昵称已设为 ' + j.player + '（对之后开始的 attempt 生效）'); $('nick').value = j.player; }
+  else say('✗ 设置昵称失败：' + (j.error || '') + ' ' + (j.detail || ''), true);
+  refresh();
+}
+function toggleRaw(){ const r = $('raw'); r.style.display = r.style.display === 'none' ? 'block' : 'none'; if (r.style.display !== 'none' && J) r.textContent = JSON.stringify(J, null, 2); }
+refresh();
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>

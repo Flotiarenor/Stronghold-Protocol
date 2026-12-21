@@ -69,6 +69,16 @@ export const DIGEST_ALGO = 'sp-browser/digest-v2-canonical';
 
 const envOut = () => String(process.env.SP_REC_OUT || '').trim();
 const envObs = () => process.env.SP_REC_OBS !== '0';
+const envPlayer = () => { const p = String(process.env.SP_REC_PLAYER || '').trim(); return p || null; };
+
+/**
+ * 启动器在每次 startMatch 之前写的房间映射（<out>/rooms/<code>.json）：{ player, seed, outDir, at }。
+ * 远程版用它把「页面/URL 输入的昵称」和「本次选中的 seed」交给 version host 子进程里的录制外观。
+ */
+function readRoomMap(outDir, roomCode) {
+  if (!outDir || !roomCode) return null;
+  try { return JSON.parse(fs.readFileSync(path.join(outDir, 'rooms', `${roomCode}.json`), 'utf8')); } catch { return null; }
+}
 
 // ---- 小工具 ------------------------------------------------------------------------------------------------
 
@@ -343,6 +353,8 @@ export class AttemptRecorder {
     this.manifest = {
       schema: SCHEMA, recorder: 'browser-recorder', attempt, seed: meta.seed, version: meta.version,
       mode: meta.mode, difficulty: meta.difficulty, modeId: meta.modeId, roomCode: meta.roomCode, matchNo: meta.matchNo,
+      player: meta.player ?? null, playerId: meta.playerId ?? null, playerName: meta.playerName ?? null,
+      playerSource: meta.playerSource ?? null,
       startedAt: meta.startedAt, status: 'running', discarded: false,
       files: { jsonl: path.basename(this.file), manifest: path.basename(this.manifestFile) },
     };
@@ -375,7 +387,7 @@ export class AttemptRecorder {
     const accepted = !(res && typeof res === 'object' && res.error);
     const row = {
       schema: SCHEMA, kind: 'intent', attempt: this.attempt, branch: this.branch, step: null,
-      round, phase, at, t: msg.t, args: argsOf(msg), msg: cleanMsg(msg), accepted,
+      player: this.meta.player ?? null, round, phase, at, t: msg.t, args: argsOf(msg), msg: cleanMsg(msg), accepted,
       ...(accepted ? {} : { error: res?.error ?? null, detail: res?.detail ?? null }),
       // false = 不改变持久状态的查询类消息（emote/watch/peek/unitStats/bandFocus/pause）；回退重放会跳过它，
       // BC 读取方也可以只用这一步过滤真正的决策。
@@ -402,7 +414,7 @@ export class AttemptRecorder {
     let error = null;
     try { snap = snapshotState(inner, ps); } catch (e) { error = String((e && e.message) || e).slice(0, 400); }
     const row = {
-      schema: SCHEMA, kind: 'checkpoint', attempt: this.attempt, branch: this.branch, round, phase, at,
+      schema: SCHEMA, kind: 'checkpoint', attempt: this.attempt, branch: this.branch, player: this.meta.player ?? null, round, phase, at,
       digest: snap ? snap.digest : null,
       ...(snap ? { digestAlgo: snap.digestAlgo } : {}),
       summary: snap ? snap.summary : null,
@@ -439,6 +451,7 @@ export class AttemptRecorder {
       : [];
     const row = {
       schema: SCHEMA, kind: 'roundFinal', attempt: this.attempt, branch: this.branch, seed: this.meta.seed,
+      player: this.meta.player ?? null,
       playerId: seat, round, phase: readyRow.phase, at,
       readyStep: readyRow.step, readyDigest: readyRow.digest ?? null,
       funds: state.funds ?? null,
@@ -501,7 +514,7 @@ export class AttemptRecorder {
   }
 
   event(row) {
-    const full = { schema: SCHEMA, attempt: this.attempt, branch: this.branch, at: Date.now(), ...row };
+    const full = { schema: SCHEMA, attempt: this.attempt, branch: this.branch, player: this.meta.player ?? null, at: Date.now(), ...row };
     this.rows.push(full);
     this.append(full);
     return full;
@@ -969,9 +982,16 @@ export class Match {
     this._needsResumeSync = false;
     this._resumeInfo = null;
     const seed = (Number(opts.seed) >>> 0) || 1;
+    const seatList = Array.isArray(opts.seats) ? opts.seats.filter(Boolean) : [];
+    const humanSeat = seatList.find((s) => !s.isBot) || null;
+    const roomMap = readRoomMap(this._out, opts.roomCode ?? null);
+    const player = (roomMap && typeof roomMap.player === 'string' && roomMap.player.trim())
+      ? roomMap.player.trim() : envPlayer();
     const meta = {
       seed, version: opts.version || 'act2autochess', mode: opts.mode, difficulty: opts.difficulty, modeId: opts.modeId || null,
       roomCode: opts.roomCode ?? null, matchNo: opts.matchNo ?? null, startedAt: Date.now(), pid: process.pid,
+      player, playerId: humanSeat ? humanSeat.playerId ?? null : null, playerName: humanSeat ? humanSeat.name ?? null : null,
+      playerSource: roomMap && roomMap.player ? (roomMap.playerSource || 'room-map') : (envPlayer() ? 'env' : null),
     };
     this._meta = meta;
     this._rec = null;
@@ -1184,6 +1204,7 @@ export class Match {
     const rounds = rec ? rec.canonicalCheckpoints() : [];
     return {
       ok: true, schema: SCHEMA, outDir: this._out || null, attempt: rec?.attempt ?? null, seed: this._meta.seed,
+      player: this._meta.player ?? null, playerId: this._meta.playerId ?? null, playerName: this._meta.playerName ?? null,
       version: this._meta.version, mode: this._meta.mode, difficulty: this._meta.difficulty, modeId: this._meta.modeId,
       roomCode: this._meta.roomCode, branch: rec?.branch ?? 0,
       round: inner?.round ?? 0, phase: inner?.phase ?? null, ended: !!inner?.ended, disposed: !!inner?.disposed,
@@ -1208,6 +1229,25 @@ export class Match {
       this._rec?.finish(null, { aborted: true, final: this._inner ? { round: this._inner.round, phase: this._inner.phase } : null, reason });
     } catch { /* ignore */ }
     return { ok: true };
+  }
+
+  /**
+   * 远程版的「重开当前 seed / 换一个 seed / 输了直接开新局」：结束当前对局（若还在打），让 lobby 回到房间；
+   * 启动器随后的 lobby.start(hostSession) 会用新的 seed 创建下一个 attempt。对局结果记为 reason:'abandoned'。
+   * 只是 finish（不是 leave）：玩家仍留在房间与座位上，可以立刻开下一局。
+   */
+  recAbandon(reason = 'restart') {
+    const inner = this._inner;
+    if (!inner || inner.disposed) return { ok: true, ended: true, already: true };
+    if (inner.ended) return { ok: true, ended: true, already: true, round: inner.round, phase: inner.phase };
+    try {
+      if (this._rec && !this._rec.finalized) {
+        this._rec.event({ kind: 'abandon', status: 'ok', reason: String(reason || 'restart'), round: inner.round, phase: inner.phase });
+      }
+    } catch { /* ignore */ }
+    try { inner.finish({ victory: false, hiddenCleared: false, reason: 'abandoned' }); }
+    catch (e) { return { error: 'INTERNAL', detail: String((e && e.message) || e) }; }
+    return { ok: true, ended: true, round: inner.round, phase: inner.phase, reason: String(reason || 'restart') };
   }
 
   /** 回合级回退：回到第 targetRound 回合的开始（第一个可交互边界），自动重放已确认前缀并校验 digest。 */

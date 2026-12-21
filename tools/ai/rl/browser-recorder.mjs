@@ -23,7 +23,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';import { isProcessEntry } from '../../../server/http/boot.js';
+import { fileURLToPath } from 'node:url';
+import { isProcessEntry, lanUrls } from '../../../server/http/boot.js';
 import { startServer } from '../../../server/index.js';
 
 export const TARGET_VERSION = 'act3autochess@V3_1_1';
@@ -32,9 +33,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
 const MATCH_MODULE = path.join(HERE, 'browser-recorder-match.mjs');
 const RESUME_CHECK = path.join(HERE, 'browser-recorder-resume-check.mjs');
+const SEEDS_FILE = path.join(HERE, 'browser-recorder-seeds.json');
+const CONTROL_HTML = path.join(HERE, 'browser-recorder-control.html');
 
 function parseArgs(argv) {
-  const o = { seed: null, port: null, host: '127.0.0.1', out: null, obs: true, help: false, resumeAttempt: null, round: null };
+  const o = { seed: null, port: null, host: '127.0.0.1', out: null, obs: true, help: false, resumeAttempt: null, round: null,
+    player: null, seeds: null, allowAnySeed: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--help' || a === '-h') o.help = true;
@@ -51,10 +55,93 @@ function parseArgs(argv) {
     else if (a === '--round' || a === '--resume-round') o.round = Number(argv[++i]);
     else if (a.startsWith('--round=')) o.round = Number(a.slice('--round='.length));
     else if (a.startsWith('--resume-round=')) o.round = Number(a.slice('--resume-round='.length));
+    else if (a === '--player') o.player = String(argv[++i]);
+    else if (a.startsWith('--player=')) o.player = a.slice('--player='.length);
+    else if (a === '--seeds') o.seeds = String(argv[++i]);
+    else if (a.startsWith('--seeds=')) o.seeds = a.slice('--seeds='.length);
+    else if (a === '--allow-any-seed') o.allowAnySeed = true;
     else if (a === '--no-obs') o.obs = false;
     else throw new Error(`unknown argument ${a}`);
   }
   return o;
+}
+
+/** 玩家昵称：字母/数字/下划线/连字符/空格/点/间隔号，1..32 字符；其它返回 null。 */
+export function sanitizePlayer(value) {
+  const s = String(value ?? '').trim().slice(0, 32);
+  return /^[\p{L}\p{N}_\- .·]{1,32}$/u.test(s) ? s : null;
+}
+
+const DEFAULT_SEED_CFG = {
+  line: '莱塔尼亚线（复奏 = band_bonus）',
+  played: [1080, 1012, 1035, 1011, 1025, 1036, 1018, 1037],
+  untried: [1010, 1014, 1038, 1007, 1039, 1030],
+  order: [1010, 1014, 1038, 1007, 1039, 1030, 1080, 1012, 1035, 1011, 1025, 1036, 1018, 1037],
+};
+
+function seedNumbers(v) {
+  const arr = Array.isArray(v) ? v : String(v ?? '').split(',');
+  const out = [];
+  for (const raw of arr) {
+    const n = Math.trunc(Number(raw));
+    if (Number.isFinite(n) && n > 0 && n <= 0xffffffff && !out.includes(n >>> 0)) out.push(n >>> 0);
+  }
+  return out;
+}
+
+/** 可打种子清单：tools/ai/rl/browser-recorder-seeds.json（没有就用内置默认；--seeds 覆盖顺序）。 */
+function loadSeedConfig() {
+  try {
+    const j = JSON.parse(fs.readFileSync(SEEDS_FILE, 'utf8'));
+    const order = seedNumbers(j.order);
+    if (order.length) {
+      return { line: j.line || DEFAULT_SEED_CFG.line, played: seedNumbers(j.played), untried: seedNumbers(j.untried), order };
+    }
+  } catch { /* fall through */ }
+  return DEFAULT_SEED_CFG;
+}
+
+/** 从 seeds-act3.md 的对照表补充 stage/boss/复奏胜负（仅展示用；文件缺失就忽略）。 */
+function readSeedMetadata() {
+  const map = new Map();
+  try {
+    const file = path.join(ROOT, 'tools', 'ai', 'rl', 'out', 'human-seeds', 'seeds-act3.md');
+    const text = fs.readFileSync(file, 'utf8');
+    for (const line of text.split(/\r?\n/)) {
+      const m = /^\|\s*(\d+)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(胜|负)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|/.exec(line);
+      if (m) map.set(Number(m[1]), { stageId: m[2].trim(), bossId: m[3].trim(), forcedResult: m[4], forcedRounds: Number(m[5]), forcedLp: Number(m[6]) });
+    }
+  } catch { /* ignore */ }
+  return map;
+}
+
+function readLastAttemptInfo(outDir) {
+  try {
+    const dir = path.join(outDir, 'attempts');
+    const names = fs.readdirSync(dir).filter((n) => /^attempt-\d+\.manifest\.json$/.test(n));
+    if (!names.length) return null;
+    let best = null;
+    for (const n of names) {
+      try {
+        const j = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8'));
+        if (!best || (j.attempt || 0) > (best.attempt || 0)) best = j;
+      } catch { /* ignore */ }
+    }
+    if (!best) return null;
+    const o = best.outcome || {};
+    return {
+      attempt: best.attempt, seed: best.seed, player: best.player ?? null, status: best.status,
+      startedAt: best.startedAt ?? null, endedAt: best.endedAt ?? null,
+      outcome: { victory: o.victory ?? null, roundsPassed: o.roundsPassed ?? null, reason: o.reason ?? null },
+      discarded: !!best.discarded, supersededBy: best.supersededBy ?? null,
+      counts: best.counts ?? null,
+    };
+  } catch { return null; }
+}
+
+function controlPageHtml() {
+  try { return fs.readFileSync(CONTROL_HTML, 'utf8'); }
+  catch { return '<!doctype html><meta charset="utf-8"><body>控制页文件缺失: browser-recorder-control.html</body>'; }
 }
 
 /**
@@ -171,21 +258,48 @@ function sweepAttempts(outDir, reason) {
 }
 
 /**
- * 启动固定 seed 的游戏服务器 + 录制 + 控制页。
- * @param {{ seed?: number, port?: number, host?: string, out?: string, obs?: boolean, quiet?: boolean, log?: any }} [opts]
+ * 启动固定/轮转 seed 的游戏服务器 + 录制 + 控制页（远程好友版）。
+ * - seed 省略：从可打种子清单按顺序轮转（第一个是新局用第一个；之后每个新 Match 取下一个）。
+ * - seed 给定且未给 seeds：保持旧的固定 seed 行为（页面/URL 可临时换种）。
+ * - seed 与 seeds 都给：首局用 seed，之后按 seeds 轮转。
+ * @param {{ seed?: number, port?: number, host?: string, out?: string, obs?: boolean, quiet?: boolean, log?: any,
+ *   player?: string, seeds?: string|number[], allowAnySeed?: boolean }} [opts]
  */
 export async function startBrowserRecorder(opts = {}) {
-  const seed = (Number(opts.seed ?? DEFAULT_SEED) >>> 0) || 1;
+  const cliSeed = opts.seed != null && Number.isFinite(Number(opts.seed)) ? ((Number(opts.seed) >>> 0) || 1) : null;
+  const allowAnySeed = opts.allowAnySeed === true;
+  const seedCfg = loadSeedConfig();
+  let seedOrder = seedNumbers(opts.seeds);
+  if (!seedOrder.length) seedOrder = seedNumbers(seedCfg.order);
+  const seedMeta = readSeedMetadata();
+  const playedSet = new Set(seedNumbers(seedCfg.played));
   const port = opts.port ?? (Number(process.env.PORT) || 3000);
   const host = opts.host ?? '127.0.0.1';
   const obs = opts.obs !== false;
-  const outDir = path.resolve(opts.out ?? path.join(ROOT, 'tools', 'ai', 'rl', 'out', 'browser-recorder', `seed-${seed}`));
-  // 断点续跑：--resume-attempt N --round R（opts.resumeAttempt / opts.round）。参数错误或校验失败都在动任何文件/端口之前抛出。
   const resumeReq = resumeOptions(opts);
-  const resumeInfo = resumeReq ? runResumePreflight(outDir, resumeReq.attempt, resumeReq.round) : null;
-  if (resumeInfo && ((Number(resumeInfo.seed) >>> 0) !== seed)) {
-    throw new Error(`resume preflight failed: seed ${seed} != recorded seed ${resumeInfo.seed} (use --seed ${resumeInfo.seed})`);
+  if (resumeReq && cliSeed == null && !opts.out) throw new Error('--resume-attempt needs --seed <recorded seed> or --out <dir>');
+  let baseSeed = cliSeed != null ? cliSeed : (seedOrder[0] ?? DEFAULT_SEED);
+  let rotation = cliSeed == null || (opts.seeds != null && seedOrder.length > 0);
+  let initialPlayer = null;
+  if (opts.player != null && String(opts.player).trim() !== '') {
+    initialPlayer = sanitizePlayer(opts.player);
+    if (!initialPlayer) throw new Error('invalid --player (1..32 letters/digits/_-. ·)');
   }
+  const outDir = path.resolve(opts.out ?? (
+    initialPlayer ? path.join(ROOT, 'tools', 'ai', 'rl', 'out', 'browser-recorder', 'players', initialPlayer)
+      : (cliSeed != null ? path.join(ROOT, 'tools', 'ai', 'rl', 'out', 'browser-recorder', `seed-${baseSeed}`)
+        : path.join(ROOT, 'tools', 'ai', 'rl', 'out', 'browser-recorder', 'players', 'default'))
+  ));
+  // 断点续跑：--resume-attempt N --round R（opts.resumeAttempt / opts.round）。参数错误或校验失败都在动任何文件/端口之前抛出。
+  const resumeInfo = resumeReq ? runResumePreflight(outDir, resumeReq.attempt, resumeReq.round) : null;
+  if (resumeInfo) {
+    if (cliSeed != null && ((Number(resumeInfo.seed) >>> 0) !== baseSeed)) {
+      throw new Error(`resume preflight failed: seed ${baseSeed} != recorded seed ${resumeInfo.seed} (use --seed ${resumeInfo.seed})`);
+    }
+    baseSeed = (Number(resumeInfo.seed) >>> 0) || baseSeed;
+    rotation = false; // 续跑会话先保证落在记录的 seed 上；之后可在控制页换
+  }
+  const initialSeedValue = baseSeed;
   fs.mkdirSync(outDir, { recursive: true });
   // 上次异常退出（进程被杀）没来得及收尾的 attempt：标 aborted，清掉临时文件。同目录不要同时跑两个启动器。
   sweepAttempts(outDir, 'restart');
@@ -193,6 +307,8 @@ export async function startBrowserRecorder(opts = {}) {
   // 子进程（version match host）继承：录制目录 + 是否写 obs + 续跑请求（只在指定 --resume-attempt 时设置）。
   process.env.SP_REC_OUT = outDir;
   process.env.SP_REC_OBS = obs ? '1' : '0';
+  const profile = { player: initialPlayer || 'friend' };
+  process.env.SP_REC_PLAYER = profile.player;
   if (resumeReq) {
     process.env.SP_REC_RESUME_ATTEMPT = String(resumeReq.attempt);
     process.env.SP_REC_RESUME_ROUND = String(resumeReq.round);
@@ -204,12 +320,53 @@ export async function startBrowserRecorder(opts = {}) {
   delete process.env.SP_VERSIONS;
   delete process.env.SP_VERSION_DEFAULT;
 
+  // 本次对局的 seed 由这里决定：startMatch 之前算出 activeSeed；seedFn 只返回它。
+  let activeSeed = baseSeed;
+  let pendingSeed = null;
+  let rotateIndex = seedOrder.indexOf(baseSeed);
+  let firstStart = true;
+  const roomsDir = path.join(outDir, 'rooms');
+  const roomMapPath = (code) => path.join(roomsDir, `${code}.json`);
+
   const srv = await startServer({
     port, host, quiet: opts.quiet === true, log: opts.log,
-    seedFn: () => seed,
+    seedFn: () => activeSeed,
     versions: { enabled: [TARGET_VERSION], default: TARGET_VERSION },
     matchHost: { matchModule: MATCH_MODULE },
   });
+
+  const origStartMatch = srv.lobby.startMatch.bind(srv.lobby);
+  srv.lobby.startMatch = function startMatchWithSeed(room, key) {
+    const prev = { baseSeed, activeSeed, pendingSeed, rotateIndex, firstStart };
+    let s;
+    if (pendingSeed != null) {
+      s = pendingSeed; pendingSeed = null; baseSeed = s;
+      rotateIndex = seedOrder.indexOf(s);
+    } else if (rotation && seedOrder.length && !firstStart) {
+      rotateIndex = (rotateIndex + 1) % seedOrder.length;
+      s = seedOrder[rotateIndex]; baseSeed = s;
+    } else {
+      s = baseSeed;
+    }
+    firstStart = false;
+    activeSeed = s;
+    let wrote = false;
+    try {
+      fs.mkdirSync(roomsDir, { recursive: true });
+      fs.writeFileSync(roomMapPath(room.code), JSON.stringify({
+        schema: 'sp-browser-room/1', roomCode: room.code, player: profile.player, playerSource: 'launcher', seed: s, outDir, at: Date.now(),
+      }, null, 2));
+      wrote = true;
+    } catch { /* 映射写失败时 worker 退回 env 里的 SP_REC_PLAYER */ }
+    let res;
+    try { res = origStartMatch(room, key); }
+    catch (e) { baseSeed = prev.baseSeed; activeSeed = prev.activeSeed; pendingSeed = prev.pendingSeed; rotateIndex = prev.rotateIndex; firstStart = prev.firstStart; throw e; }
+    if (res && typeof res === 'object' && res.error) {
+      baseSeed = prev.baseSeed; activeSeed = prev.activeSeed; pendingSeed = prev.pendingSeed; rotateIndex = prev.rotateIndex; firstStart = prev.firstStart;
+      if (wrote) { try { fs.rmSync(roomMapPath(room.code), { force: true }); } catch { /* ignore */ } }
+    }
+    return res;
+  };
 
   const liveRoom = () => {
     try {
@@ -219,6 +376,114 @@ export async function startBrowserRecorder(opts = {}) {
     } catch { /* ignore */ }
     return null;
   };
+
+  /** 有真人房主的房间（优先正在对局的）；用于"输了/重开/换种子"直接开始新一局。 */
+  const roomOfHuman = () => {
+    let fallback = null;
+    try {
+      for (const room of srv.lobby.rooms.values()) {
+        if (!room || room.disposed || !room.hostId) continue;
+        const hostSeat = typeof room.seatOf === 'function' ? room.seatOf(room.hostId) : null;
+        if (!hostSeat || hostSeat.isBot) continue;
+        if (room.match && !room.match.ended) return room;
+        if (!fallback) fallback = room;
+      }
+    } catch { /* ignore */ }
+    return fallback;
+  };
+
+  const sleep = (ms) => new Promise((resolve) => { const t = setTimeout(resolve, ms); t.unref?.(); });
+
+  const makeSeedItems = () => {
+    const order = [...seedOrder];
+    for (const s of [baseSeed, activeSeed, cliSeed]) if (s != null && !order.includes(s)) order.unshift(s);
+    return order.map((s) => ({ seed: s, played: playedSet.has(s), ...(seedMeta.get(s) || {}), custom: !seedOrder.includes(s) }));
+  };
+  const allowedSeed = (s) => allowAnySeed || s === cliSeed || s === baseSeed || s === activeSeed || seedOrder.includes(s);
+  const nextSeedFromList = () => {
+    if (!seedOrder.length) return null;
+    const cur = seedOrder.indexOf(pendingSeed != null ? pendingSeed : activeSeed);
+    return seedOrder[(cur >= 0 ? cur + 1 : 0) % seedOrder.length];
+  };
+  /** 选择下次 startMatch 用的 seed（不立即开局；控制页的"换 seed 开新局"会随后调 new-match）。 */
+  const selectSeed = (value, source = 'page') => {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0 || n > 0xffffffff) return { error: 'BAD_TARGET', detail: 'seed must be a 32-bit positive integer' };
+    const s = n >>> 0;
+    if (!allowedSeed(s)) return { error: 'BAD_TARGET', detail: `seed ${s} is not in the playable list (${seedOrder.join(',')}); use a listed seed or start the launcher with --allow-any-seed` };
+    pendingSeed = s;
+    return { ok: true, seed: s, selectedSeed: pendingSeed, source };
+  };
+  const setPlayer = (value) => {
+    const s = sanitizePlayer(value);
+    if (!s) return { error: 'BAD_MSG', detail: 'nickname: 1..32 letters/digits/_-. middle-dot/space' };
+    profile.player = s;
+    process.env.SP_REC_PLAYER = s;
+    return { ok: true, player: s };
+  };
+
+  /**
+   * 重开当前 seed / 换 seed / 输了直接开新局：若在打先 recAbandon（保留为旧 attempt），然后用 lobby.start(hostSession)
+   * 立刻开同一房间的下一局（新的 attempt）。客户端会收到 room.state + m.public/m.private 并切到新对局。
+   */
+  async function startNewMatch(payload = {}) {
+    const body = payload && typeof payload === 'object' ? payload : {};
+    let target;
+    if (body.seed != null) {
+      const sel = selectSeed(body.seed, 'new-match');
+      if (sel.error) return sel;
+      target = sel.seed;
+    } else if (body.mode === 'same') {
+      target = activeSeed;
+      pendingSeed = target;
+    } else if (body.mode === 'next' || body.mode === 'next-seed') {
+      target = nextSeedFromList();
+      if (target == null) return { error: 'NO_SEED', detail: 'no playable seeds configured' };
+      pendingSeed = target;
+    } else if (pendingSeed != null) {
+      target = pendingSeed;
+    } else if (rotation && seedOrder.length) {
+      const cur = seedOrder.indexOf(activeSeed);
+      target = firstStart ? activeSeed : seedOrder[(cur >= 0 ? cur + 1 : 0) % seedOrder.length];
+      pendingSeed = target;
+    } else {
+      target = baseSeed;
+      pendingSeed = target;
+    }
+    const room = roomOfHuman();
+    if (!room) return { error: 'NO_ROOM', detail: '请先在游戏页创建房间：同盟 → 终极 → 1 个座位（不加 AI）→ 开始，然后再点重开/换 seed' };
+    if (room.match && !room.match.ended) {
+      const m = room.match;
+      try {
+        if (m.hosted === true && typeof m._request === 'function') {
+          await Promise.race([m._request('recAbandon', ['restart']).catch(() => null), sleep(6000)]);
+        } else if (typeof m.recAbandon === 'function') m.recAbandon('restart');
+      } catch { /* 下面按 room.match 是否清掉判断 */ }
+      const t0 = Date.now();
+      while (room.match && room.match === m && Date.now() - t0 < 6000) await sleep(30);
+      if (room.match) return { error: 'WRONG_PHASE', detail: 'old match did not end in time; try again or refresh the game tab' };
+      await sleep(40); // 让 onMatchEnd 的 setImmediate dispose 跑完
+    }
+    const session = srv.registry.byId(room.hostId);
+    if (!session) return { error: 'NO_SESSION', detail: 'host session not found（游戏标签页是否已关闭/断线？刷新游戏页再试）' };
+    pendingSeed = target;
+    let res;
+    try { res = srv.lobby.start(session); }
+    catch (e) { return { error: 'INTERNAL', detail: String((e && e.message) || e) }; }
+    if (res && res.error) return res;
+    let info = null;
+    for (let i = 0; i < 240; i++) {
+      await sleep(25);
+      const r = liveRoom();
+      if (!r) continue;
+      const x = await callMatch('recInfo', []);
+      if (x && x.ok) { info = { ...x, roomCode: r.code, version: r.version || null, matchNo: r.matchCount ?? null }; break; }
+    }
+    return {
+      ok: true, seed: activeSeed, attempt: info?.attempt ?? null, round: info?.round ?? null, phase: info?.phase ?? null,
+      player: info?.player ?? profile.player, roomCode: room.code, branch: info?.branch ?? null,
+    };
+  }
 
   const callMatch = async (method, args) => {
     const room = liveRoom();
@@ -237,6 +502,7 @@ export async function startBrowserRecorder(opts = {}) {
 
   async function status() {
     const room = liveRoom();
+    const anyRoom = room || roomOfHuman();
     let live = null;
     let error = null;
     if (room) {
@@ -244,7 +510,19 @@ export async function startBrowserRecorder(opts = {}) {
       if (info && info.ok) live = { ...info, roomCode: room.code, version: room.version || null, matchNo: room.matchCount ?? null };
       else { error = `${info?.error || 'recInfo failed'} ${info?.detail || ''}`.trim(); live = { roomCode: room.code, version: room.version || null, round: null, phase: null, canRollback: false, rounds: [], error }; }
     }
-    return { schema: 'sp-browser/1', seed, version: TARGET_VERSION, outDir, resume: resumeInfo, now: Date.now(), live, error };
+    const roomInfo = anyRoom ? {
+      code: anyRoom.code, version: anyRoom.version || null, mode: anyRoom.mode, difficulty: anyRoom.difficulty,
+      hostId: anyRoom.hostId || null, inMatch: !!(anyRoom.match && !anyRoom.match.ended), matchNo: anyRoom.matchCount ?? null,
+    } : null;
+    let lan = [];
+    try { lan = lanUrls(srv.port).map((u) => u.replace(/\/$/, '') + '/'); } catch { /* ignore */ }
+    const local = (srv.url || `http://127.0.0.1:${srv.port}`).replace(/\/$/, '') + '/';
+    return {
+      schema: 'sp-browser/1', seed: activeSeed, initialSeed: initialSeedValue, baseSeed, selectedSeed: pendingSeed, player: profile.player,
+      version: TARGET_VERSION, outDir, resume: resumeInfo, now: Date.now(), live, error, room: roomInfo,
+      last: readLastAttemptInfo(outDir), seeds: makeSeedItems(), rotation, nextSeed: rotation ? nextSeedFromList() : null,
+      allowAnySeed, urls: { local, control: local + '__rec/', lan }, host,
+    };
   }
 
   // ---- /__rec/* 控制路由：包一层 server 的 request 监听器（不改 server 文件） ----
@@ -252,14 +530,25 @@ export async function startBrowserRecorder(opts = {}) {
   srv.server.removeAllListeners('request');
   srv.server.on('request', (req, res) => {
     let pathname = '';
-    try { pathname = new URL(req.url, 'http://localhost').pathname; } catch { /* ignore */ }
+    let query = null;
+    try { const u = new URL(req.url, 'http://localhost'); pathname = u.pathname; query = u.searchParams; } catch { /* ignore */ }
+    // URL 参数选玩家/种子：GET /?player=alice&seed=1014（只影响之后的 startMatch；静态页面本身照常返回）。
+    if (query && req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
+      const qp = query.get('player');
+      if (qp != null) { const r = setPlayer(qp); if (r.error) console.error('[browser-recorder] URL player ignored:', r.detail); }
+      const qs = query.get('seed');
+      if (qs != null && /^\d+$/.test(qs.trim())) {
+        const r = selectSeed(qs.trim(), 'url');
+        if (r.error) console.error('[browser-recorder] URL seed ignored:', r.detail);
+      }
+    }
     if (pathname === '/__rec' || pathname.startsWith('/__rec/')) {
       (async () => {
         try {
           if (pathname === '/__rec' || pathname === '/__rec/') {
             if (req.method !== 'GET' && req.method !== 'HEAD') { sendJson(res, 405, { error: 'method not allowed' }); return; }
             res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-            res.end(req.method === 'HEAD' ? undefined : htmlPage());
+            res.end(req.method === 'HEAD' ? undefined : controlPageHtml());
             return;
           }
           if (pathname === '/__rec/status' && req.method === 'GET') { sendJson(res, 200, await status()); return; }
@@ -270,6 +559,33 @@ export async function startBrowserRecorder(opts = {}) {
             const round = Number(body && body.round);
             const result = await callMatch('rollbackToRound', [round]);
             sendJson(res, 200, result);
+            return;
+          }
+          // 昵称（玩家标识）：之后开始的 attempt 的 manifest/每一行 JSONL 都会带 player。
+          if (pathname === '/__rec/player' && req.method === 'POST') {
+            let body;
+            try { body = JSON.parse((await readBody(req)) || '{}'); }
+            catch { sendJson(res, 400, { error: 'BAD_MSG', detail: 'invalid JSON body' }); return; }
+            const r = setPlayer(body && body.player);
+            sendJson(res, r.error ? 400 : 200, r);
+            return;
+          }
+          // 只选「下次 startMatch 用哪个 seed」，不立即开局（游戏里点开始 / 或调 new-match 才开）。
+          if (pathname === '/__rec/seed' && req.method === 'POST') {
+            let body;
+            try { body = JSON.parse((await readBody(req)) || '{}'); }
+            catch { sendJson(res, 400, { error: 'BAD_MSG', detail: 'invalid JSON body' }); return; }
+            const r = selectSeed(body && body.seed, 'api');
+            sendJson(res, r.error ? 400 : 200, r);
+            return;
+          }
+          // 重开当前 seed / 换 seed / 输了直接开新局：body {mode:'same'|'next'} 或 {seed:N}。立即开始新 attempt。
+          if ((pathname === '/__rec/new-match' || pathname === '/__rec/restart') && req.method === 'POST') {
+            let body;
+            try { body = JSON.parse((await readBody(req)) || '{}'); }
+            catch { sendJson(res, 400, { error: 'BAD_MSG', detail: 'invalid JSON body' }); return; }
+            const r = await startNewMatch(body);
+            sendJson(res, 200, r);
             return;
           }
           // 仅本机控制台用：优雅关闭（selftest 重启验证 / 玩家收工）。子进程 version host 也会随 close() 结束。
@@ -291,15 +607,17 @@ export async function startBrowserRecorder(opts = {}) {
   // 同一 out 目录的多次启动：attempt 编号继续递增（旧 attempt 在新 attempt 开始时被标 discarded）。
   const startedAt = Date.now();
   const session = {
-    schema: 'sp-browser/1', seed, version: TARGET_VERSION, startedAt, pid: process.pid, port: srv.port,
-    url: `http://${host}:${srv.port}/`, controlUrl: `http://${host}:${srv.port}/__rec/`, outDir, obs,
-    matchModule: MATCH_MODULE,
+    schema: 'sp-browser/1', seed: baseSeed, player: profile.player, version: TARGET_VERSION, startedAt, pid: process.pid, port: srv.port,
+    host, url: (srv.url || `http://127.0.0.1:${srv.port}`).replace(/\/$/, '') + '/', controlUrl: (srv.url || `http://127.0.0.1:${srv.port}`).replace(/\/$/, '') + '/__rec/',
+    lan: (() => { try { return lanUrls(srv.port); } catch { return []; } })(), outDir, obs, matchModule: MATCH_MODULE,
+    seeds: makeSeedItems(), rotation, allowAnySeed,
     ...(resumeInfo ? { resume: {
       fromAttempt: resumeInfo.attempt, round: resumeInfo.round, phase: resumeInfo.phase, matchedBy: resumeInfo.matchedBy,
       legacyCheckpoint: resumeInfo.legacyCheckpoint, prefixSteps: resumeInfo.prefixSteps, nextAttempt: resumeInfo.nextAttempt,
     } } : {}),
     lobby: {
-      seedFn: 'constant (' + seed + ')', versions: { enabled: [TARGET_VERSION], default: TARGET_VERSION },
+      seedFn: rotation ? 'rotating from playable list (or page selection)' : 'base seed (' + baseSeed + ', page/URL can switch)',
+      versions: { enabled: [TARGET_VERSION], default: TARGET_VERSION },
       defaultVersion: typeof srv.lobby.defaultVersion === 'function' ? srv.lobby.defaultVersion() : null,
     },
   };
@@ -307,8 +625,10 @@ export async function startBrowserRecorder(opts = {}) {
   try { fs.appendFileSync(path.join(outDir, 'sessions.jsonl'), JSON.stringify(session) + '\n'); } catch { /* ignore */ }
 
   srv.recorder = {
-    seed, version: TARGET_VERSION, outDir, status, rollback: (round) => callMatch('rollbackToRound', [round]),
-    info: (method) => callMatch(method, []), liveRoom, resume: resumeInfo,
+    seed: baseSeed, version: TARGET_VERSION, outDir, status, rollback: (round) => callMatch('rollbackToRound', [round]),
+    info: (method) => callMatch(method, []), liveRoom, roomOfHuman, resume: resumeInfo,
+    player: () => profile.player, setPlayer, selectSeed, newMatch: startNewMatch, roomMapPath,
+    rotation, seedOrder: [...seedOrder], host, allowAnySeed,
   };
   // 关闭时收尾：version host 被 terminate 后 worker 里的 facade.dispose 不保证执行，这里把 running 的 manifest 标 aborted。
   const origClose = srv.close.bind(srv);
@@ -338,35 +658,53 @@ async function main() {
   catch (e) { console.error(e.message); process.exitCode = 2; return; }
   if (a.help) {
     console.log([
-      '用法: node tools/ai/rl/browser-recorder.mjs --seed <n> [--port 3000] [--host 127.0.0.1] [--out <dir>] [--no-obs]',
-      '      node tools/ai/rl/browser-recorder.mjs --seed <n> --resume-attempt <A> --round <R> [--port 3000] ...',
+      '用法（远程好友采集）:',
+      '  node tools/ai/rl/browser-recorder.mjs --host :: --port 3001 --player alice [--seeds 1010,1014,1038,...] [--out <dir>] [--no-obs]',
+      '  node tools/ai/rl/browser-recorder.mjs --seed <n> [--port 3000] [--host 127.0.0.1] [--out <dir>] [--no-obs]   # 旧的固定 seed 行为',
+      '  node tools/ai/rl/browser-recorder.mjs --seed <n> --resume-attempt <A> --round <R> [--port 3000] ...        # 断点续跑',
       '',
-      '固定 seed 启动真实的第三期下半服务器（act3autochess@V3_1_1），服务端录制玩家座位的 g.* 意图与状态，',
-      '提供 /__rec/ 控制页做回合级回退（自动重放已确认前缀 + digest 校验）。',
+      '启动真实的第三期下半服务器（act3autochess@V3_1_1）。seed 省略时从可打种子清单（browser-recorder-seeds.json，',
+      '可用 --seeds 覆盖）轮转：第一个新局用清单第一个，之后每个新 Match 取下一个；给定 --seed 且没给 --seeds 时保持旧行为',
+      '（固定 seed，页面/URL 可临时换）。--host :: 或 0.0.0.0 监听所有地址（IPv6 + IPv4），控制页/状态/回退接口同源可用。',
+      '--player <nick> 是玩家标识（默认 friend；控制页输入或 URL ?player= 可改；之后每个 attempt 的 manifest 与行都带 player）。',
+      '--allow-any-seed 允许控制页/URL 使用清单外的 seed（默认只接受清单内 + 当前/初始 seed）。',
+      '控制页 /__rec/：回合级回退、重开当前 seed、换 seed（清单）并直接开新局、查看状态、保存昵称。',
       '',
       '断点续跑（旧进程先 Ctrl+C）：--resume-attempt <A> --round <R> 读取旧 attempt-<A> 的保留前缀（accepted && !discarded 的',
       'intents），重放到第 R 回合的第一个可交互边界（PREP；机变回合是 SP_DRAFT 前），用 compareCheckpoint 对照该回合的',
       'checkpoint。校验通过后，浏览器照常在游戏页里「创建同盟 → 终极 → 1 个座位（不加 AI）→ 开始」，对局会直接落在',
       'R 回合（复奏等选择由重放前缀带出），并写成下一个 attempt（前缀 R1..R(R-1) 一并写入，可从头重放）；旧 attempt 标',
       'discarded + supersededBy。校验失败则启动器退出，不会静默从 R1 开新局。不指定 --resume-attempt 时行为与旧版一致。',
-      `默认输出目录: tools/ai/rl/out/browser-recorder/seed-<seed>`,
+      '默认输出目录: --player 给定 → tools/ai/rl/out/browser-recorder/players/<player>/；仅 --seed → .../seed-<seed>/；',
+      '              都没给（轮转）→ .../players/default/。多实例时每个朋友用不同 --port + --player（+ 可选 --seed/--seeds）。',
     ].join('\n'));
     return;
   }
-  if (a.seed == null || !Number.isFinite(a.seed)) { console.error('缺少 --seed <n>（32 位无符号整数，固定对局种子）'); process.exitCode = 2; return; }
+  if (a.seed != null && !Number.isFinite(a.seed)) { console.error('--seed 必须是 32 位无符号整数'); process.exitCode = 2; return; }
   if (a.port != null && !(Number.isInteger(a.port) && a.port >= 0 && a.port <= 65535)) { console.error('--port 必须是 0..65535 的整数'); process.exitCode = 2; return; }
   let resumeReq;
   try { resumeReq = resumeOptions(a); }
   catch (e) { console.error(e.message); process.exitCode = 2; return; }
   let srv;
-  try { srv = await startBrowserRecorder({ seed: a.seed, port: a.port ?? undefined, host: a.host, out: a.out ?? undefined, obs: a.obs, resumeAttempt: resumeReq?.attempt, round: resumeReq?.round }); }
+  try {
+    srv = await startBrowserRecorder({
+      seed: a.seed ?? undefined, port: a.port ?? undefined, host: a.host, out: a.out ?? undefined, obs: a.obs,
+      resumeAttempt: resumeReq?.attempt, round: resumeReq?.round,
+      player: a.player ?? undefined, seeds: a.seeds ?? undefined, allowAnySeed: a.allowAnySeed,
+    });
+  }
   catch (e) { console.error('[browser-recorder] 启动失败:', (e && e.message) || e); process.exitCode = 1; return; }
   console.log('');
-  console.log('================ Stronghold 固定种子浏览器录制 ================');
-  console.log(`  seed      : ${srv.recorder.seed}  (seedFn 恒返回该值；每次开新局/新房间/重启脚本都用它)`);
+  console.log('================ Stronghold 浏览器录制 · 远程好友采集版 ================');
+  console.log(`  玩家      : ${srv.recorder.player()}  (控制页输入昵称，或 URL ?player=<昵称>)`);
+  console.log(`  seed      : 初始 ${srv.recorder.seed} · ${srv.recorder.rotation ? '按清单轮转（每次新开一局取下一个；控制页可显式选）' : '固定（每次新开一局用同一 seed；控制页/URL 可换）'}`);
+  console.log(`  种子清单  : ${srv.recorder.seedOrder.join(', ')}`);
   console.log(`  version   : ${TARGET_VERSION}  (只启用该版本并设为默认)`);
-  console.log(`  游戏      : http://${a.host}:${srv.port}/`);
-  console.log(`  录制控制台: http://${a.host}:${srv.port}/__rec/   （回合级回退按钮）`);
+  console.log(`  游戏(本机): ${srv.url}/`);
+  let lanList = [];
+  try { lanList = lanUrls(srv.port); } catch { /* ignore */ }
+  for (const u of lanList) console.log(`  朋友可达  : ${u}/`);
+  console.log(`  控制台    : <任一可达地址>/__rec/   （本机 ${srv.url}/__rec/）`);
   console.log(`  输出目录  : ${srv.recorder.outDir}`);
   const res = srv.recorder.resume;
   if (res) {
@@ -376,7 +714,8 @@ async function main() {
     console.log('  浏览器步骤: 刷新游戏页 → 创建同盟（coop）→ 终极（ABYSS）→ 1 个座位（不加 AI 队友）→ 开始对局');
     console.log(`              → 不点「确认本局信息」、不重选复奏：直接进入第 ${res.round} 回合继续操作；录制控制台照常可回退`);
   } else {
-    console.log('  步骤: 打开游戏 → 创建同盟 → 终极 → 1 个座位（不加 AI）→ 开始 → 确认本局信息 → 选「复奏」→ 正常操作');
+    console.log('  朋友步骤: 打开 <可达地址>/ → 创建同盟 → 终极 → 1 个座位（不加 AI）→ 开始 → 确认本局信息 → 选「复奏」');
+    console.log('            → 确认「选择自编」→ 正常操作；回退/重开/换 seed 在 <可达地址>/__rec/');
   }
   console.log('==============================================================');
   const stop = async () => { try { await srv.close(); } catch { /* ignore */ } process.exit(0); };

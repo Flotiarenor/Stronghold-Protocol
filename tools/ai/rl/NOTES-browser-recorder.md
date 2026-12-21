@@ -9,6 +9,14 @@
 > `pool.snapshot()` 的状态摘要口径与 `band_bonus` 的选择；交互完全不同——真人用现有浏览器游戏 UI 打，回退是
 > **回合级**的（不是终端逐步 undo），由服务端自动重放已确认前缀。
 
+> **2026-12 增补：远程好友采集版。** 启动器新增 `--host ::` / `0.0.0.0` 非回环监听、`--player`、`--seeds` 轮转、
+> `--allow-any-seed`，控制页（`browser-recorder-control.html`）新增「重开当前 seed / 用下一个 seed / 用所选 seed 开新局 /
+> 保存昵称 / 状态」，接口新增 `/__rec/new-match`、`/__rec/seed`、`/__rec/player` 与 `GET /?seed=&player=`；manifest 与每行
+> JSONL 多了 `player`（以及 manifest 的 `playerId`/`playerName`/`playerSource`）。回合回退、digest、resume 行为不变，
+> `--seed` 单独给出时仍是旧的固定 seed 行为。**远程启动、朋友操作、种子分配、数据布局、自测与网络限制见
+> `NOTES-friends-collect.md`**（本文件以下 §1–§8 仍适用于单机固定 seed 用法；其中默认输出目录的旧说法在有 `--player` 时以
+> 新文档为准：`players/<player>/`）。
+
 ## 0. 结论先行
 
 | 项 | 做法 / 实测 |

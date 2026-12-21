@@ -1,0 +1,225 @@
+# 远程好友采集版（browser-recorder 增补）
+
+> 目标：让不在本机的朋友在**自己的电脑、浏览器**里打 `act3autochess@V3_1_1` / `coop1:ABYSS`（同盟模拟、终极、1 座位、不加 AI）/
+> 复奏 `band_bonus`，数据落在**你的机器**上。保留原有录制、回合级回退、digest、resume；只改 `tools/ai/rl/browser-recorder*`
+> 并新增 `browser-recorder-seeds.json`、`browser-recorder-control.html`、`browser-recorder-friends.selftest.mjs`、本 NOTES。
+> **没有改 `server/**`、`public/**`、模拟器、规则或数据**；没有 git、没有装依赖、没有联网。
+
+## 0. 结论 / 多人方案
+
+- **采用多实例**：一个朋友 = 一个启动器进程（独立 `--port`、`--player`、输出目录、seed 状态、version host 子进程）。
+  多个朋友同时打互不干扰；每人一个 URL。没有做「一个 recorder 进程内按房间分发多个玩家」——version host 只有一份
+  `SP_REC_OUT`，且 attempt 编号 / sweep / resume 都按目录，单实例单玩家最稳。机器内存够就并行起多个；端口别撞。
+- 每个实例默认 `--host 127.0.0.1`（仅本机）。远程要显式 `--host ::`（IPv6 通配，Windows 上同时接 IPv4）或
+  `--host 0.0.0.0`（IPv4 通配）。启动器打印 `朋友可达` URL；页面/接口全部使用同源根相对路径（`/__rec/status` 等），
+  不再写死 `127.0.0.1`。
+- 控制页新增：**重开当前 seed**、**用下一个 seed 开新局**、**从可打种子清单选一个 seed 开新局**、**保存昵称**、
+  **刷新状态**、**查看原始状态 JSON**；回合级回退按钮照旧。种子不再只由命令行固定：启动参数、页面、URL 都能选。
+- 数据仍在 `tools/ai/rl/out/browser-recorder/...`；用 `--player` 启动时默认按玩家分目录 `players/<player>/`。
+  每条记录带 `player`；manifest 另有 `playerId`（浏览器 session 的 playerId）和 `playerName`（游戏内昵称）。
+
+## 1. 怎么启动
+
+```powershell
+# 一个朋友（alice），监听所有地址（IPv6 通配；Windows 上 IPv4 也通）
+node tools/ai/rl/browser-recorder.mjs --host :: --port 3001 --player alice
+
+# 多个朋友同时打：每人一个进程 + 不同端口 + 不同 --player（默认输出目录随之分开）
+node tools/ai/rl/browser-recorder.mjs --host :: --port 3001 --player alice --seeds 1010,1014,1038,1007,1039,1030,1080,1012,1035,1011,1025,1036,1018,1037
+node tools/ai/rl/browser-recorder.mjs --host :: --port 3002 --player bob   --seeds 1014,1038,1007,1039,1030,1080,1012,1035,1011,1025,1036,1018,1037,1010
+node tools/ai/rl/browser-recorder.mjs --host :: --port 3003 --player carol --seed 1038          # 指定首局，之后固定该 seed（旧的固定行为）
+
+# 仅 IPv4 的机器 / IPv6 不可用时
+node tools/ai/rl/browser-recorder.mjs --host 0.0.0.0 --port 3001 --player alice
+# 只在同一台机器自己玩（旧行为）
+node tools/ai/rl/browser-recorder.mjs --seed 1080
+```
+
+参数（`node tools/ai/rl/browser-recorder.mjs --help` 也有）：
+
+| 参数 | 说明 |
+|---|---|
+| `--host <addr>` | 默认 `127.0.0.1`。远程用 `::`（IPv6 通配，Windows 双栈）或 `0.0.0.0`（IPv4 通配）。 |
+| `--port <n>` | 默认 3000。多实例用不同端口。 |
+| `--player <nick>` | 玩家标识，1..32 个字母/数字/下划线/连字符/点/空格/间隔号；默认 `friend`。默认输出目录也随之按玩家分开。 |
+| `--seeds <csv>` | 可打种子轮转清单，逗号分隔，按顺序。省略 = 读 `browser-recorder-seeds.json` 的 `order`。 |
+| `--seed <n>` | 指定第一局的 seed。**同时没给 `--seeds` 时保持旧的固定 seed 行为**（每个新 Match 都用它；旧 selftest 依赖这个）。给了 `--seeds` 时首局用它，之后按清单轮转。省略时按清单轮转。 |
+| `--allow-any-seed` | 允许页面/URL 使用清单外的任意 32 位正 seed；默认只接受清单内 + 当前/初始 seed。 |
+| `--out <dir>` | 数据目录；省略时见 §4。 |
+| `--no-obs` | 不写 obs 编码（仍写 privateView + digest），数据更小。 |
+| `--resume-attempt <A> --round <R>` | 原有断点续跑（本地采集用；远程实例一般不用）。仍要求 `--seed` 与旧记录一致或 `--out` 指向旧目录。 |
+
+**朋友访问的 URL**（启动器会打印本机与所有 `朋友可达` 地址；也可用 `ipconfig` / `[ipconfig /all]` 查看）：
+
+- 游戏页：`http://<本机可达 IPv4>:3001/` 或 `http://[<本机全局 IPv6>]:3001/`（URL 里的 IPv6 要方括号）。
+- 控制台：`http://<同一可达地址>:3001/__rec/`。
+- 也可带参数：`http://<地址>:3001/?player=alice&seed=1014`（在游戏页 URL 上；见 §3/§4 语义）。
+
+`--host ::` 会同时监听 IPv6 与 IPv4（Windows 默认；Linux 若 `net.ipv6.bindv6only=1` 则只 IPv6，IPv4 朋友请另起
+`--host 0.0.0.0` 的实例）。`lanUrls` 会跳过 `fe80::` 链路本地地址（浏览器 URL 没有 zone id 用不了）。
+
+## 2. 朋友怎么用
+
+1. 打开你给的**游戏页** URL（例如 `http://192.168.31.4:3001/` 或 `http://[2409:...]:3001/`）。
+2. 创建同盟（coop）→ 难度 **终极（ABYSS）** → 只留 **1 个座位**，**不加 AI 队友** → 开始对局。
+3. 确认本局信息（`g.infoReady`）→ 选策略 **复奏**（`band_bonus`）→ 第三期接着的「选择自编」按默认确认（`g.diyBring`）。
+4. 进入休整期后正常玩（买/卖/刷新/移动/装备/用牌/机变选牌/Ready）。战斗在浏览器里正常打。
+5. 另开一个标签页打开**控制台** URL（同地址 + `/__rec/`）：
+   - **回合级回退**：列出已到达回合的按钮「回到第 N 回合开始」（只在 PREP / SP_DRAFT 可用，行为同旧版：同 seed 重放前缀 + digest 校验）。
+   - **重开当前 seed**：结束当前对局（若在打；结果记 `abandoned`，旧 attempt 保留并 discarded），立刻用**当前 seed** 同一房间开新一局（attempt+1）。
+   - **用下一个 seed 开新局**：用轮转清单里当前 seed 的下一个，立刻开新局。
+   - **用所选 seed 开新局**：下拉框里选（清单 + 已打/未打 + `seeds-act3.md` 的 stage/boss/复奏胜负），立刻开新局。
+   - **保存昵称**：写进之后 attempt 的 manifest 与每一行 JSONL；也可在游戏页 URL 加 `?player=昵称`。
+   - **刷新状态 / 原始 JSON**：查看当前 seed、玩家、房间、attempt、分支、回合、阶段、步骤数、checkpoint 列表、上一个 attempt 结果。
+6. 输了/打完：不用做别的，在控制台点「重开当前 seed」或选一个 seed 开新局即可（**不需要先回游戏大厅点开始**）；
+   如果朋友只是自然结束后想继续，直接点选种子按钮最省事。新局开始后游戏标签页会自动切到新对局；若页面还停在旧结算/旧界面，
+   **刷新游戏标签页**（会重连 resync，状态已是新局）。
+7. 想换人打：控制台改昵称只影响之后开始的 attempt（manifest/行带新 player）；**数据目录仍是本实例启动时的目录**。
+   若要按人分目录，启动时就给 `--player`（见 §4）。
+
+## 3. 种子分配
+
+默认可打清单在 `tools/ai/rl/browser-recorder-seeds.json`（可用 `--seeds` 覆盖）：
+
+- `played`：`1080, 1012, 1035, 1011, 1025, 1036, 1018, 1037`（lead 给的已打 8 个；`1037` 同时出现在未打清单里，这里按已打处理、只保留一次）。
+- `untried`：`1010, 1014, 1038, 1007, 1039, 1030`（lead 给的未打）。
+- `order`：先未打、再已打 = `1010, 1014, 1038, 1007, 1039, 1030, 1080, 1012, 1035, 1011, 1025, 1036, 1018, 1037`。
+- 启动时若 `tools/ai/rl/out/human-seeds/seeds-act3.md` 存在，解析其对照表给清单每项补 `stageId/bossId/forcedResult/forcedRounds/forcedLp`，
+  **只用于界面展示**，不参与筛选；文件缺失就只显示 seed 与已打/未打。清单是 lead 指定的，不按真实胜率重筛。
+
+分配规则（一个实例内串行）：
+
+- **轮转**（默认：`--seed` 省略，或同时给了 `--seeds`）：首局用初始 seed（`--seed` 或清单第一个），之后每个**新 Match**
+  取 `order` 的下一个（循环）；从页面选的 seed 用完后，下一次自动取它在 `order` 里的下一个。
+- **固定**（`--seed` 给定且没给 `--seeds`）：每个新 Match 都用该 seed（旧行为；selftest 依赖）。页面/URL 选的新 seed 会被采用并成为
+  之后的固定 seed，直到再改。
+- 控制台「重开当前 seed」= 强制用最近一次实际开始的 seed（`activeSeed`）开新局；「用下一个 seed」= 当前 seed 在清单里的下一个；
+  「用所选 seed」= 指定清单内 seed（清单外要 `--allow-any-seed`）。
+- URL `GET /?seed=1014`（游戏页或任何同源 GET）：只设置「下次 startMatch 用的 seed」，不会自己开局；随后在游戏里按开始，或控制台
+  点「重开/换 seed」时生效。**注意**：带 `?seed=` 的 URL 每次刷新都会重新设置它（会钉住下次 seed）；想让它按清单轮转，刷新前去掉 URL 参数。
+- `POST /__rec/seed {"seed":N}` 同样只设置 pending（返回 `selectedSeed`）；`POST /__rec/new-match {"seed":N}` / `{"mode":"same"}` /
+  `{"mode":"next"}` 才立即开新局。`new-match` 无参数（或空对象）时：优先 pending（URL/seed 接口设的），否则轮转的下一个/固定 seed。
+
+## 4. 玩家标识与数据布局
+
+- `--player alice`：本次启动的 profile 玩家；写在 `<out>/rooms/<房间码>.json`（每次 `startMatch` 之前由启动器写），
+  version host 子进程的录制外观创建 attempt 时读它 → manifest 与**每一行** JSONL 的 `player` 字段。
+- `playerId` = 浏览器 session 的 `playerId`（随机，`p_xxxxxxxxxx`）；`playerName` = 游戏内座位名（`hello` 的名字）；
+  三者都写进 manifest；intent/checkpoint/roundFinal/rollback/abandon 行的 `player` 取昵称。
+- 控制台「保存昵称」→ `POST /__rec/player {"player":"bob"}`；或 `GET /?player=bob`。对**之后开始的** attempt 生效（当前对局
+  manifest 已在开局时写好，不改）。`player` 只接受 1..32 个字母/数字/`_- . ·` 与空格，其他拒绝（`BAD_MSG`）。
+- 默认输出目录（`--out` 省略时）：
+  - 给了 `--player`：`tools/ai/rl/out/browser-recorder/players/<player>/`
+  - 只给 `--seed`（且没给 `--player`）：`tools/ai/rl/out/browser-recorder/seed-<seed>/`（旧默认）
+  - 都没给（轮转）：`tools/ai/rl/out/browser-recorder/players/default/`
+- 目录内容：
+
+```
+<out>/
+  session.json / sessions.jsonl     本次启动：seed/player/seeds/rotation/url/lan/outDir/obs…
+  rooms/<CODE>.json                 启动器写的房间映射：{player, playerSource, seed, outDir, at}
+  attempts/
+    attempt-001.jsonl               一行一个事件（intent/checkpoint/roundFinal/rollback/rollback-failed/abandon/resume）
+    attempt-001.manifest.json       {schema,attempt,seed,player,playerId,playerName,playerSource,version,mode,difficulty,modeId,roomCode,matchNo,startedAt,status,discarded,supersededBy,outcome,counts,…}
+    attempt-002.jsonl …             每个新 Match（重开/换 seed/自然结束后再开/续跑）= 下一个 attempt；旧 manifest 标 discarded+supersededBy
+```
+
+  行格式与 `NOTES-browser-recorder.md` §3 相同（sp-browser/1；intent 有 state/privateView、digest、obs；checkpoint 有 round/phase/digest/summary/state；
+  roundFinal/rollback/resume 等照旧），只多了每行 `player`。`new-match` 放弃的当前局写一条 `{kind:"abandon", status:"ok", reason, round, phase}`，
+  该 attempt 的 manifest `outcome.reason = "abandoned"`（之后被下一 attempt 标 discarded）。
+- 多实例时**每个朋友的 `--out` 必须不同**（给了不同 `--player` 就自动不同；或显式 `--out`）。不要两个进程同时指向同一输出目录：
+  attempt 编号用文件独占创建（`wx`）不会撞号，但启动时的 `sweepAttempts` 会把对方的 running manifest 误标 aborted，且 seed 状态各自为政。
+
+## 5. 控制接口
+
+全部同源（`<协议>://<主机>:<端口>` + 路径），页面里用根相对路径，不依赖 127.0.0.1：
+
+| 方法/路径 | 说明 |
+|---|---|
+| `GET /__rec/`（或 `/__rec`） | 控制页（`browser-recorder-control.html`，含回退/重开/换 seed/昵称/状态） |
+| `GET /__rec/status` | JSON：`seed`(当前/上次)、`initialSeed`、`selectedSeed`(pending)、`player`、`version`、`outDir`、`rotation`、`nextSeed`、`seeds[]`、`allowAnySeed`、`room`、`live`(进行中对局 recInfo，含 round/phase/attempt/branch/steps/rounds[])、`last`(最新 manifest 摘要)、`urls{local,control,lan}`、`host`、`resume` |
+| `POST /__rec/rollback {"round":N}` | 回合级回退（同旧版；PREP/SP_DRAFT 可用） |
+| `POST /__rec/new-match {"mode":"same"}` | 结束当前对局（若有）→ 同 seed 新 attempt 立刻开局 |
+| `POST /__rec/new-match {"mode":"next"}` | 下一个清单 seed → 新 attempt 立刻开局 |
+| `POST /__rec/new-match {"seed":N}` | 指定 seed（默认须在清单内）→ 新 attempt 立刻开局 |
+| `POST /__rec/seed {"seed":N}` | 只设置下次 startMatch 的 seed，不立即开局 |
+| `POST /__rec/player {"player":"..."}` | 设置之后 attempt 的昵称 |
+| `POST /__rec/shutdown` | 优雅关闭本实例（收尾 manifest） |
+| `GET /?player=...&seed=...` | 游戏页静态 HTML，同时设置 pending 玩家/seed（非回环地址同样可用） |
+
+`new-match` 的实际流程：若 room.match 在跑 → `match.recAbandon('restart')`（内部 `inner.finish({victory:false,reason:'abandoned'})`）→
+等 lobby `onMatchEnd` 把 `room.match` 清空 → `srv.lobby.start(hostSession)` → 用 wrapper 选好的 seed 新建 Match / 新 attempt →
+浏览器收到 `room.state`(inMatch) + `m.public` + `m.private`。自然结束（已 `room.match === null`）的对局直接走 `lobby.start`。
+没有房间时返回 `{error:'NO_ROOM',detail:'请先在游戏页创建房间…'}`；没有 host session 返回 `NO_SESSION`。旧对局在 `recAbandon` 后保留并 discarded；
+失败（超时/启动被拒）时旧状态尽量保留，控制页显示错误。
+
+## 6. 自测（seed 1010/1014/1038）
+
+```powershell
+node tools/ai/rl/browser-recorder-friends.selftest.mjs    # 远程版专用（约 20–40 s；产物 out/browser-recorder-friends-selftest/）
+node tools/ai/rl/browser-recorder.selftest.mjs            # 原回退 selftest（仍通过）
+node tools/ai/rl/browser-recorder-digest.selftest.mjs     # digest v2 selftest（仍通过）
+node tools/ai/rl/browser-recorder-resume.selftest.mjs     # resume selftest（仍通过；见下）
+```
+
+远程版 selftest 做了什么（最近一次实跑）：
+
+- spawn `browser-recorder.mjs --host :: --player alice --seeds 1010,1014,1038 --out ... --no-obs`（版本固定 V3_1_1）。
+- 用**非回环 IPv4 `26.234.197.234`** 与**非回环 IPv6 `fdfd::1aea:c5ea`** 访问 `/__rec/status`、`/`、`/__rec/`：HTTP 200，
+  控制页包含「重开当前 seed」「换 seed」「回到第」「保存昵称」。`ws://<IPv4>:port/ws` 与 `ws://[<IPv6>]:port/ws` 都 hello 成功。
+- 用 IPv4 ws 客户端（`test/match/simClient.js` 同 sim 跑战斗）建房/开局：attempt-001 seed 1010、player alice（manifest 与行都有 `player`）、R1 PREP。
+- `POST /__rec/new-match {"mode":"same"}`（经 IPv6 地址）→ attempt-002 seed 1010；`{"seed":1014}` → attempt-003 seed 1014；
+  `{"mode":"next"}` → attempt-004 seed 1038；每次 `ok`、seed/attempt/player 正确、能继续玩到 R1 PREP（新局 m.public/private 到达）。
+- `GET /?seed=1010&player=bob` 后 `POST /__rec/new-match {}` → attempt-005 seed 1010、player bob；
+  `POST /__rec/player {"player":"carol"}` 后 `{"mode":"next"}` → attempt-006 seed 1014、player carol。
+  manifest-001..005 依次 `discarded:true, supersededBy:next`，attempt-006 是当前保留；清单外 seed 与非法昵称分别被 `BAD_TARGET`/`BAD_MSG` 拒绝。
+- 另起 `--host 0.0.0.0 --seed 1080` 实例，用 LAN IPv4 访问 `/` 200、ws hello OK。
+- 结果：`FRIENDS SELFTEST OK`，`failures:0`（详见 `out/browser-recorder-friends-selftest/friends-selftest-result.json`）。
+
+原有 selftest 回归：
+- `browser-recorder.selftest.mjs`：`SELFTEST OK`（固定 `--seed 1080` 路径不变；rollback/roundFinal/attempt2/3 全过）。
+- `browser-recorder-digest.selftest.mjs`：`DIGEST SELFTEST OK`。
+- `browser-recorder-resume.selftest.mjs`：`RESUME SELFTEST OK`。注意：它的源夹具目录 `out/browser-recorder/seed-1022/attempts`
+  在别人后来的一次续跑后多了 `attempt-004` 且 `attempt-003.manifest` 被标了 discarded；本次把该 selftest 的**夹具复制**改为只复制
+  `1..FROM` 的 attempt，并在**副本**里把 FROM 的 manifest 恢复成续跑前状态（源目录一字未动）。不改这一步的话，
+  它会在 `failed preflight leaves no attempt-004 behind` / `old attempt not yet superseded` 处因夹具污染而失败（与录制器行为无关）。
+
+## 7. 已知限制 / 网络与安全
+
+- **没有鉴权、没有 HTTPS**：能连到端口的人就能看状态、回退、重开、改昵称、读录制数据。仅发给信任的朋友，用防火墙只放行
+  3001 等端口（或 Radmin/ZeroTier/Tailscale 等组网/VPN）；不要在公网无防护暴露。`--host ::` 等于对所有接口开放。
+- **IPv6**：需要服务器这台机器有全局/ULA IPv6 且防火墙放行 Node 的入站；朋友也要有 IPv6 出口（家庭宽带/手机热点可能只有 IPv4）。
+  URL 用方括号 `http://[2409:...]:3001/`。`fe80::` 链路本地地址清单会跳过。Linux `bindv6only=1` 时 `::` 不接 IPv4，要另起 `0.0.0.0` 实例。
+- **IPv4/NAT**：局域网直接可用；公网需要路由器端口转发/虚拟组网；ISP CGNAT 下 IPv4 通常无法被外部主动连入。
+- **Windows 防火墙**：首次监听会弹「是否允许 Node.js 通过防火墙」，要勾选专用/公用网络对应项；也可手动建入站规则允许
+  `node.exe` 的 TCP 端口。手机上用热点/更换网络后 IP 会变，按启动器新打印的 `朋友可达` 地址为准。
+- **多实例**：每实例一个 Node 进程 + 一个 version host 子进程（内存开销随实例数线性增长）；端口、`--player`、输出目录都要不同。
+  **不要两个进程共用同一 `--out`**（启动 sweep 会把对方的 running manifest 误标 aborted；attempt 编号虽不会撞但状态会乱）。
+  一个实例 = 一个玩家的工作区；多人请多开。没有做单进程多房间分玩家的调度。
+- **种子清单是策展的**：`played/untried/order` 来自 lead，1037 按已打处理；`seeds-act3.md` 的 stage/boss/复奏结果是旧 bot 数据，
+  只用于展示、可能与真人实际分叉；`--allow-any-seed` 才能选清单外 seed。带 `?seed=` 的 URL 每次刷新会重新钉住 pending。
+- **页面重同步**：`new-match` 后新局帧（room.state/m.public/m.private）在协议层已验证会让 ws 客户端进入新局；**真实 Chrome UI 没有
+  自动化 e2e**。如果朋友的游戏页没有自动切到新局（或还停在旧结算/旧动画），刷新游戏标签页即可（重连 resync 会拿到新局）。
+  旧对局被 `finish` 后服务端会立刻 dispose 其上下文；如果 `recAbandon` 没在 6 s 内完成会报错并尽量保留旧局。
+- **回退与目标配置限制同旧版**：仅单个真人、无 AI 队友、`mode_multi_abyss`、V3_1_1；回退只在 PREP/SP_DRAFT；只录玩家座位的
+  `g.*`（不录 `b.*` 战斗回报、`room.*`、`room.loadout`/skins/rerollSetup；比赛前大厅的准备也不录）；名称为 `g.autoplay/g.leave/g.test`
+  的前缀拒绝回退；boss/最终攻势/隐秘核心的回退未验证，失败会安全保留原局。详见 `NOTES-browser-recorder.md` §7。
+- 昵称只是标签、没有认证；无法防朋友伪冒/改昵称。若要保证归属，建议一朋友一实例固定 `--player`，并告知别改控制台昵称。
+- 录制数据包含 privateView 与 obs（游戏局面信息），不含系统凭证；仍是游戏数据，按需分享。
+- `out/rooms/` 的映射文件每个房间一个小 JSON，不自动清理（`out/attempts` 的 manifest 是主记录）。
+
+## 8. 文件与撤销
+
+| 文件 | 说明 |
+|---|---|
+| `tools/ai/rl/browser-recorder.mjs` | 启动器：非回环绑定、动态 seed 选择/轮转、玩家 profile、`startMatch` 包装、`/__rec/*` 控制接口（new-match/seed/player）与 `GET /?seed=&player=`、控制页读取 |
+| `tools/ai/rl/browser-recorder-match.mjs` | version host 外观：manifest/每行加 `player`（+playerId/playerName/playerSource）、`recAbandon`（finish with reason abandoned）、`recInfo` 带玩家字段；回退/resume 逻辑不变 |
+| `tools/ai/rl/browser-recorder-control.html` | 远程控制页（同源相对路径；回退 + 重开/换 seed + 状态 + 昵称） |
+| `tools/ai/rl/browser-recorder-seeds.json` | 默认可打种子清单（played/untried/order） |
+| `tools/ai/rl/browser-recorder-friends.selftest.mjs` | 远程版 selftest（非回环 IPv4/IPv6、换 seed/重开、玩家标识、0.0.0.0） |
+| `tools/ai/rl/out/browser-recorder-friends-selftest/` | 本次 selftest 产物（attempt-001..006 的 jsonl/manifest、rooms/、session(s)、friends-selftest-result.json） |
+| `tools/ai/rl/NOTES-friends-collect.md` | 本文件 |
+| `tools/ai/rl/browser-recorder-resume.selftest.mjs` | 仅夹具复制健壮性修改（见 §6），不涉及 server |
+
+撤销远程版：把上述新文件/新目录删掉，把 `browser-recorder.mjs` / `browser-recorder-match.mjs` 恢复到增补前版本即可；
+`server/**`、`public/**`、其他 lane 的数据从未被改。
