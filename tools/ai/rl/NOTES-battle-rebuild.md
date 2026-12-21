@@ -460,3 +460,27 @@ dmg, dmgByType, elemGauge, heal, healByKind, taken, kills, attacks, alive, deplo
 `unitTotals[]` 另含 `onBoardRounds/handRounds/tempRounds/battlesOnBoardRounds/battleRounds/layerRounds/
 layerByBond/layerByCategory/layerByEffect/layerByRound/itemsByRound/itemsEver/itemNamesEver/garrisons/ownedTokenDmg/
 ownedTokenDmgByType/ownedTokens/battles[]`。
+
+## 9. 双人同房重建（`players/host-nick/attempts/attempt-002.jsonl`，seed 1018）
+
+新脚本 `tools/ai/rl/rebuild-battles-coop.mjs`（+ 报告生成 `battle-rebuild-coop-report.mjs`）：同一个 Match 里 2 个真人座位
+（seat0 reno `band_limit`，seat1 Glazein `band_bonus`），按全局 `step` 把每条 intent 送给 `row.seat/playerId`；`PacedScheduler`
+虚拟时钟跑完 34 场（normal 26 + 联防 unite 6 + R14 boss 1 + R15 hidden 1）。两座的 lobby 配置从录制 privateView 还原：
+loadout/ops/diy/skins（Glazein 有 4 条自选编队 `diy`，reno 1 条 loadout，reno 2 个皮肤）。coop2+ 阶段限时：比较 checkpoint/intent
+前把重放快照的 `extra.deadline` 归一到录制行的 deadline（与 `browser-recorder-match.mjs` 的 `normalizeTimedSnapshot` 同口径）。
+
+**验证**：checkpoint **36/36**；可重放 intent **523/523**；查询类 127/128（唯一不过：R6 COMBAT 的 `g.watch` step 160，跳过不重放）；
+outcome **41/41** 逐字相等（victory、roundsPassed 15、hiddenReached/hiddenCleared true、teamLp 43、m06/boss_1/hidden boss_16，
+两座位的 dmgDealt 19,150,206 / 29,752,611、kills 435/409、leaks 16/25、bossDamage 9,635,421/19,760,329、activatedLayers 691/1,244 等）。
+每座位层账本 = 终局 `ps.layers`（reno 701 / Glazein 1306；生效 691 / 1,244；另有各 30 层 R11 机变 `choice` 无单位来源单列），
+层 timeline 各 15/15。`battles` 34 场，含 6 场 `unite`（R4/R5/R11/R12 reno 帮 Glazein；R7/R10 Glazein 帮 reno，全部 0 漏怪）。
+
+**结果要点**：reno 叠层 top 霍尔海雅 uid150 178（奥术89+精准89；角色合并 霍尔海雅 260 > 空弦 141 > 纯烬艾雅法拉 88），
+输出 top 艾雅法拉 uid112 6,854,257（角色 7,680,759，40.1%）；Glazein 叠层 top 空弦 uid69 **672**（精准286+远见256+灵巧100+奥术30；
+角色合并 空弦 724 > 霍尔海雅 274 > 逻各斯 132），输出 top 逻各斯 uid138 15,724,320（角色 16,047,364，53.9%）。
+个人漏怪：reno R7=3、R10=13（合计 16）；Glazein R4=3、R5=2、R11=2、R12=18（合计 25）；双方 lpLost 0、teamLp 43，
+漏怪回合都由对方在 `unite` 场清掉。每回合累计层数（回合结束后，reno/Glazein）：R1 0/2、R2 0/6、R3 10/8、R4 12/10、R5 25/29、
+R6 41/42、R7 54/94、R8 86/162、R9 114/263、R10 179/404、R11 243/515、R12 341/681、R13 442/884、R14 598/1112、R15 701/1306。
+产物：`out/battle-rebuild/players-host-nick-attempt-002.json`（34 场逐单位、每回合 `rounds[]`、`roundFrames[]`、
+`roundStartFrames[]`、`cumulativeLayersByRound[]`、`players[].unitTotals/tops`）与 `players-host-nick-attempt-002.report.md`。
+
