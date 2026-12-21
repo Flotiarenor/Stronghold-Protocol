@@ -177,3 +177,18 @@ export function createUnitScoreBot({ id = 'unit-score-v0', band = 'band_bonus', 
   });
   return { strategy, stats: theStats };
 }
+
+/**
+ * Arm the same `ps.buy` re-rank hook for a seat WITHOUT building a full strategy — for a caller that drives the
+ * legacy prep generator itself (tools/ai/rl/layout-lab-match.mjs: the bot shops, the player arranges).
+ * Returns { stats, model, restore() } — call restore() once the bot part of the prep is over, so the browser's own
+ * purchases are not re-ranked (the hook also checks the call stack: only `buyLoopSteps → buyOffer` calls are touched).
+ */
+export function armUnitScoreBuyHook(m, ps, { rerank = 'all', model = null, stats = null } = {}) {
+  const theModel = model || loadUnitScoreModel();
+  const theStats = stats || EMPTY_STATS();
+  installBuyHook(ps);
+  const previous = ps.__unitScoreCtx;
+  ps.__unitScoreCtx = { m, ps, model: theModel, rerank, stats: theStats };
+  return { stats: theStats, model: theModel, restore() { ps.__unitScoreCtx = previous; } };
+}

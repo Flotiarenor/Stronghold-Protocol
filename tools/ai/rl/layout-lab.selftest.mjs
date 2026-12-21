@@ -1,0 +1,284 @@
+// tools/ai/rl/layout-lab.selftest.mjs — headless end-to-end check of the layout lab (ws + the shared sim as the
+// "browser"; no real browser needed).
+//
+//   node tools/ai/rl/layout-lab.selftest.mjs [--seed 1011]
+//
+// What it proves (and asserts):
+//   1. spawn layout-lab.mjs (child process) → ws hello → room.create(coop/ABYSS/act3) → room.contentReady → room.start
+//      → the match's PREP handover of round 1 arrives in the browser without the browser sending infoReady/band: the
+//      server auto-answered INFO_CHECK/BAND_DRAFT (复奏) and the bot shopped (hand/funds show it). `labInfo` says
+//      awaiting = true, economy done;
+//   2. the "player" moves a chess on the board (g.move), presses Ready → the simulated battle runs client-side
+//      (b.start → b.result via test/match/simClient.js) → the server records the attempt's layout and, at SETTLE,
+//      the battle label (leaks / killed / total / layerGains / damageDealt);
+//   3. POST /__lab/rearrange → the server rebuilds the same round's pre-arrange state (no restart, no matchNo change):
+//      replay digest equals the stored handover digest (digestOk), the fresh instance becomes live, m.public/m.private
+//      are pushed to the browser and the board is back to the handover layout (the player's move is gone);
+//   4. move again (a different slot) → Ready → result → POST /__lab/accept → accepted = true; the match continues and
+//      the next round's handover arrives (the bot shopped again);
+//   5. the JSONL under out/layout-lab-selftest/ holds handover / ready / result / decision / attempt / rearrange rows:
+//      attempt #1 accepted = false (rearranged), attempt #2 accepted = true, each with its own layout and result.
+//
+// The launcher child is killed at the end; the out dir is recreated on every run.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+import { TestClient } from '../../../test/helpers/wsClient.js';
+import { attachWsSimClient } from '../../../test/match/simClient.js';
+import { getVersionData, setData } from '../../../server/data.js';
+import { DataSource } from '../../../server/sim/simdata.js';
+import { installOfficialBounds, officialBoundsOf } from '../../../shared/plugins/officialBounds.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '../../..');
+const OUT = path.join(HERE, 'out', 'layout-lab-selftest');
+const CLI = path.join(HERE, 'layout-lab.mjs');
+const VERSION = 'act3autochess@V3_1_1';
+const argv = process.argv.slice(2);
+const SEED = (argv.includes('--seed') ? Number(argv[argv.indexOf('--seed') + 1]) : 1011) >>> 0;
+
+const quietLog = { info() {}, warn() {}, error() {}, debug() {} };
+const VERSION_DATA = getVersionData(VERSION, { log: quietLog });
+setData(VERSION_DATA);
+installOfficialBounds(officialBoundsOf(VERSION_DATA));
+const DS = new DataSource(VERSION_DATA, null);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const log = (...a) => console.log(...a);
+
+let child = null;
+process.on('exit', () => { try { child?.kill(); } catch { /* ignore */ } });
+
+const getStatus = async (base) => (await fetch(base + '/__lab/status')).json();
+const post = async (base, p, body) => (await fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })).json();
+
+async function ok(c, msg, label) {
+  const r = await c.request(msg);
+  if (r.t !== 'ok') throw new Error(`${label || msg.t} refused: ${JSON.stringify(r).slice(0, 300)}`);
+  return r;
+}
+const latest = (c, type) => { for (let i = c.log.length - 1; i >= 0; i--) if (c.log[i].t === type) return c.log[i]; return null; };
+const latestPublic = (c) => latest(c, 'm.public');
+const latestPrivate = (c) => latest(c, 'm.private');
+async function waitFor(fn, what, timeout = 30000) {
+  const t0 = Date.now();
+  for (;;) {
+    let v; try { v = await fn(); } catch { v = null; }
+    if (v) return v;
+    if (Date.now() - t0 > timeout) throw new Error(`timeout waiting for ${what}`);
+    await sleep(30);
+  }
+}
+const publicWhere = (c, pred) => { const p = latestPublic(c); return p && pred(p) ? p : null; };
+async function waitPublic(c, pred, what, timeout = 30000) { return waitFor(() => publicWhere(c, pred), what, timeout); }
+
+/** Candidate board tiles (own deploy region rows 9..12 × cols 2..10). */
+const TILES = [];
+for (let r = 12; r >= 9; r--) for (const col of [5, 4, 6, 3, 7, 2, 8, 9, 10]) TILES.push([r, col]);
+
+/** Move/place one chess (board piece to a different tile/dir, or a hand piece onto a tile); returns the move or null. */
+async function moveOne(c, { skip = 0 } = {}) {
+  let priv = latestPrivate(c);
+  const pieces = [
+    ...(priv.board || []).filter((p) => p && p.kind === 'chess').map((p) => ({ uid: p.uid, id: p.id, from: 'board', row: p.row, col: p.col, dir: p.dir })),
+    ...(priv.hand || []).filter((p) => p && (p.kind === 'chess' || p.kind === 'token')).map((p) => ({ uid: p.uid, id: p.id, from: 'hand' })),
+  ];
+  const dirs = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
+  let triedAlready = 0;
+  for (const piece of pieces) {
+    for (const [row, col] of TILES) {
+      for (const dir of dirs) {
+        if (piece.from === 'board' && piece.row === row && piece.col === col && (piece.dir || 'RIGHT') === dir) continue;
+        if (triedAlready++ < skip) continue;
+        const r = await c.request({ t: 'g.move', uid: piece.uid, to: { area: 'board', row, col }, dir });
+        if (r.t === 'ok') { await sleep(80); return { uid: piece.uid, row, col, dir, id: piece.id, from: piece.from }; }
+      }
+    }
+  }
+  return null;
+}
+
+const startLauncher = async () => {
+  child = spawn(process.execPath, [CLI, '--port', '0', '--host', '127.0.0.1', '--seeds', String(SEED), '--out', OUT, '--arm', 'all'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  let stdout = ''; let stderr = '';
+  child.stdout.on('data', (d) => { stdout += d.toString(); });
+  child.stderr.on('data', (d) => { stderr += d.toString(); });
+  let port = null;
+  const t0 = Date.now();
+  while (!port) {
+    const m = /http:\/\/127\.0\.0\.1:(\d+)\//.exec(stdout);
+    if (m) port = Number(m[1]);
+    if (child.exitCode != null) throw new Error(`launcher exited early (${child.exitCode})\n${stdout}\n${stderr}`);
+    if (Date.now() - t0 > 30000) throw new Error(`launcher did not print its URL\n${stdout}\n${stderr}`);
+    await sleep(50);
+  }
+  return { port, base: `http://127.0.0.1:${port}`, output: () => ({ stdout, stderr }) };
+};
+
+const readLines = (file) => fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+
+async function main() {
+  fs.rmSync(OUT, { recursive: true, force: true });
+  fs.mkdirSync(OUT, { recursive: true });
+  log(`[1] spawn layout lab launcher (seed ${SEED}, ${VERSION})`);
+  const srv = await startLauncher();
+  log(`    up on ${srv.base}`);
+  // the game page must carry the injected panel script, and the panel must be served
+  const pageRes = await fetch(srv.base + '/');
+  const page = await pageRes.text();
+  assert.ok(page.includes('/__lab/panel.js'), 'panel script injected into the game page');
+  const panel = await (await fetch(srv.base + '/__lab/panel.js')).text();
+  assert.ok(panel.includes('spll-accept') && panel.includes('/__lab/rearrange'), 'panel script served with both buttons');
+  const st0 = await getStatus(srv.base);
+  assert.equal(st0.live, null, 'no live match before room.start');
+  const c = await TestClient.connect(`ws://127.0.0.1:${srv.port}/ws`);
+  c.id = (await c.hello('LayoutLab')).playerId;
+  c.sim = attachWsSimClient(c, { ds: DS, pace: 'instant', speed: 40, withCs: true });
+
+  log('[2] ws: room.create coop/ABYSS/act3 → contentReady → room.start');
+  await ok(c, { t: 'room.create', mode: 'coop', difficulty: 'ABYSS', version: VERSION }, 'room.create');
+  const rs = await c.waitFor('room.state', (m) => m && m.code, 5000);
+  const cs = rs.content && rs.content.cs;
+  assert.ok(cs, 'room.state.content.cs');
+  await ok(c, { t: 'room.contentReady', cs, ok: true }, 'room.contentReady');
+  await waitFor(() => { const s = latest(c, 'room.state'); return s && s.seats[0] && s.seats[0].content === 'ready'; }, 'content ready');
+  await ok(c, { t: 'room.start' }, 'room.start');
+
+  log('[3] the server auto-answered INFO_CHECK/BAND_DRAFT and the bot shopped → wait for round 1 PREP');
+  const pub1 = await waitPublic(c, (p) => p.round === 1 && p.phase === 'PREP', 'round 1 PREP');
+  assert.ok(pub1, 'round 1 PREP public');
+  const st1 = await waitFor(async () => { const s = await getStatus(srv.base); return s.live && s.live.awaiting ? s : null; }, 'lab awaiting at R1');
+  assert.equal(st1.live.round, 1);
+  assert.equal(st1.live.seed, SEED);
+  assert.equal(st1.live.band, 'band_bonus');
+  assert.ok(st1.live.auto.infoReady >= 1 && st1.live.auto.band >= 1 && st1.live.auto.economy >= 1, 'auto answers + economy ran');
+  const priv1 = await waitFor(() => latestPrivate(c), 'm.private at handover');
+  const handoverBoard = JSON.stringify((priv1.board || []).map((p) => [p.uid, p.id, p.row, p.col, p.dir, (p.items || []).map((x) => x.id ?? x)]));
+  const handoverHand = (priv1.hand || []).filter(Boolean).length;
+  const handoverFunds = priv1.funds;
+  log(`    R1 handover: funds=${priv1.funds} hand=${handoverHand} board=${(priv1.board || []).length} band=${priv1.bandId} lp=${priv1.lp}`);
+  assert.ok(handoverHand + (priv1.board || []).length > 0, 'the bot bought / owns pieces');
+  assert.ok(st1.live.handoverRound === 1, 'handover recorded');
+
+  log('[4] player: move one chess → Ready → battle (simClient) → result');
+  const mv = await moveOne(c);
+  assert.ok(mv, 'a g.move was accepted');
+  log(`    moved uid ${mv.uid} ${mv.id} → (${mv.row},${mv.col}) ${mv.dir}`);
+  await sleep(60);
+  const beforeReady = latest(c, 'm.private');
+  assert.notEqual(JSON.stringify((beforeReady.board || []).map((p) => [p.uid, p.id, p.row, p.col, p.dir, (p.items || []).map((x) => x.id ?? x)])), handoverBoard, 'the board changed after the move');
+  await ok(c, { t: 'g.ready', ready: true }, 'g.ready');
+  const st2 = await waitFor(async () => { const s = await getStatus(srv.base); return s.live && s.live.pending && s.live.pending.hasResult ? s : null; }, 'round 1 result', 60000);
+  const res1 = st2.live.pending.result;
+  assert.ok(res1 && Number.isFinite(res1.leaks) && Number.isFinite(res1.damageDealt) && Number.isFinite(res1.killed) && Number.isFinite(res1.layerGainSum), 'result numbers');
+  log(`    result attempt #${st2.live.pending.id}: leaks=${res1.leaks} killed=${res1.killed}/${res1.total} layerGains=${res1.layerGainSum} damage=${res1.damageDealt}`);
+  const attempt1Id = st2.live.pending.id;
+
+  log('[5] POST /__lab/rearrange → same state again (replay + resync), no restart');
+  const rr = await post(srv.base, '/__lab/rearrange', { round: 1 });
+  assert.equal(rr.ok, true, `rearrange failed: ${JSON.stringify(rr).slice(0, 400)}`);
+  assert.equal(rr.digestOk, true, 'replay state digest equals the handover snapshot');
+  assert.equal(rr.round, 1);
+  log(`    rearrange ok: digestOk=${rr.digestOk} ms=${rr.ms} round=${rr.round}`);
+  // the browser must get the rewritten round 1 PREP state (public + private)
+  const pub2 = await waitFor(() => publicWhere(c, (p) => p.round === 1 && p.phase === 'PREP' && p !== pub1), 'round 1 PREP public after rearrange');
+  const priv2 = await waitFor(() => { const p = latestPrivate(c); return p && JSON.stringify((p.board || []).map((x) => [x.uid, x.id, x.row, x.col, x.dir, (x.items || []).map((y) => y.id ?? y)])) === handoverBoard ? p : null; }, 'm.private back at the handover board');
+  assert.equal(JSON.stringify(priv2.board.map((p) => [p.uid, p.id, p.row, p.col, p.dir, (p.items || []).map((x) => x.id ?? x)])), handoverBoard, 'board equals the handover layout again');
+  assert.equal((priv2.hand || []).filter(Boolean).length, handoverHand, 'hand size equals the handover hand');
+  assert.equal(priv2.funds, handoverFunds, 'funds equal the handover funds');
+  const st3 = await waitFor(async () => { const s = await getStatus(srv.base); return s.live && s.live.awaiting && s.live.round === 1 && !s.live.pending ? s : null; }, 'awaiting again after rearrange');
+  assert.equal(st3.live.economyRound, 1);
+  assert.equal(st3.live.attempts, 1, 'the first attempt stays recorded');
+  log(`    after rearrange: board restored (${priv2.board.length} pieces), funds=${priv2.funds}, hand=${(priv2.hand || []).filter(Boolean).length}; awaiting=${st3.live.awaiting}`);
+
+  log('[6] move again → Ready → result → POST /__lab/accept');
+  const mv2 = await moveOne(c);
+  assert.ok(mv2, 'second g.move accepted');
+  await sleep(60);
+  await ok(c, { t: 'g.ready', ready: true }, 'g.ready #2');
+  const st4 = await waitFor(async () => { const s = await getStatus(srv.base); return s.live && s.live.pending && s.live.pending.hasResult ? s : null; }, 'round 1 result #2', 60000).catch(async (e) => {
+    const s = await getStatus(srv.base).catch(() => null);
+    console.error('DEBUG status:', JSON.stringify(s && s.live ? { round: s.live.round, phase: s.live.phase, ready: s.live.ready, awaiting: s.live.awaiting, pending: s.live.pending && { id: s.live.pending.id, hasResult: s.live.pending.hasResult }, auto: s.live.auto, lp: s.live.lp, board: s.live.board, diag: s.live.diag } : s).slice(0, 2500));
+    console.error('DEBUG client log tail:', c.log.slice(-14).map((m) => m.t + (m.code ? ':' + m.code : '') + (m.phase ? ':' + m.phase : '')).join(', '));
+    console.error('DEBUG b.start battleIds:', c.log.filter((m) => m.t === 'b.start').map((m) => m.battleId).join(', '));
+    console.error('DEBUG sim battles:', [...c.sim.battles.keys()].join(', '));
+    throw e;
+  });
+  const res2 = st4.live.pending.result;
+  const attempt2Id = st4.live.pending.id;
+  assert.notEqual(attempt2Id, attempt1Id, 'a new attempt id');
+  log(`    result attempt #${attempt2Id}: leaks=${res2.leaks} killed=${res2.killed}/${res2.total} layerGains=${res2.layerGainSum} damage=${res2.damageDealt}`);
+  const acc = await post(srv.base, '/__lab/accept', {});
+  assert.equal(acc.ok, true);
+  assert.equal(acc.accepted, true);
+  log(`    accept ok: attempt #${acc.attempt} accepted=${acc.accepted}`);
+  // the match continues to round 2: the bot shops for R2 and the handover is flagged
+  const st5 = await waitFor(async () => { const s = await getStatus(srv.base); return s.live && s.live.round === 2 && s.live.awaiting ? s : null; }, 'round 2 awaiting', 60000);
+  assert.equal(st5.live.round, 2);
+  assert.equal(st5.live.pending, null);
+  log(`    next sample reached: round=${st5.live.round} phase=${st5.live.phase} funds=${st5.live.funds} board=${st5.live.board} awaiting=${st5.live.awaiting}`);
+
+  log('[6b] late rearrange: go back to round 1 from round 2 (the match already moved on)');
+  const rr2 = await post(srv.base, '/__lab/rearrange', { round: 1 });
+  assert.equal(rr2.ok, true, `late rearrange failed: ${JSON.stringify(rr2).slice(0, 400)}`);
+  assert.equal(rr2.digestOk, true, 'late rearrange digest matches the round 1 handover snapshot');
+  const st6 = await waitFor(async () => { const s = await getStatus(srv.base); return s.live && s.live.round === 1 && s.live.awaiting ? s : null; }, 'back at round 1 awaiting', 30000);
+  assert.equal(st6.live.round, 1);
+  assert.equal(st6.live.attempts, 2, 'the recorded attempts stay (2)');
+  log(`    back at round=${st6.live.round} awaiting=${st6.live.awaiting} attempts=${st6.live.attempts}; digestOk=${rr2.digestOk} ms=${rr2.ms}`);
+
+  log('[7] check the JSONL rows');
+  const file = st5.live.outFile;
+  assert.ok(fs.existsSync(file), `out file ${file}`);
+  const lines = readLines(file);
+  const ready = lines.filter((l) => l.kind === 'ready');
+  const results = lines.filter((l) => l.kind === 'result');
+  const decisions = lines.filter((l) => l.kind === 'decision');
+  const rearr = lines.filter((l) => l.kind === 'rearrange');
+  const attempts = lines.filter((l) => l.kind === 'attempt');
+  assert.equal(ready.length, 2, 'two ready rows (two attempts)');
+  assert.equal(results.length, 2, 'two result rows');
+  assert.equal(decisions.length, 2, 'two decisions (rearrange + accept)');
+  assert.equal(attempts.length, 2, 'two attempt rows');
+  assert.equal(attempts[0].accepted, false, 'attempt 1 accepted=false');
+  assert.equal(attempts[1].accepted, true, 'attempt 2 accepted=true');
+  assert.ok(attempts[0].layout && attempts[0].layout.board.length > 0, 'attempt 1 has a layout');
+  assert.ok(attempts[0].result && Number.isFinite(attempts[0].result.leaks), 'attempt 1 has a result');
+  assert.ok(attempts[0].layout.board.some((p) => p.ui === undefined && p.uid === mv.uid), 'attempt 1 layout contains the moved piece');
+  assert.ok(rearr.length >= 1 && rearr[0].ok === true && rearr[0].digestOk === true, 'rearrange row ok + digestOk');
+  log(`    ${path.basename(file)}: ready=${ready.length} result=${results.length} decision=${decisions.length} attempt=${attempts.length} rearrange=${rearr.length}`);
+
+  log('[9] keep going: R1 → R2 → R3 (SP_DRAFT auto-pick) to the next sample');
+  const readyAndResult = async (label) => {
+    const mvx = await moveOne(c);
+    assert.ok(mvx, `${label}: a g.move accepted`);
+    await sleep(60);
+    await ok(c, { t: 'g.ready', ready: true }, `g.ready ${label}`);
+    const s = await waitFor(async () => { const x = await getStatus(srv.base); return x.live && x.live.pending && x.live.pending.hasResult ? x : null; }, `${label} result`, 60000);
+    return s.live.pending.id;
+  };
+  const acc3 = await readyAndResult('R1 third');
+  const a3 = await post(srv.base, '/__lab/accept', {});
+  assert.equal(a3.ok, true);
+  await waitFor(async () => { const x = await getStatus(srv.base); return x.live && x.live.round === 2 && x.live.awaiting ? x : null; }, 'round 2 awaiting again', 60000);
+  const acc4 = await readyAndResult('R2');
+  const a4 = await post(srv.base, '/__lab/accept', {});
+  assert.equal(a4.ok, true);
+  const stR3 = await waitFor(async () => { const x = await getStatus(srv.base); return x.live && x.live.round === 3 && x.live.awaiting ? x : null; }, 'round 3 awaiting (after SP_DRAFT)', 60000);
+  assert.equal(stR3.live.round, 3);
+  assert.ok(stR3.live.auto.card >= 1, 'the SP_DRAFT card pick was auto-answered');
+  log(`    R3 reached: awaiting=${stR3.live.awaiting} funds=${stR3.live.funds} board=${stR3.live.board} hand=${stR3.live.hand} auto.card=${stR3.live.auto.card} attempts=${stR3.live.attempts}`);
+  const lines2 = readLines(file);
+  assert.equal(lines2.filter((l) => l.kind === 'attempt').length, 4, 'four attempt rows in total');
+  assert.deepEqual(lines2.filter((l) => l.kind === 'attempt').map((l) => l.accepted), [false, true, true, true]);
+
+  log('[8] shutdown');
+  try { await post(srv.base, '/__lab/shutdown', {}); } catch { /* ignore */ }
+  for (let i = 0; i < 100 && child.exitCode == null; i++) await sleep(50);
+  await c.close().catch(() => {});
+  log('\nALL OK — layout lab loop: load(R1 handover) → move → Ready → battle → result → rearrange (same state, digestOk) → move → Ready → result → accept → next sample (R2 handover).');
+}
+
+main().catch((e) => { console.error(e && e.stack || e); process.exitCode = 1; }).finally(() => { try { child?.kill(); } catch { /* ignore */ } });
