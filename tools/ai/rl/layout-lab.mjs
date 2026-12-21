@@ -45,6 +45,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isProcessEntry } from '../../../server/http/boot.js';
 import { startServer } from '../../../server/index.js';
+import { sendJson, readBody, callMatch as callMatchOn, mountAiApi } from './lab/control.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -67,13 +68,6 @@ function parseArgs(argv) {
     else if (a === '--quiet') o.quiet = true;
   }
   return o;
-}
-
-function sendJson(res, code, value) { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(value)); }
-async function readBody(req, limit = 8192) {
-  const chunks = []; let n = 0;
-  for await (const c of req) { n += c.length; if (n > limit) throw new Error('body too large'); chunks.push(c); }
-  return Buffer.concat(chunks).toString('utf8');
 }
 
 /** @param {{port?:number,host?:string,seeds?:string,arm?:string,band?:string,out?:string,quiet?:boolean,force?:boolean}} [opts] */
@@ -107,16 +101,7 @@ export async function startLayoutLab(opts = {}) {
     try { for (const room of srv.lobby.rooms.values()) if (room && !room.disposed && room.match) return room; } catch { /* ignore */ }
     return null;
   };
-  const callMatch = async (method, args) => {
-    const room = liveRoom();
-    if (!room) return { error: 'WRONG_PHASE', detail: 'no running match' };
-    const m = room.match;
-    try {
-      if (m && m.hosted === true && typeof m._request === 'function') return await m._request(method, args);
-      if (m && typeof m[method] === 'function') return await m[method](...args);
-      return { error: 'WRONG_PHASE', detail: 'match is not a layout-lab match' };
-    } catch (e) { return { error: 'INTERNAL', detail: String((e && e.message) || e) }; }
-  };
+  const callMatch = async (method, args) => callMatchOn(liveRoom(), method, args);
   const status = async () => {
     const room = liveRoom();
     if (!room) return { schema: 'sp-layout-lab/1', version: TARGET_VERSION, outDir, testEnabled, live: null };
@@ -165,6 +150,27 @@ export async function startLayoutLab(opts = {}) {
       return;
     }
     for (const h of original) h.call(srv.server, req, res);
+  });
+
+  // New /__ai adapter; the legacy /__lab routes above remain unchanged for existing selftests and panels.
+  const aiStatus = async () => {
+    const s = await status();
+    const l = s.live || null;
+    return {
+      schema: 'sp-ai-status/1', mode: 'layout', seed: l?.seed ?? null, sessionId: null, outDir,
+      live: l ? { runId: null, seed: l.seed ?? null, round: l.round ?? null, phase: l.phase ?? null, ended: !!l.ended, lineage: null } : null,
+      timeline: { checkpoints: [] },
+      can: { accept: !!(l && l.pending && l.pending.hasResult), rearrange: !!(l && !l.ended), skip: l?.skip ?? null },
+      completed: l?.ended ? { reason: 'engine-ended' } : null,
+    };
+  };
+  mountAiApi(srv, {
+    getStatus: aiStatus,
+    actions: {
+      accept: () => callMatch('labAccept', []),
+      rearrange: (args) => callMatch('labRearrange', args.round === undefined || args.round === null ? [] : [Number(args.round)]),
+      skip: () => callMatch('labSkip', []),
+    },
   });
 
   return { srv, port: srv.port, host, url: `http://${host}:${srv.port}/?lab=1`, testEnabled, outDir, seeds, arm, status, callMatch, close: () => srv.close() };

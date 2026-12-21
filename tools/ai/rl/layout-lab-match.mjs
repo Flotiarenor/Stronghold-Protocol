@@ -39,12 +39,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Match as InnerMatch } from '../../../server/match/Match.js';
 import { PHASE } from '../../../shared/constants.js';
-import { PacedScheduler, snapshotState, canonicalView, stableStringify } from './browser-recorder-match.mjs';
+import { PacedScheduler } from './lab/clock.mjs';
+import { snapshotState, canonicalView, stableStringify } from './lab/digest.mjs';
+import { SessionRuntime, FACADE_GETTERS, installFacade } from './lab/session.mjs';
+import { skipAvailability, skipNormalBattle } from './lab/battle.mjs';
+import { publicAiLab } from './lab/control.mjs';
+import { summarizeResult } from './lab/result.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LAB_DIR = process.env.SP_LAB_OUT || path.join(HERE, 'out', 'layout-lab');
 const ARM = process.env.SP_LAB_ARM || 'chess';
 const BAND = process.env.SP_LAB_BAND || 'band_bonus';
+const LAYOUT_PUBLIC_AI = Object.freeze(publicAiLab('layout', ['accept', 'rearrange', 'skip']));
 // g.test (the test dock's commands) is NOT part of the replayed history: its rate limit counts scheduler time, so a
 // virtual replay can refuse what the live match accepted — the replay would diverge instead of matching. If the
 // player changed the match through the test dock, a later 「重新摆放」 therefore fails its state check (STATE_MISMATCH,
@@ -72,38 +78,20 @@ function snapBoard(ps) {
     });
   }
   board.sort((a, b) => a.uid - b.uid);
-  const active = Object.values(ps.bonds).filter((b) => b.active);
+  const active = Object.entries(ps.bonds || {}).filter(([, b]) => b && b.active);
   return {
     board, deploy: ps.deployCount, cap: ps.deployCap,
-    tiers: active.reduce((s, b) => s + (b.tier || 0), 0), activeBonds: active.map((b) => b.id).sort(),
+    tiers: active.reduce((s, [, b]) => s + (b.tier || 0), 0), activeBonds: active.map(([id]) => id).sort(),
     layers: ps.activatedLayers(), funds: ps.funds, level: ps.shop.level,
     hand: ps.hand.filter(Boolean).map((p) => ({ uid: p.uid, kind: p.kind, id: p.id })),
     temp: ps.temp.filter(Boolean).map((p) => ({ uid: p.uid, kind: p.kind, id: p.id })),
   };
 }
 
-/** The round's battle label from m.lastResults (counted leaks, layer gains, damage, kills). */
-function summarizeResult(pp) {
-  if (!pp) return null;
-  const leaked = (pp.leaked || []).filter((l) => l && l.counted !== false);
-  const gains = pp.layerGains && typeof pp.layerGains === 'object' ? pp.layerGains : {};
-  return {
-    leaks: leaked.length,
-    killed: Number(pp.killed) || 0,
-    total: Number(pp.total) || 0,
-    perfect: !!pp.perfect,
-    layerGains: gains,
-    layerGainSum: Object.values(gains).reduce((s, v) => s + (Number(v) || 0), 0),
-    // both sources feed this: the browser result comes through compactResult (damageDealt rounded), the server's
-    // headless run (「跳过战斗」) keeps the raw float — round here so a skipped battle and a played one give the same label
-    damageDealt: Math.round(Number(pp.damageDealt) || 0),
-    coins: Number(pp.coins) || 0,
-  };
-}
-
 export class Match {
   constructor(opts) {
     this._opts = opts;
+    this._runtime = new SessionRuntime(opts);
     const seats = Array.isArray(opts.seats) ? opts.seats.filter(Boolean) : [];
     const human = seats.find((s) => !s.isBot);
     if (!human) throw new Error('layout-lab: needs one human seat');
@@ -163,7 +151,7 @@ export class Match {
       const basePublicView = inner.publicView;
       inner.publicView = function labPublicView(...args) {
         const v = basePublicView.apply(this, args);
-        return v && typeof v === 'object' ? { ...v, lab: true } : v;
+        return v && typeof v === 'object' ? { ...v, lab: true, aiLab: LAYOUT_PUBLIC_AI } : v;
       };
     }
     const wrap = (name, after) => {
@@ -362,42 +350,14 @@ export class Match {
    */
   labSkip() {
     const inner = this._inner;
-    if (!inner || inner.ended || inner.disposed) return { ok: false, error: 'WRONG_PHASE', detail: 'no running match' };
     const pid = this._pid;
-    const fields = (inner.fields || []).filter((f) => f && f.cc && !f.done && f.mode === 'client' && f.authority === pid);
-    if (!fields.length) return { ok: false, error: 'WRONG_PHASE', detail: 'no battle to skip (the battle is over or already reported)' };
-    const other = fields.filter((f) => f.kind !== 'normal');
-    if (other.length) return { ok: false, error: 'UNSUPPORTED', detail: `skip covers normal fields only (this battle: ${other.map((f) => f.kind).join(',')})` };
-    const t0 = now();
-    const savedSlice = inner.headlessSliceMs;
-    const results = [];
-    let skipped = 0;
-    try {
-      // run the headless job to its end synchronously (the engine's own `!Number.isFinite(headlessSliceMs)` branch),
-      // then release the field immediately instead of waiting for the battle's natural end on the field clock
-      inner.headlessSliceMs = Infinity;
-      for (const f of fields) {
-        const elapsed = Math.max(0, (inner._clockNow ? inner._clockNow() : inner.sched.now()) - f.startAt);
-        inner._runOnServer(f, 'lab-skip');
-        if (f.job || !f.result) continue;          // not completed synchronously → the engine's normal release applies
-        if (!f.done) inner._fieldDone(f);           // cancels the release timer → _finishCombat → … → settle()
-        if (f.done) {
-          skipped++;
-          results.push({ field: f.fieldId, kind: f.kind, resultSource: f.resultSource, endGt: f.endGt ?? null, elapsedMs: elapsed });
-        }
-      }
-    } catch (e) {
-      this._lab.auto.errors.push(`skip: ${String((e && e.message) || e)}`);
-      return { ok: false, error: 'INTERNAL', detail: String((e && e.message) || e).slice(0, 400) };
-    } finally {
-      inner.headlessSliceMs = savedSlice;
-    }
-    const out = { ok: skipped > 0, skipped, ms: now() - t0, round: inner.round, phase: inner.phase, fields: results };
-    if (skipped > 0) {
+    const out = skipNormalBattle(inner, pid, {
+      onError: (e) => this._lab.auto.errors.push(`skip: ${String((e && e.message) || e)}`),
+    });
+    if (out.ok) {
       this._lab.skips = (this._lab.skips || 0) + 1;
-      this._appendLine({ kind: 'skip', round: inner.round, ts: now(), ok: true, skipped, ms: out.ms, fields: results });
+      this._appendLine({ kind: 'skip', round: inner.round, ts: now(), ok: true, skipped: out.skipped, ms: out.ms, fields: out.fields });
     }
-    if (!out.ok) out.detail = 'the headless run did not complete';
     return { ...out, info: this.labInfo() };
   }
 
@@ -536,25 +496,13 @@ export class Match {
       // fresh battle ids. The id is not part of the state digest (battlePrefix is unchanged, only the seq moves).
       this._labBattleEpoch = (this._labBattleEpoch || 0) + 1;
       inner._battleSeq = (inner._battleSeq || 0) + this._labBattleEpoch * 1000;
-      const oldVirtualNow = sched.t;
-      const resumedAt = now();
-      sched.resume(resumedAt);
-      if (inner.deadline) inner.deadline = resumedAt + Math.max(0, inner.deadline - oldVirtualNow);
-      inner.clientCombat = live.clientCombat;
-      inner.verifyMode = live.verifyMode;
-      inner.botSliceMs = live.botSliceMs;
-      inner.headlessSliceMs = live.headlessSliceMs;
-      inner.sendFn = this._opts.send;
-      inner.broadcastFn = this._opts.broadcast;
-      inner._lastPubAt = -Infinity;
-      inner._pubTimer = null;
+      const { resumedAt } = this._runtime.liveify({ inner, scheduler: sched, old: live });
       this._inner = inner;
       this._sched = sched;
       built = true;
       try { live.dispose(); } catch { /* ignore */ }
       try { oldSched.dispose(); } catch { /* ignore */ }
-      const ps2 = inner.players.get(this._pid);
-      try { ps2._lastPriv = null; inner._resync(ps2); } catch (e) { this._lab.auto.errors.push(`resync: ${String((e && e.message) || e)}`); }
+      try { this._runtime.resync(inner); } catch (e) { this._lab.auto.errors.push(`resync: ${String((e && e.message) || e)}`); }
       this._lab.events.push({ kind: 'rearrange', round: target, ts: now(), ms: now() - resumedAt, digestOk: same.digestOk });
       return { ok: true, round: target, phase: inner.phase, digestOk: same.digestOk, matchedBy: same.digestOk ? 'digest' : 'canonical-view', resumedAt, ms: now() - resumedAt };
     } catch (e) {
@@ -584,11 +532,7 @@ export class Match {
       test: inner ? { on: inner.test === true, timers: inner.testTimers !== false, actions: inner.testActions | 0, journal: false } : null,
       // 「跳过战斗」 is offered while a normal battle of ours is running client-authoritatively (after g.ready, before
       // the browser reports b.result). The dock shows the button when available > 0; POST /__lab/skip → labSkip().
-      skip: inner ? {
-        available: (inner.fields || []).filter((f) => f && f.cc && !f.done && f.mode === 'client' && f.authority === this._pid && f.kind === 'normal').length,
-        other: (inner.fields || []).filter((f) => f && f.cc && !f.done && f.kind !== 'normal').map((f) => f.kind),
-        done: this._lab.skips || 0,
-      } : null,
+      skip: skipAvailability(inner, this._pid, this._lab.skips || 0),
       diag: inner ? { errorCount: inner.errorCount ?? 0, errors: (inner.errors || []).slice(-3).map((e) => String((e && e.label) || (e && e.message) || e).slice(0, 200)),
         simErrors: inner.simErrors ?? 0, fields: Array.isArray(inner.fields) ? inner.fields.length : null,
         battleSeq: inner._battleSeq ?? null, battlePrefix: inner.battlePrefix ?? null, _pubTimer: !!inner._pubTimer } : null,
@@ -610,17 +554,8 @@ export class Match {
     let err = null;
     try {
       this._driveVirtual(inner, this._sched, [], 1);
-      const oldVirtualNow = this._sched.t;
-      const resumedAt = now();
-      this._sched.resume(resumedAt);
-      if (inner.deadline) inner.deadline = resumedAt + Math.max(0, inner.deadline - oldVirtualNow);
-      inner.sendFn = this._opts.send;
-      inner.broadcastFn = this._opts.broadcast;
-      inner._lastPubAt = -Infinity;
-      inner._pubTimer = null;
-      const ps = inner.players.get(this._pid);
-      ps._lastPriv = null;
-      inner._resync(ps);
+      this._runtime.liveify({ inner, scheduler: this._sched, old: inner });
+      this._runtime.resync(inner);
     } catch (e) {
       err = String((e && e.stack) || e).slice(0, 800);
       this._lab.auto.errors.push(`start: ${err}`);
@@ -635,13 +570,6 @@ export class Match {
 }
 
 // The lobby calls a handful of other MATCH INTERFACE methods; delegate them to the live inner instance.
-const DELEGATE = ['setLoadout', 'setSkins', 'setHost', 'requestSetupReroll', 'cancelSetupReroll', 'aiHandoverView',
-  'acceptAiHandover', 'onDisconnect', 'onReconnect', 'onLeave', 'addSpectator', 'removeSpectator'];
-for (const name of DELEGATE) Match.prototype[name] = function delegate(...args) { return this._inner?.[name]?.(...args); };
-for (const prop of ['phase', 'round', 'ended', 'disposed', 'cs', 'vs', 'modeId', 'version', 'errorCount', 'errors',
-  'simErrors', 'verifyStats', 'fields', 'players', 'order', 'seed', 'difficulty', 'roomCode', 'clientCombat',
-  'lastResultMsg', 'opts', 'scheduler', 'teamLp']) {
-  Object.defineProperty(Match.prototype, prop, { get() { return this._inner?.[prop]; }, configurable: true });
-}
+installFacade(Match, { getters: [...FACADE_GETTERS, 'teamLp'] });
 
 export default Match;

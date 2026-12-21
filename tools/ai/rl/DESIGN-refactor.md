@@ -10,6 +10,53 @@
 
 结论先说：**值得抽的是 `PacedScheduler`、digest/快照、活的 Match 替换（含计时器与重同步）、跳过战斗、Journal/控制读模型和一个 Dock 外壳；不值得抽的是统一的回放算法、统一的引擎模式、测试指令面板和一个可配置 UI 的按钮 DSL。**
 
+## 0. 实施状态（本次落地）
+
+本次按第 4 节步骤 1–7 落地到可用状态；下面记录实际边界与设计稿的差异，避免把「已实现」和「原计划」混在一起。
+
+### 0.1 已完成
+
+- **步骤 1**：新增 `lab/clock.mjs`、`lab/digest.mjs`，原样搬移 `PacedScheduler` 与 digest/快照/比较函数；`browser-recorder-match.mjs` 保留旧导出（re-export），`layout-lab-match.mjs`、`human-vs-legacy-layout.mjs` 改为直接导入新模块。
+- **步骤 2**：新增 `lab/session.mjs`。`SessionRuntime.liveify/resync` 收拢了录制器回退、录制器续跑、布局台 `start`/`_rebuildTo` 四处虚拟→真实收尾；`installFacade` 收拢两份委托方法和 getter。布局台的 `_battleSeq += epoch * 1000` 仍留在布局台调用处；两种 digest 比较策略未统一。
+- **步骤 3**：新增 `lab/battle.mjs`（`skipAvailability`、`skipNormalBattle`）；布局台 `labSkip` 和 `labInfo.skip` 改用它。修复了 `snapBoard` 的 `activeBonds`：`ps.bonds` 是按 bondId 索引的对象、值里没有 `id` 也没有 `bondId`，因此正确修法是用 `Object.entries(ps.bonds)` 的键生成 ID（直接改成 `b.bondId` 仍是 undefined）；旧样本文件未改。
+- **步骤 4**：新增 `lab/journal.mjs`。`RunJournal`/`openRunJournal` 写 `sp-ai/1`（`runs/run-NNN.jsonl` + manifest）；`readJournal` 只读索引三种格式（`sp-browser/1` 的 attempt、`sp-layout-lab/1` 的 trial、`sp-ai/1` 的 run），不转换、不改写旧产物。新增 `journal.selftest.mjs`。
+- **步骤 5**：新增 `lab/control.mjs`；录制器与布局台改用共享的 `sendJson/readBody/callMatch`，并同时挂 `/__ai/status`、`/__ai/action`（旧 `/__rec/*`、`/__lab/*` 与旧字段全部保留）。`m.public` 新增 `aiLab`（mode + 静态 actions），`public.test` 和 `TestConsole` 未改。录制器 dock selftest 与布局台 selftest 各加了一条 `public.aiLab` + `/__ai/status` 协议断言。
+- **步骤 6**：新增 `public/js/ui/aiLabDock.js`。`DockFrame` 统一了字段面板几何、拖拽、页签、复位、Escape、localStorage key 和展开/收起；现有 `RecorderDock`/`LayoutLabDock` 搬到该文件并改用外壳，`game.js` 只挂一个 `AiLabDock`，`TestConsole` 仍独立挂载。旧的两个 Dock localStorage key（`sp.recorderDock*`、`sp.layoutLab*`）和 data-testid 保留。
+- **步骤 7**：新增 `lab/result.mjs`（布局台与 short4 共用的战果标签）、`short4-match.mjs`、`short4.mjs`、`Short4Dock` 和 `short4.selftest.mjs`。short4 首版：真人控制买/卖/刷新/升级/装备/摆阵（`g.*` 走正常游戏 UI 和引擎），驱动只自动答非经济阶段（复奏、DIY 空、机变 `pickCard`）；战斗默认浏览器打，可 `/__ai/action {action:'skip'}` 让同一个 BattleSpec 在服务端算完；R4 结算后的 `afterSettle` 拦下并写 `stop`，不进入 R5，不调用 `finish({victory:true})`，不改奖励/段位。新 run 写 `sp-ai/1`。
+
+### 0.2 与设计稿的差异 / 尚未完成
+
+- **`SeatHost`/`createSeatMatch` 没有抽成通用工厂**：short4 是一个独立但较薄的驱动外观，复用了 `SessionRuntime`、`battle`、`result`、`journal`、`control` 和 `DockFrame`；布局台类仍是单独实现。下一轮若再出现第三个 layout-like 驱动，再把两者的自动应答/购买策略收进 `SeatHost` 更有收益，当前不做第二次大搬移。
+- **`AttemptRecorder` 没有搬进 `journal.mjs`**：它依赖录制器专用的 `SKIP_TYPES/FORBID_TYPES`、`snapshotState`、`encodeObs` 才能写 intent；强行走会让日志模块反过来依赖录制器。它仍留在 `browser-recorder-match.mjs`，`journal.mjs` 提供新格式和只读索引。
+- **`eval` 没有实现**：没有 `profiles.mjs`，也不承诺离线评测器；现有 `run-*.mjs` 均未改。
+- **旧面板仍走旧路由**：`RecorderPanel`/`LayoutPanel` 保留 `/__rec/*`、`/__lab/*` 请求；只有 `Short4Dock` 和新协议断言使用 `/__ai`。这样旧 selftest 和旧控制页无需切换；`/__ai/action` 是旁路，不是唯一入口。
+- **没有跑真实浏览器 UI 自动化**：Dock 改动通过了 `public/js` 静态解析、`test/client-static.test.js`、`test/test-mode.test.js` 和手工代码核对，未启动真实 Chrome 手点；这是本次遗留的 UI 验证缺口。
+- **short4 不是正式游戏模式**：工具房驱动可以停在 SETTLE 并显示完成，但没有正式胜利结算界面/奖励/匹配规则；`g.test lp` 只用于 short4 selftest 的测试房保活夹具（把 LP 调高以走到 R4），不是产品行为或开局默认值。
+
+### 0.3 本次验证结果
+
+| 命令 | 结果 |
+|---|---|
+| `node tools/ai/rl/browser-recorder-digest.selftest.mjs` | OK（含旧 attempt 离线重放） |
+| `node tools/ai/rl/browser-recorder.selftest.mjs` | SELFTEST OK |
+| `node tools/ai/rl/browser-recorder-resume.selftest.mjs` | RESUME SELFTEST OK（含旧 JSONL 字节不变） |
+| `node tools/ai/rl/layout-lab.selftest.mjs` | ALL OK |
+| `node tools/ai/rl/layout-lab-dryrun.mjs --seed 1001 --rounds 3` | 完成（R1–R3 dry run 输出） |
+| `node tools/ai/rl/browser-recorder-dock.selftest.mjs` | DOCK SELFTEST OK（含新增 `aiLab`/`/__ai` 断言） |
+| `node tools/ai/rl/card-prob.selftest.mjs` | CARD-PROB SELFTEST OK |
+| `node tools/ai/rl/browser-recorder-friends.selftest.mjs` | FRIENDS SELFTEST OK |
+| `node tools/ai/rl/journal.selftest.mjs` | JOURNAL SELFTEST OK |
+| `node tools/ai/rl/short4.selftest.mjs --seed 1011` | SHORT4 SELFTEST OK（真实 ws + 测试房保活） |
+| `node --test test/client-static.test.js test/test-mode.test.js` | 920 pass / 0 fail |
+
+### 0.4 short4 怎么开
+
+```text
+node tools/ai/rl/short4.mjs --seed 1011 --port 3000
+```
+
+打开终端打印的游戏地址 → 创建房间（同盟 / 终极，一个真人座位）→ 开始；驱动会自动完成 INFO/BAND 等非经济阶段。真人用正常商店购买、刷新、升级（`g.levelUp`），摆阵后点「准备」；`短局` Dock 在战斗期提供「跳过战斗」，也可以在回合结束后重开/换 seed。R4 结算后 Dock 显示完成、不再进入下一回合。输出在 `tools/ai/rl/out/short4/runs/run-NNN.jsonl` 与同名 manifest；`--out <dir>` 可改。要复现本仓库的 ws selftest（需要引擎测试房以调高 LP），用 `node tools/ai/rl/short4.selftest.mjs --seed 1011`，不要把这个夹具当成正常开局步骤。
+
 ## 1. 现状盘点
 
 ### 1.1 文件与职责

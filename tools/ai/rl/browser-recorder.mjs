@@ -27,6 +27,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isProcessEntry, lanUrls } from '../../../server/http/boot.js';
 import { startServer } from '../../../server/index.js';
+import { sendJson, readBody, callMatch as callMatchOn, mountAiApi } from './lab/control.mjs';
 
 export const TARGET_VERSION = 'act3autochess@V3_1_1';
 export const DEFAULT_SEED = 1080;
@@ -272,24 +273,6 @@ function htmlPage() {
     '</script></body></html>',
   ];
   return lines.join('\n');
-}
-
-const STATUS_JS = 'application/json; charset=utf-8';
-
-function sendJson(res, code, value) {
-  const body = JSON.stringify(value);
-  res.writeHead(code, { 'content-type': STATUS_JS, 'cache-control': 'no-store' });
-  res.end(body);
-}
-
-function readBody(req, limit = 4096) {
-  return new Promise((resolve, reject) => {
-    let n = 0;
-    const chunks = [];
-    req.on('data', (c) => { n += c.length; if (n > limit) { reject(new Error('body too large')); req.destroy(); return; } chunks.push(c); });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
-  });
 }
 
 /**
@@ -582,20 +565,7 @@ export async function startBrowserRecorder(opts = {}) {
     return res;
   }
 
-  const callMatch = async (method, args) => {
-    const room = liveRoom();
-    if (!room) return { error: 'WRONG_PHASE', detail: 'no running match' };
-    const m = room.match;
-    try {
-      // 版本房：lobby 持有 MatchProxy（hosted:true）；它的通用 _request(method,args) 正是 entry.js `call` 的入口。
-      if (m && m.hosted === true && typeof m._request === 'function') return await m._request(method, args);
-      // 同进程 MatchClass（未启用版本 host 时才会用到；本启动器固定走版本 host）
-      if (m && typeof m[method] === 'function') return await m[method](...args);
-      return { error: 'WRONG_PHASE', detail: 'match is not a recorded match' };
-    } catch (e) {
-      return { error: 'INTERNAL', detail: String((e && e.message) || e) };
-    }
-  };
+  const callMatch = async (method, args) => callMatchOn(liveRoom(), method, args);
 
   async function status() {
     const room = liveRoom();
@@ -723,6 +693,31 @@ export async function startBrowserRecorder(opts = {}) {
       return;
     }
     for (const h of original) h.call(srv.server, req, res);
+  });
+
+  // /__ai/* is the new adapter; /__rec/* above stays the canonical legacy surface for the existing tools.
+  const aiStatus = async () => {
+    const s = await status();
+    const live = s.live ? {
+      runId: s.live.attempt ?? null, seed: s.live.seed ?? null, round: s.live.round ?? null, phase: s.live.phase ?? null,
+      ended: !!s.live.ended, lineage: s.live.resumedFrom ?? null,
+    } : null;
+    return {
+      schema: 'sp-ai-status/1', mode: 'record', seed: s.seed, sessionId: null, outDir: s.outDir, live,
+      timeline: { checkpoints: s.live?.rounds || [] },
+      can: { rollback: !!s.live?.canRollback, resume: true, restart: true, cardprob: true },
+      completed: null,
+    };
+  };
+  mountAiApi(srv, {
+    getStatus: aiStatus,
+    actions: {
+      rollback: (args) => callMatch('rollbackToRound', [Number(args.round)]),
+      resume: (args) => resumeAttemptRuntime(args.attempt, args.round),
+      restart: (args) => startNewMatch(args || {}),
+      seed: (args) => selectSeed(args.seed, 'ai'),
+      cardprob: () => callMatch('recCardProb', []),
+    },
   });
 
   // 同一 out 目录的多次启动：attempt 编号继续递增（旧 attempt 在新 attempt 开始时被标 discarded）。

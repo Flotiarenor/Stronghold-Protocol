@@ -142,6 +142,15 @@ async function main() {
     await driveStart(c);
     let pub = latestPublic(c);
     assert.equal(pub.recorder, true, 'm.public.recorder === true (dock gate)');
+    assert.equal(pub.aiLab?.mode, 'record', 'm.public.aiLab is the additive mode marker');
+    assert.ok(pub.aiLab.actions.includes('rollback') && pub.aiLab.actions.includes('cardprob'), 'record capabilities');
+    const aiStatus = await api(base, '/__ai/status');
+    assert.equal(aiStatus.schema, 'sp-ai-status/1');
+    assert.equal(aiStatus.mode, 'record');
+    assert.equal(aiStatus.live.round, 1);
+    const aiPick = await api(base, '/__ai/action', { action: 'cardprob', args: {} });
+    assert.equal(aiPick.ok, true, 'new /__ai/action reaches the recorder host');
+    results.aiLab = { mode: aiStatus.mode, cardprob: aiPick.ok };
     results.recorderFlag = true;
     log('    m.public.recorder === true verified; R1 PREP, seed=%s attempt=%s', (await getStatus(base)).live.seed, (await getStatus(base)).live.attempt);
 

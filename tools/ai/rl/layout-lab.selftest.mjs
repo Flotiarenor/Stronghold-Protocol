@@ -158,6 +158,12 @@ async function main() {
   // test room: m.public.test === true (the built-in 测试 dock is the host's), timers on (default), lab flag set
   assert.equal(pub1.test, true, 'm.public.test (test room → built-in test dock)');
   assert.equal(pub1.lab, true, 'm.public.lab (layout-lab dock)');
+  assert.equal(pub1.aiLab?.mode, 'layout', 'm.public.aiLab is the additive layout marker');
+  const aiStat = await (await fetch(srv.base + '/__ai/status')).json();
+  assert.equal(aiStat.schema, 'sp-ai-status/1');
+  assert.equal(aiStat.mode, 'layout');
+  assert.equal(aiStat.live.round, 1);
+  assert.equal(aiStat.can.rearrange, true);
   assert.equal(pub1.testTimers, true, 'test timers are on by default');
   assert.equal(st1.live.test.on, true, 'inner match test flag');
   assert.equal(st1.live.test.timers, true, 'timers on');

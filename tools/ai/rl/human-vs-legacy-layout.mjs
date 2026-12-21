@@ -46,7 +46,7 @@ installOfficialBounds(officialBoundsOf(DATA));
 const { Match } = await import('../../../server/match/Match.js');
 const { PHASE } = await import('../../../shared/constants.js');
 const { arrange, botIntent, planLayout, LAYOUT_PARAMS } = await import('../../../server/match/bot.js');
-const { PacedScheduler } = await import('./browser-recorder-match.mjs');
+const { PacedScheduler } = await import('./lab/clock.mjs');
 const HYBRID = opt.hybrid === true;
 
 /** Decomposition arm: the HUMAN's lineup (the chess the human fielded) placed by legacy's planLayout. */

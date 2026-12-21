@@ -52,21 +52,26 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { Match as InnerMatch } from '../../../server/match/Match.js';
 import { PHASE } from '../../../shared/constants.js';
 import { shopPickProbabilities, CARD_PROB_SCHEMA } from './card-prob.mjs';
+import { PacedScheduler } from './lab/clock.mjs';
+import {
+  DIGEST_ALGO, stableStringify, canonicalView, snapshotState, compareCheckpoint,
+  normalizeResumeSnapshot, compareResumeCheckpoint,
+} from './lab/digest.mjs';
+import { SessionRuntime, installFacade } from './lab/session.mjs';
+import { publicAiLab } from './lab/control.mjs';
+
+export {
+  PacedScheduler, DIGEST_ALGO, stableStringify, canonicalView, snapshotState, compareCheckpoint,
+  normalizeResumeSnapshot, compareResumeCheckpoint,
+};
 
 export const SCHEMA = 'sp-browser/1';
+const RECORDER_PUBLIC_AI = Object.freeze(publicAiLab('record', ['seed', 'restart', 'rollback', 'resume', 'cardprob']));
 
-const RNG_STREAMS = ['rngSetup', 'rngShop', 'rngWaves', 'rngDraft', 'rngBots', 'rngMeta'];
 const MAX_PUMP = 5_000_000;
-
-/**
- * 状态摘要算法版本。没有该标记的行（attempt-001/002/003）是旧算法：digest = sha256(stableStringify({view, ...extra}))，
- * view 含未归一的 stats.dmgDealt。当前算法把 view 规范化（canonicalView，剔除 stats.dmgDealt）后再哈希。
- */
-export const DIGEST_ALGO = 'sp-browser/digest-v2-canonical';
 
 const envOut = () => String(process.env.SP_REC_OUT || '').trim();
 const envObs = () => process.env.SP_REC_OBS !== '0';
@@ -82,15 +87,6 @@ function readRoomMap(outDir, roomCode) {
 }
 
 // ---- 小工具 ------------------------------------------------------------------------------------------------
-
-export function stableStringify(value) {
-  if (value === undefined) return 'null';
-  if (value === null || typeof value !== 'object') return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
-  const keys = Object.keys(value).sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(value[k])}`).join(',')}}`;
-}
-const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
 function writeJsonAtomic(file, value) {
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
@@ -108,74 +104,6 @@ function cleanMsg(msg) {
   const out = {};
   for (const k of Object.keys(msg)) if (k !== 'rid') out[k] = msg[k];
   return out;
-}
-
-/**
- * 状态一致性用的规范化视图：剔除统计字段 stats.dmgDealt，其余字段（含 stats 的其它统计值）原样保留。
- * 返回新对象，不修改入参。仅用于哈希/比较；数据里记录的 view 仍带 dmgDealt。
- */
-export function canonicalView(view) {
-  if (!view || typeof view !== 'object' || Array.isArray(view)) return view;
-  const stats = view.stats;
-  if (!stats || typeof stats !== 'object' || Array.isArray(stats) || !Object.prototype.hasOwnProperty.call(stats, 'dmgDealt')) return view;
-  const { dmgDealt: _omit, ...restStats } = stats;
-  return { ...view, stats: restStats };
-}
-
-/** 与 tools/ai/rl/human-recorder.mjs 的 snapshotState 同口径的权威状态摘要（digest 对规范化视图计算）。 */
-export function snapshotState(m, ps) {
-  const view = ps.privateView();
-  const rng = {};
-  for (const k of RNG_STREAMS) rng[k] = typeof m[k]?.state === 'function' ? m[k].state() : null;
-  const itemDebt = [...m.itemPool.debt.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  const extra = {
-    round: m.round, phase: m.phase, uidSeq: m.uidSeq, deadline: m.deadline, rng,
-    pool: m.pool.snapshot(), itemDebt, teamLp: m.teamLp ?? null,
-    bossPool: m.bossPool ? { hp: m.bossPool.hp, maxHp: m.bossPool.maxHp } : null,
-  };
-  return {
-    view, rng, extra, digestAlgo: DIGEST_ALGO,
-    digest: sha256(stableStringify({ view: canonicalView(view), ...extra })),
-    summary: {
-      round: m.round, phase: m.phase, funds: ps.funds, lp: ps.lp, board: ps.board ? ps.board.size : null,
-      hand: Array.isArray(ps.hand) ? ps.hand.filter(Boolean).length : null, uidSeq: m.uidSeq, deadline: m.deadline,
-      teamLp: m.teamLp ?? null, bossPool: extra.bossPool,
-      rngDigest: sha256(stableStringify(rng)).slice(0, 16),
-    },
-  };
-}
-
-/**
- * 回退校验：expected = 录制时的 checkpoint 行，actual = 重放实例的 snapshotState()。
- * - 新 checkpoint（expected.digestAlgo === DIGEST_ALGO）: digest 字符串必须相等（两边都是规范化视图的哈希）。
- * - 旧 checkpoint（attempt-001/002/003，没有 digestAlgo）: 旧 digest 含 live 的 stats.dmgDealt，重放的 dmgDealt 可能
- *   差 ±1，所以不能直接比 digest。改为：把 actual.view 的 stats.dmgDealt 换成 expected.state 里记录的值，用 actual
- *   的 extra 重算旧算法的 digest，要求与 expected.digest 完全相等（等价于「除了 dmgDealt 以外，view 与 extra 全等」）；
- *   同时显式比较规范化 view（expected 带 summary 时也比 summary）。纯 dmgDealt 差异通过，lp/funds/uidSeq/pool/rng
- *   等任何其它字段变化都失败。intent 行只记 digest+state（没有 summary），也走这个函数。
- *   旧行没有 state（或 actual 没有 extra）时无法做这种替换：退回严格比较 digest 字符串。
- */
-export function compareCheckpoint(expected, actual) {
-  const newAlgo = !!expected && expected.digestAlgo === DIGEST_ALGO;
-  const digestEqual = !!expected && !!actual && actual.digest === expected.digest;
-  const hasState = !!(expected && expected.state && typeof expected.state === 'object');
-  const canonicalViewEqual = hasState && !!actual && actual.view && typeof actual.view === 'object'
-    ? stableStringify(canonicalView(expected.state)) === stableStringify(canonicalView(actual.view))
-    : false;
-  // intent 行只记 digest+state（没有 summary）：只有 expected 带 summary 时才要求 summary 相等。
-  const summaryEqual = !!expected && expected.summary != null
-    ? (!!actual && stableStringify(expected.summary) === stableStringify(actual.summary ?? null))
-    : true;
-  let legacyDigestEqual = false;
-  if (!newAlgo && hasState && actual && actual.view && typeof actual.view === 'object' && actual.extra && typeof actual.extra === 'object') {
-    const expDmg = expected.state.stats && typeof expected.state.stats === 'object' ? expected.state.stats.dmgDealt : undefined;
-    let view = actual.view;
-    if (expDmg !== undefined && view.stats && typeof view.stats === 'object') view = { ...view, stats: { ...view.stats, dmgDealt: expDmg } };
-    legacyDigestEqual = sha256(stableStringify({ view, ...actual.extra })) === expected.digest;
-  }
-  const legacyOk = hasState ? (canonicalViewEqual && summaryEqual && legacyDigestEqual) : digestEqual;
-  const ok = newAlgo ? digestEqual : legacyOk;
-  return { ok, legacy: !newAlgo, digestEqual, canonicalViewEqual, summaryEqual, legacyDigestEqual };
 }
 
 // ---- obs.mjs（可选、容错） ---------------------------------------------------------------------------------
@@ -198,142 +126,6 @@ export function encodeObs(m, ps) {
     };
   } catch (e) {
     return { obs: null, obsError: String((e && e.message) || e).slice(0, 400), skipped: false };
-  }
-}
-
-// ---- PacedScheduler：虚拟时钟（重放）+ 可恢复成真实计时器的调度器；接口同 server/match/scheduler.js ------------
-
-const MAX_DELAY = 2 ** 31 - 1;
-const clampDelay = (ms) => { const n = Number(ms); if (!Number.isFinite(n) || n <= 0) return 0; return Math.min(MAX_DELAY, n); };
-
-export class PacedScheduler {
-  constructor({ start = Date.now(), instantCombat = true, onError = null } = {}) {
-    this.virtual = true;
-    this.instant = instantCombat !== false;
-    this.live = false;
-    this.t = Number(start) || Date.now();
-    this._seq = 0;
-    /** @type {Array<{ id:number, at:number, seq:number, fn:Function, every:number, cancelled:boolean, real:any }>} */
-    this._q = [];
-    this._onError = onError;
-    this.disposed = false;
-    this.executed = 0;
-    this.errors = [];
-  }
-
-  now() { return this.live ? Date.now() : this.t; }
-
-  _push(fn, ms, every) {
-    if (this.disposed || typeof fn !== 'function') return null;
-    const e = { id: ++this._seq, at: this.now() + clampDelay(ms), seq: this._seq, fn, every, cancelled: false, real: null };
-    let lo = 0;
-    let hi = this._q.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      const o = this._q[mid];
-      if (o.at < e.at || (o.at === e.at && o.seq < e.seq)) lo = mid + 1; else hi = mid;
-    }
-    this._q.splice(lo, 0, e);
-    if (this.live) this._arm(e);
-    return e;
-  }
-
-  setTimeout(fn, ms) { return this._push(fn, ms, 0); }
-  clearTimeout(h) {
-    if (!h || typeof h !== 'object') return;
-    h.cancelled = true;
-    if (h.real) { clearTimeout(h.real); h.real = null; }
-  }
-  setInterval(fn, ms) { return this._push(fn, Math.max(1, clampDelay(ms)), Math.max(1, clampDelay(ms))); }
-  clearInterval(h) { this.clearTimeout(h); }
-
-  _prune() { while (this._q.length && this._q[0].cancelled) this._q.shift(); }
-
-  nextAt() { this._prune(); return this._q.length ? this._q[0].at : null; }
-  pending() { let n = 0; for (const e of this._q) if (!e.cancelled) n++; return n; }
-
-  _call(e) {
-    this.executed++;
-    try { e.fn(); }
-    catch (err) {
-      this.errors.push(err);
-      if (this._onError) this._onError(err); else console.error('[paced scheduler] callback threw', err);
-    }
-  }
-
-  /** 虚拟模式：执行最早的回调（时钟推进到它）。 */
-  runNext() {
-    this._prune();
-    const e = this._q.shift();
-    if (!e) return false;
-    if (e.at > this.t) this.t = e.at;
-    if (e.every > 0) { e.at = this.t + e.every; e.seq = ++this._seq; this._reinsert(e); }
-    this._call(e);
-    return true;
-  }
-
-  _reinsert(e) {
-    let lo = 0;
-    let hi = this._q.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      const o = this._q[mid];
-      if (o.at < e.at || (o.at === e.at && o.seq < e.seq)) lo = mid + 1; else hi = mid;
-    }
-    this._q.splice(lo, 0, e);
-  }
-
-  /** 虚拟模式：推进到 time（执行所有 due ≤ time 的回调）。 */
-  advanceTo(time) {
-    for (;;) {
-      const at = this.nextAt();
-      if (at == null || at > time) break;
-      this.runNext();
-    }
-    if (time > this.t) this.t = time;
-  }
-
-  /** 真实计时器（live 模式）武装一个条目。 */
-  _arm(e) {
-    if (e.real || e.cancelled || this.disposed) return;
-    const delay = Math.max(0, e.at - Date.now());
-    e.real = setTimeout(() => {
-      e.real = null;
-      if (e.cancelled || this.disposed) return;
-      const now = Date.now();
-      if (now < e.at - 1) { this._arm(e); return; }
-      if (e.every > 0) e.at = now + e.every;
-      this._call(e);
-      if (e.every === 0) {
-        const i = this._q.indexOf(e);
-        if (i >= 0) this._q.splice(i, 1);
-      }
-      if (e.every > 0 && !e.cancelled && !this.disposed) this._arm(e);
-    }, delay);
-    e.real.unref?.();
-  }
-
-  /** 虚拟 → 真实：把所有未取消 timer 的 due 平移到 now + 剩余（相对重放时钟），之后按真实时间运行。 */
-  resume(now = Date.now()) {
-    if (this.live) return now;
-    const oldT = this.t;
-    const delta = now - oldT;
-    const pending = this._q.filter((e) => !e.cancelled);
-    this._q = [];
-    for (const e of pending) { e.at += delta; e.seq = ++this._seq; this._q.push(e); }
-    this._q.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.seq - b.seq));
-    this.t = now;
-    this.live = true;
-    this.virtual = false;
-    this.instant = false;
-    for (const e of pending) this._arm(e);
-    return now;
-  }
-
-  dispose() {
-    this.disposed = true;
-    for (const e of this._q) { e.cancelled = true; if (e.real) { clearTimeout(e.real); e.real = null; } }
-    this._q = [];
   }
 }
 
@@ -721,20 +513,6 @@ export function inspectResumeSource(outDir, fromAttempt, targetRound) {
 }
 
 /**
- * 续跑校验用的快照：checkpoint 的 digest 把座位 playerId（进程内会话标识）算进 view；续跑的新座位是新会话的新 playerId。
- * 只把 actual.view.playerId 替换成录制时的 playerId 并重算规范化 digest（其余字段一律原样），再交给 compareCheckpoint：
- * 旧算法 checkpoint 仍走 legacy 兼容（仅忽略 stats.dmgDealt 的 ±1），新算法 checkpoint 仍要求 digest 逐字符串相等。
- */
-export function normalizeResumeSnapshot(snap, recordedPlayerId) {
-  if (!snap || typeof snap !== 'object' || !snap.view || typeof snap.view !== 'object' || !snap.extra || recordedPlayerId == null) return snap;
-  const view = snap.view.playerId === recordedPlayerId ? snap.view : { ...snap.view, playerId: recordedPlayerId };
-  return { ...snap, view, digest: sha256(stableStringify({ view: canonicalView(view), ...snap.extra })) };
-}
-export function compareResumeCheckpoint(expected, actual, recordedPlayerId) {
-  return compareCheckpoint(expected, normalizeResumeSnapshot(actual, recordedPlayerId));
-}
-
-/**
  * 用旧 attempt 的保留前缀（round < targetRound）重建目标回合的第一个可交互边界，并对照其 checkpoint 校验：
  *   - 每一步意图前的快照都与旧 intent 行的 digest 一致（旧行按 compareCheckpoint 兼容旧算法；新行严格相等）；
  *   - 边界快照与旧 checkpoint 一致（仅把座位 playerId 归一成录制时的值，见 compareResumeCheckpoint）；
@@ -966,12 +744,6 @@ function takeResumeRequest() {
 
 // ---- 外观 -------------------------------------------------------------------------------------------------
 
-// 注意：'start' 不在这里 —— 续跑实例需要自定义首帧同步（见 class Match 的 start()）。
-const DELEGATE = [
-  'setLoadout', 'setSkins', 'setHost', 'requestSetupReroll', 'cancelSetupReroll', 'aiHandoverView',
-  'acceptAiHandover', 'onDisconnect', 'onReconnect', 'onLeave', 'addSpectator', 'removeSpectator',
-];
-
 /** entry.js 构造并持有的对象：身份稳定，内部实例可以因回合级回退而替换。 */
 export class Match {
   constructor(opts) {
@@ -1011,6 +783,7 @@ export class Match {
       } catch { /* 录制失败不能影响对局结束 */ }
       try { return opts.onEnd?.(summary); } catch (e) { throw e; }
     };
+    this._runtime = new SessionRuntime(opts, { onEnd: this._onEndWrapped });
 
     // 续跑请求：优先用启动器写进房间映射的 runtime resume（远程 dock /__rec/resume）；否则才是 CLI 的
     // --resume-attempt（SP_REC_RESUME_* 环境变量，只在进程第一次匹配消费）。都没有时从 R1 新建。
@@ -1055,24 +828,9 @@ export class Match {
       this._rec = rec;
       const written = materializeResumePrefix(rec, prepared);
       const fresh = prepared.fresh;
-      // 恢复 live 行为（与 rollbackToRound 的换实例同口径）：回调、clientCombat、verify、slice 预算、opts
-      fresh.sendFn = opts.send;
-      fresh.broadcastFn = opts.broadcast;
-      fresh.onEndFn = this._onEndWrapped;
-      fresh.opts = { ...opts, onEnd: this._onEndWrapped };
-      fresh.clientCombat = inner.clientCombat;
-      fresh.verifyMode = inner.verifyMode;
-      fresh.botSliceMs = inner.botSliceMs;
-      fresh.headlessSliceMs = inner.headlessSliceMs;
+      // 恢复 live 行为（与 rollbackToRound 的换实例同口径）：回调、clientCombat、verify、slice 预算、opts。
+      const { resumedAt } = this._runtime.liveify({ inner: fresh, scheduler: prepared.sched, old: inner });
       try { inner.dispose(); } catch { /* ignore */ }
-      // 虚拟时钟 → 真实计时器（与回退相同：未到期 timer 的 due 平移到「现在 + 剩余」，deadline 保留剩余时间）。
-      const oldVirtualNow = prepared.sched.t;
-      const resumedAt = Date.now();
-      prepared.sched.resume(resumedAt);
-      if (fresh.deadline) fresh.deadline = resumedAt + Math.max(0, fresh.deadline - oldVirtualNow);
-      // 重放的虚拟时钟可能领先墙钟：public 的节流起点按墙钟重新算（start() 里还会立即 flush(true) 一次）。
-      fresh._lastPubAt = -Infinity;
-      fresh._pubTimer = null;
       this._activate(fresh);
       adopted = true;
       // 新分支在目标边界的 checkpoint（canonical v2、新座位 playerId）
@@ -1161,7 +919,7 @@ export class Match {
       const basePublicView = inner.publicView;
       inner.publicView = function recPublicView(...args) {
         const v = basePublicView.apply(this, args);
-        return v && typeof v === 'object' ? { ...v, recorder: true } : v;
+        return v && typeof v === 'object' ? { ...v, recorder: true, aiLab: RECORDER_PUBLIC_AI } : v;
       };
     }
     for (const name of ['enterPrep', 'enterSpDraft']) {
@@ -1357,28 +1115,8 @@ export class Match {
     // --- 校验通过：放弃当前分支 round ≥ target 的部分，换上新实例 ---
     const discarded = rec.discardFromRound(target);
     const old = this._inner;
+    const { resumedAt } = this._runtime.liveify({ inner: fresh, scheduler: sched, old });
     try { old.dispose(); } catch { /* ignore */ }
-
-    // 恢复 live 行为：回调、clientCombat、verify、bot/headless slice 预算、opts
-    const base = this._opts;
-    fresh.sendFn = base.send;
-    fresh.broadcastFn = base.broadcast;
-    fresh.onEndFn = this._onEndWrapped;
-    fresh.opts = { ...base, onEnd: this._onEndWrapped };
-    fresh.clientCombat = old.clientCombat;
-    fresh.verifyMode = old.verifyMode;
-    fresh.botSliceMs = old.botSliceMs;
-    fresh.headlessSliceMs = old.headlessSliceMs;
-
-    // 虚拟时钟 → 真实计时器：未到期 timer 的 due 平移到「现在 + 剩余」，即回到该回合开始重新计时。
-    const oldVirtualNow = sched.t;
-    const resumedAt = Date.now();
-    sched.resume(resumedAt);
-    if (fresh.deadline) fresh.deadline = resumedAt + Math.max(0, fresh.deadline - oldVirtualNow);
-    // 重放的虚拟时钟可能领先墙钟（战斗按游戏时长推进）：_lastPubAt 若还停在虚拟时刻，真实计时下的 m.public 会被
-    // 节流到「未来」（回退后浏览器收不到后续 public）。换上线后按墙钟重新起算，下一次 flush 立即广播 public。
-    fresh._lastPubAt = -Infinity;
-    fresh._pubTimer = null;
 
     this._activate(fresh);
     // 新分支的边界 checkpoint（被丢弃的旧 checkpoint 已标 discarded）
@@ -1395,13 +1133,7 @@ export class Match {
     });
 
     // 通知浏览器：完整 public + private（及当前战场，如有——PREP/SP_DRAFT 下没有进行中的战斗）
-    try {
-      for (const p of fresh.players.values()) {
-        if (p.isBot || p.left || !p.connected) continue;
-        p._lastPriv = null;
-        fresh._resync(p);
-      }
-    } catch { /* resync 失败由控制器提示 */ }
+    try { this._runtime.resync(fresh); } catch { /* resync 失败由控制器提示 */ }
 
     return {
       ok: true, targetRound: target, round: fresh.round, phase: fresh.phase, branch: rec.branch, attempt: rec.attempt,
@@ -1423,17 +1155,6 @@ export class Match {
   }
 }
 
-for (const name of DELEGATE) {
-  Match.prototype[name] = function delegate(...args) {
-    const fn = this._inner?.[name];
-    return typeof fn === 'function' ? fn.apply(this._inner, args) : undefined;
-  };
-}
-
-// entry.js 的 diag() / 其它读取的属性：转发到当前内部实例。
-for (const prop of ['phase', 'round', 'ended', 'disposed', 'cs', 'vs', 'modeId', 'version', 'errorCount', 'errors', 'verifyStats',
-  'simErrors', 'fields', 'players', 'order', 'seed', 'difficulty', 'roomCode', 'clientCombat', 'lastResultMsg', 'opts', 'scheduler']) {
-  Object.defineProperty(Match.prototype, prop, { get() { return this._inner?.[prop]; }, configurable: true });
-}
+installFacade(Match);
 
 export default Match;
