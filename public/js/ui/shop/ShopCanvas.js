@@ -404,6 +404,11 @@ export function ShopCanvas(props) {
   }, [props.runtime, props.still]);
   const marksOnRef = useRef(null);
   marksOnRef.current = cardMarkSwitches(settings);
+  // AI 推荐率原型（tools/ai/rl/browser-recorder.mjs 的 /__rec/cardprob）：只有 recorder 对局（props.aiPick，
+  // 来自 m.public.recorder === true）才会轮询。aiHintsRef 是最近一次响应，viewOf 读它拼进卡面标记。
+  const aiHintsRef = useRef(null);
+  const aiKeyRef = useRef('');
+  const [aiTick, setAiTick] = useState(0);
   // The live push: the data subscription below is created once, so calling a closure captured at mount would push
   // the mount-time `settings` / `localSkins` snapshot (viewOf reads the fold-reward switch and the owner's outfit).
   const pushRef = useRef(null);
@@ -453,6 +458,9 @@ export function ShopCanvas(props) {
       // hotspots; the 卡面标记 switches drop them one by one.
       cardMarks: shopCardMarks(displayPriv, displayPriv && displayPriv.shop && displayPriv.shop.slots, {
         lookups: { getChess: (id) => data.lookup('chess', id) },
+        // The reward row replaces shop.slots with reward slots: the probability indexes would point at other
+        // cards, so hide the AI mark while that row is displayed.
+        aiProb: p.aiPick === true && !shopRewardRowActive(p.priv, !!p.rewardMin, p.phase) ? aiHintsRef.current : null,
       }).map((marks) => filterCardMarks(marks, marksOnRef.current)),
       controls: controlReasons(),
       reward,
@@ -487,6 +495,45 @@ export function ShopCanvas(props) {
   };
   // Re-point the live push at this render's closure (see pushRef above).
   pushRef.current = pushView;
+
+  // Poll the recorder's read-only score endpoint while the unfold(ed) shop is in PREP. The first tick clears any
+  // hint of the previous shop; a different response re-pushes the view, which updates the DOM mark overlay
+  // (host.syncCardHotspots keys the marks on the button's dataset). A 404 / non-ok answer just draws nothing:
+  // normal games never have props.aiPick, so they neither poll nor change.
+  useEffect(() => {
+    if (props.aiPick !== true || props.phase !== PHASE.PREP || props.collapsed) {
+      // Nothing to clear in a normal game (never polled, refs already null): no extra render there.
+      const had = aiHintsRef.current !== null || aiKeyRef.current !== '';
+      aiHintsRef.current = null;
+      aiKeyRef.current = '';
+      if (had) setAiTick((n) => n + 1);
+      return undefined;
+    }
+    let stopped = false;
+    let timer = 0;
+    const tick = async () => {
+      let next = null;
+      try {
+        const res = await fetch('/__rec/cardprob', { cache: 'no-store' });
+        if (res.ok) next = await res.json();
+      } catch { next = null; }
+      if (stopped) return;
+      const key = next && next.ok ? JSON.stringify([next.round, next.funds, next.slots]) : '';
+      if (key !== aiKeyRef.current) {
+        aiKeyRef.current = key;
+        aiHintsRef.current = next && next.ok ? next : null;
+        setAiTick((n) => n + 1);
+      }
+      timer = setTimeout(tick, 400);
+    };
+    tick();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [props.aiPick, props.phase, props.collapsed]);
+
+  // A new probability payload is card content: re-push the view so the mounted host repaints its marks.
+  useEffect(() => {
+    pushView();
+  }, [aiTick]);
 
   // A skin selection is card content: repaint the mounted host when it changes (the DOM card follows the
   // same store live). Kept apart from the model push below, which also disarms a stale card.

@@ -410,7 +410,7 @@ export function cardAriaLabel(card, model, marks) {
   const label = t('{name}，价格 {price}', { name: card.name || card.id, price: card.price });
   const extra = [];
   if (marks) {
-    for (const key of ['standIn', 'diy', 'pips', 'skill', 'merge']) {
+    for (const key of ['prob', 'standIn', 'diy', 'pips', 'skill', 'merge']) {
       if (marks[key] && marks[key].aria) extra.push(marks[key].aria);
     }
   }
@@ -913,7 +913,7 @@ export async function createShopHost(opts = {}) {
 
   /** The mark model the overlay draws: the caller's filtered one, or null when the dev page has none. */
   function filterMarks(marks) {
-    return marks && (marks.skill || marks.standIn || marks.diy || marks.pips || marks.merge) ? marks : null;
+    return marks && (marks.skill || marks.standIn || marks.diy || marks.prob || marks.pips || marks.merge) ? marks : null;
   }
 
   function updateHotspots() {

@@ -13,6 +13,7 @@
 //   3. 在同一个 HTTP server 上挂 /__rec/ 控制页（浏览器打开、点按钮「回到第 N 回合」）：
 //        GET  /__rec/            控制页（含状态轮询）
 //        GET  /__rec/status      JSON：seed/outDir/当前 attempt/round/phase/可回退的回合
+//        GET  /__rec/cardprob    JSON：当前 PREP 商店各「可负担干员槽」的 unit-score 分数与 softmax 推荐率
 //        POST /__rec/rollback    {"round":N} → 子进程 Match.rollbackToRound(N)（经 MatchProxy._request 通用 call）
 //      做法：server 启动后把它的 request 监听器包一层，/__rec/* 由本启动器处理，其余原样交给 server。
 //   4. 写 <out>/session.json 与 sessions.jsonl。
@@ -552,6 +553,9 @@ export async function startBrowserRecorder(opts = {}) {
             return;
           }
           if (pathname === '/__rec/status' && req.method === 'GET') { sendJson(res, 200, await status()); return; }
+          // 「AI 推荐率」原型（只读）：当前人类座位的 unit-score 槽位分数 → softmax。前端（public/js/ui/shop）只在
+          // m.public.recorder === true（本启动器录制的对局）时轮询；normal 对局不访问它，也不需要它。
+          if (pathname === '/__rec/cardprob' && req.method === 'GET') { sendJson(res, 200, await callMatch('recCardProb', [])); return; }
           if (pathname === '/__rec/rollback' && req.method === 'POST') {
             let body;
             try { body = JSON.parse((await readBody(req)) || '{}'); }

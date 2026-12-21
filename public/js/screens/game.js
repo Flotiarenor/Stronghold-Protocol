@@ -2179,7 +2179,7 @@ function MatchScreen() {
 
       ${showShop ? (webglShopOn.on
         ? html`<${ShopCanvas} key=${shopMountKey(lang)} lang=${lang} priv=${priv} editable=${editable} collapsed=${barCollapsed} refreshBusy=${refreshBusy} config=${data.get('config')}
-          runtime=${webglShop.runtime} barRef=${barRef} offBonds=${offBonds} rewardMin=${rewardMin} phase=${phase} still=${shopStill(playerSettings, reducedMotion())}
+          runtime=${webglShop.runtime} barRef=${barRef} offBonds=${offBonds} rewardMin=${rewardMin} phase=${phase} still=${shopStill(playerSettings, reducedMotion())} aiPick=${pub?.recorder === true}
           onBuy=${buy} onReward=${(i) => actions.reward(i)} onLevel=${() => actions.levelUp()} onRefresh=${() => actions.refresh()} onFreeze=${() => actions.freeze()}
           onRewardToggle=${() => setRewardMin((m) => !m)}
           onCollapse=${setCollapsed}

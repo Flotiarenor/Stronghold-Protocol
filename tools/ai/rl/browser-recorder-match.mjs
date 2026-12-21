@@ -55,6 +55,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { Match as InnerMatch } from '../../../server/match/Match.js';
 import { PHASE } from '../../../shared/constants.js';
+import { shopPickProbabilities, CARD_PROB_SCHEMA } from './card-prob.mjs';
 
 export const SCHEMA = 'sp-browser/1';
 
@@ -1148,6 +1149,17 @@ export class Match {
     if (inner.__recHooked) return;
     inner.__recHooked = true;
     const self = this;
+    // 「AI 推荐」浮层的开关（只在 recorder 启动的对局里）：m.public 多一个 recorder:true，客户端据此才去读
+    // /__rec/cardprob；normal 对局的 public 形状不变。放在 publicView 上而不是 privateView 上，录制/回退摘要
+    // （snapshotState 读 privateView）不受影响。
+    if (typeof inner.publicView === 'function' && !inner.__recPublicPatched) {
+      inner.__recPublicPatched = true;
+      const basePublicView = inner.publicView;
+      inner.publicView = function recPublicView(...args) {
+        const v = basePublicView.apply(this, args);
+        return v && typeof v === 'object' ? { ...v, recorder: true } : v;
+      };
+    }
     for (const name of ['enterPrep', 'enterSpDraft']) {
       const orig = inner[name];
       if (typeof orig !== 'function') continue;
@@ -1221,6 +1233,27 @@ export class Match {
         prefixRoundFinals: this._resumeInfo.prefixRoundFinals, newCheckpointDigest: this._resumeInfo.newCheckpointDigest,
       } : null,
     };
+  }
+
+  /**
+   * 「AI 推荐率」：当前人类座位商店的 unit-score 打分 → softmax（tools/ai/rl/card-prob.mjs）。
+   * 只读；与机器人购买用的是同一个 scoreShop/模型。由启动器 /__rec/cardprob 经 callMatch 调到这里。
+   * 只在 PREP 有意义：其它阶段返回 ok:false reason:'phase'，前端不画角标。
+   */
+  recCardProb(opts = {}) {
+    const inner = this._inner;
+    if (!inner || inner.ended || inner.disposed) return { ok: false, schema: CARD_PROB_SCHEMA, reason: 'no-match' };
+    if (inner.phase !== PHASE.PREP) {
+      return { ok: false, schema: CARD_PROB_SCHEMA, reason: 'phase', round: inner.round ?? null, phase: inner.phase ?? null };
+    }
+    const ps = [...inner.players.values()].find((p) => !p.isBot && !p.left);
+    if (!ps) return { ok: false, schema: CARD_PROB_SCHEMA, reason: 'no-seat' };
+    try {
+      return { ...shopPickProbabilities(inner, ps, { arm: opts?.arm || 'chess', temperature: opts?.temperature }), seat: ps.playerId ?? null };
+    } catch (e) {
+      // 打不了分不能影响录制或对局：把原因交给调用方，前端只是不画。
+      return { ok: false, schema: CARD_PROB_SCHEMA, reason: 'score-failed', detail: String((e && e.message) || e).slice(0, 300) };
+    }
   }
 
   /** 关闭前收尾：写 aborted manifest（含 counts）。之后不再落盘。 */

@@ -103,7 +103,36 @@ export function cardMarkModel(priv, slot, o = {}) {
  */
 export function shopCardMarks(priv, slots, o = {}) {
   const list = Array.isArray(slots) ? slots : [];
-  return list.map((slot) => cardMarkModel(priv, slot, o));
+  const ai = o && o.aiProb && o.aiProb.ok ? o.aiProb : null;
+  return list.map((slot, index) => {
+    const marks = cardMarkModel(priv, slot, o);
+    marks.prob = ai ? aiPickMark(slot, index, marks, ai) : null;
+    return marks;
+  });
+}
+
+/**
+ * The AI pick probability in the 「自选」 slot (test/recorder prototype, ui/shop/ShopCanvas.js).
+ * `ai` is the /__rec/cardprob payload: `{ ok:true, round, slots:[{ slot, id, prob }] }` where slot is the index
+ * in the raw shop row. The mark is drawn only on an unsold chess card the server actually scored, only when the
+ * id still matches (a stale poll never labels the next shop's card), and only while the 自选/替补 mark is absent:
+ * it occupies that same PSD box, and a real DIY/stand-in pick keeps priority.
+ * @param {any} slot the display slot
+ * @param {number} index display row index = raw shop slot index
+ * @param {{ diy:any, standIn:any }} marks the ordinary card marks
+ * @param {{ slots?: Array<{slot:number,id:string,prob:number}> }} ai
+ * @returns {{ percent:number, label:string, aria:string, title:string }|null}
+ */
+function aiPickMark(slot, index, marks, ai) {
+  if (!slot || slot.sold || slot.kind === 'item') return null;
+  if (marks.diy || marks.standIn) return null;
+  const hint = Array.isArray(ai.slots) ? ai.slots.find((s) => s && s.slot === index) : null;
+  if (!hint || hint.id !== slot.id) return null;
+  const p = Number(hint.prob);
+  if (!Number.isFinite(p)) return null;
+  const pct = Math.round(Math.min(1, Math.max(0, p)) * 100);
+  const label = t('AI {pct}%', { pct });
+  return { percent: pct, label, aria: label, title: t('AI 推荐率 {pct}%（unit-score-v0）', { pct }) };
 }
 
 /**
@@ -119,10 +148,13 @@ export function filterCardMarks(marks, switches) {
     skill: on.skill === false ? null : marks.skill,
     standIn: on.standIn === false ? null : marks.standIn,
     diy: on.standIn === false ? null : marks.diy,
+    // The AI pick mark is its own feature (only present when the recorder supplied a readable score); it is not
+    // one of the 卡面标记 switches.
+    prob: marks.prob || null,
     pips: on.progress === false ? null : marks.pips,
     merge: on.progress === false ? null : marks.merge,
   };
-  return out.skill || out.standIn || out.diy || out.pips || out.merge ? out : null;
+  return out.skill || out.standIn || out.diy || out.prob || out.pips || out.merge ? out : null;
 }
 
 /**
@@ -137,6 +169,7 @@ export function filterCardMarks(marks, switches) {
 export function cardMarkElements(marks) {
   if (!marks) return [];
   const out = [];
+  if (marks.prob) out.push({ cls: 'shop-mark--prob', text: marks.prob.label || '', title: marks.prob.title || null });
   if (marks.standIn) out.push({ cls: 'shop-mark--standin', text: marks.standIn.label || '', title: marks.standIn.title || null });
   if (marks.diy) out.push({ cls: 'shop-mark--diy', text: marks.diy.label || '', title: marks.diy.title || null });
   if (marks.merge) out.push({ cls: 'shop-mark--merge', text: marks.merge.label || '', title: marks.merge.title || null });

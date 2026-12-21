@@ -3019,5 +3019,7 @@
   "复制兼容码 (SPREP0)": "Copy Compatible Code (SPREP0)",
   "无法保存到本机存储（空间不足或不可用），仅本次临时播放": "Could not save to local storage (quota full or unavailable); playing temporarily for this session only",
   "无法播放战斗回放": "Unable to Play Battle Replay",
-  "此回放需要以下内容集，本地未加载该内容集，无法模拟：": "This replay requires the following content set, which is not loaded locally and cannot be simulated:"
+  "此回放需要以下内容集，本地未加载该内容集，无法模拟：": "This replay requires the following content set, which is not loaded locally and cannot be simulated:",
+  "AI {pct}%": "AI {pct}%",
+  "AI 推荐率 {pct}%（unit-score-v0）": "AI pick probability {pct}% (unit-score-v0)"
 }
