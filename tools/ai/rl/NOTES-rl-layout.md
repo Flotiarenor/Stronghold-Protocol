@@ -225,3 +225,144 @@ python tools/ai/rl/py/rl_layout_similarity.py
 node   tools/ai/rl/rl-layout-verify.mjs
 ```
 （`states.json` 由 `node tools/ai/rl/rl-layout-env.mjs --serve --out tools/ai/rl/out/rl-layout/states.json` 生成；需要 `out/browser-recorder/seed-*` 原始录制。）
+
+---
+
+## 10. CPU profile：单场 preview Battle 的时间去向（2026-12-21 追加，仅诊断、未做优化）
+
+工具：`tools/ai/rl/rl-layout-profile.mjs`（阶段计时 + Node inspector `Profiler` 采样）、
+`tools/ai/rl/rl-layout-profile-truncate.mjs`（截断潜力）、`tools/ai/rl/py/rl_layout_profile_report.py`（汇总打印）。
+产物 `out/rl-layout/profile-*.json`。不改 `server/**`：只读/计时、包 `m._normalOpts`/`m.newBattle` 调用。
+
+### 10.1 复现命令
+
+```
+node tools/ai/rl/rl-layout-profile.mjs --mode phases-selected --reps 7     # 7 个代表状态 × human/legacy × 7 次
+node tools/ai/rl/rl-layout-profile.mjs --mode phases-all --reps 3          # 全部 96 状态 × human/legacy × 3 次（锚定 59.5 ms）
+node tools/ai/rl/rl-layout-profile.mjs --mode hotspots --segment construct --reps 6
+node tools/ai/rl/rl-layout-profile.mjs --mode hotspots --segment step,full --reps 6
+node tools/ai/rl/rl-layout-profile-truncate.mjs --n 12
+python tools/ai/rl/py/rl_layout_profile_report.py
+```
+（inspector `Profiler.setSamplingInterval` 请求 100 µs；实测约 0.5 ms/样本。`Profiler.start` 的 await 在采样窗口内、
+被记到 `node:inspector post` 上（每 chunk ~80 ms），汇总时按 url 丢弃并在 `inspectorAwaitUsExcluded` 里单列；
+`profile-raw-*.cpuprofile` 是各 segment 第一个 chunk 的原始 V8 profile，含这个 artifact。）
+
+### 10.2 总耗时分解（96 状态 × human 布局 × 3 reps = 288 rollouts；中位数；`profile-phases-all.json`）
+
+两次完整运行的 median 分别是 **59.5 ms / 60.1 ms**（run-to-run 抖动 ~1%），下表取后一次：
+
+| 阶段 | median ms | 占 total |
+|---|---|---|
+| `buildBoard`（env：克隆棋子、放板、token 处理） | 0.017 | 0.0% |
+| `previewOpts` = `m._normalOpts(ps,{preview:true,board})`：previewPlayer（structuredClone board/hand/temp、computeBonds）→ battleInput → withBounties/extraEnemies → `onBattleStart` preview dispatch（previewContext + rng 克隆） | 0.91 | 1.5% |
+| `newBattle` = Battle 构造：Grid、players/_addPlayer、queueSpawn、installContent、_setupUnit | 0.52 | 0.9% |
+| **= env 固定成本（每次 rollout）** | **1.44** | **2.4%** |
+| `step()` 第 1 次（含 `start()` 初始部署 / battleStart） | 0.27 | 0.4% |
+| `step()` 其余（到 finished 或 cap） | 58.22 | 96.9% |
+| **= 战斗 step 循环** | **58.49** | **97.3%** |
+| 收尾：`forceEnd`（timeout 时）+ `result()`/指标提取 | 0.002 | 0.0% |
+| **合计** | **60.085** | 100% |
+| 其中 GC 暂停（PerformanceObserver，wall 窗口内） | 0.79（median）| 1.18%（按求和） |
+
+- median ticks = **2325**（30 Hz → 77.5 s 游戏时间），step 循环 **0.0252 ms/tick**。
+- legacy 布局（env 内）：288 rollouts，median total 60.5 ms、2513 ticks、0.0235 ms/tick、env 固定 2.1%、step 97.5%、GC 0.71 ms (0.94%)。
+- 结论：**每个 rollout 的 97% 都花在 tick 循环里**；env 的固定开销（preview opts + Battle 构造）只占 2.4%（≈1.4 ms）。
+  状态 replay（median 256 ms）一次性、不在 rollout 里。收尾≈0（`_finish` 里的 `_buildResult` 发生在最后一个 step 内）。
+- 7 个代表状态 × human/legacy × 7 次（`profile-phases-selected.json`；median，ms）：
+
+| seed | R | arm | ticks | total | previewOpts | newBattle | firstStep | restSteps | ms/tick |
+|---|---|---|---|---|---|---|---|---|---|
+| 1011 | 2 | human | 1342 | 11.3 | 0.6 | 0.4 | 0.1 | 9.6 | 0.007 |
+| 1011 | 2 | legacy | 1550 | 10.2 | 0.5 | 0.3 | 0.1 | 9.2 | 0.006 |
+| 1011 | 6 | human | 1902 | 42.1 | 0.7 | 0.7 | 0.3 | 40.5 | 0.021 |
+| 1011 | 6 | legacy | 2474 | 42.3 | 0.6 | 0.6 | 0.2 | 40.9 | 0.017 |
+| 1011 | 10 | human | 2413 | 64.2 | 1.2 | 0.7 | 0.3 | 62.0 | 0.026 |
+| 1011 | 10 | legacy | 2767 | 66.2 | 0.9 | 0.6 | 0.3 | 64.3 | 0.023 |
+| 1011 | 13 | human | 2748 | 106.4 | 1.2 | 0.7 | 0.4 | 103.7 | 0.038 |
+| 1011 | 13 | legacy | 2891 | 106.1 | 1.0 | 0.7 | 0.3 | 103.8 | 0.036 |
+| 1037 | 10 | human | 3340 | 84.0 | 1.2 | 0.7 | 0.3 | 81.9 | 0.025 |
+| 1037 | 10 | legacy | 2739 | 47.0 | 1.0 | 0.6 | 0.3 | 45.0 | 0.017 |
+| 1036 | 12 | human | 2209 | 89.0 | 1.3 | 0.8 | 0.6 | 86.2 | 0.039 |
+| 1036 | 12 | legacy | 2283 | 77.7 | 1.2 | 0.7 | 0.3 | 75.5 | 0.033 |
+| 1080 | 13 | human | 2844 | 120.7 | 1.0 | 0.8 | 0.3 | 118.4 | 0.042 |
+| 1080 | 13 | legacy | 2649 | 100.6 | 1.0 | 0.7 | 0.3 | 98.6 | 0.037 |
+
+（`buildBoard` ≤0.02 ms、finish ≤0.01 ms 全部省略；human 7 个状态 median 84.0 ms / GC 0.71 ms，legacy median 66.2 ms / GC 0.69 ms。）
+
+### 10.3 函数级热点（Node inspector CPU profile，self time）
+
+**step 窗口**（只 profile `step()` 循环，battle 在窗口外构造；7 状态 × 2 arm × 6 reps = 84 rollouts，6856 ms 采样，
+`profile-hotspots-step.json`）。按源文件归类（self time % of all samples）：
+
+| 系统（源文件归类） | % | 系统 | % |
+|---|---|---|---|
+| ai 单位逐 tick 更新（ai.js） | 22.1 | events 事件/hook 派发（battle/hooks.js、events.js） | 4.3 |
+| lifecycle step/start/result（含 step 内循环闭包 + `_phase`） | 17.3 | content 其他（tokens/devices/bosses…） | 4.3 |
+| skills 技能框架（skills.js：tick/sp/gainSp） | 7.8 | attack 伤害/治疗结算（attack/*） | 3.8 |
+| status/buff 状态（battle/status.js：_tickBuffs/addBuff/aggregateMods） | 7.6 | bonds 羁绊（content/bonds） | 3.5 |
+| units 单位/属性（units.js：`get s`/`get canAct`/`_recalc`） | 6.0 | kits 干员/技能实现（content/kits） | 2.3 |
+| blocking 阻挡（battle/blocking.js：`_checkBlock`） | 4.9 | sim 其他 2.1 · enemies 1.9 · targeting 1.9 · GC 1.3 · deploy 1.1 · tools(env) 1.0 · shared 0.9 | |
+| queries 索引/查询（battle/queries.js：`_buildEnemyIndex`/`enemiesInKeys`） | 4.3 | spawns 0.3 · grid 0.2 · combat 0.2 · native 0.2 · VM/program 0.2 · players 0.2 · economy 0.1 · math/rng 0.0 | |
+
+**step 窗口 top 20 函数（self time % / ms）**：
+
+| # | % | 函数 | 类别 | 文件:行 |
+|---|---|---|---|---|
+| 1 | 6.1 | `effectiveProfile` | ai | server/sim/ai.js:54 |
+| 2 | 5.9 | (anonymous) — step() 内 allies 循环闭包 | lifecycle | server/sim/battle/lifecycle.js:102 |
+| 3 | 4.5 | `updateEnemy` | ai | server/sim/ai.js:778 |
+| 4 | 4.1 | `_checkBlock` | blocking | server/sim/battle/blocking.js:26 |
+| 5 | 4.0 | `_tickBuffs` | status/buff | server/sim/battle/status.js:90 |
+| 6 | 3.7 | `tick`（Skill.tick） | skills | server/sim/skills.js:467 |
+| 7 | 2.8 | `emit`（hook 派发） | events | server/sim/battle/hooks.js:57 |
+| 8 | 2.7 | `updateAlly` | ai | server/sim/ai.js:180 |
+| 9 | 2.7 | `_phase`（每 phase 的 try/catch 包装） | lifecycle | server/sim/battle/lifecycle.js:153 |
+| 10 | 2.6 | (anonymous) — step() 内 enemies 循环闭包 | lifecycle | server/sim/battle/lifecycle.js:86 |
+| 11 | 2.6 | `advanceRoute` | ai | server/sim/ai.js:887 |
+| 12 | 2.1 | `get s`（懒重算 getter） | units | server/sim/units.js:148 |
+| 13 | 1.9 | `_buildEnemyIndex` | queries | server/sim/battle/queries.js:19 |
+| 14 | 1.7 | `get spCost` | skills | server/sim/skills.js:246 |
+| 15 | 1.6 | `get canAct` | units | server/sim/units.js:232 |
+| 16 | 1.4 | `acquireTargets` | ai | server/sim/ai.js:324 |
+| 17 | 1.4 | `noteAttackCommit` | ai | server/sim/ai.js:275 |
+| 18 | 1.4 | `enemyAttack` | ai | server/sim/ai.js:1072 |
+| 19 | 1.3 | `(garbage collector)` | GC | — |
+| 20 | 1.3 | (anonymous) — step() 内 dp 循环闭包 | lifecycle | server/sim/battle/lifecycle.js:88 |
+
+其后：`aggregateMods` 1.2%（buffs.js:209）、`_recalc` 1.2%（units.js:156）、`enemiesInKeys` 1.1%、`canTargetEnemy` 1.1%、
+`gainSp` 1.1%、`addBuff` 1.1%。**full 窗口**（整个 rollout，6604 ms / 84 rollouts）排序几乎相同：ai 22.4%、
+lifecycle 17.2%、status/buff 7.9%、skills 7.9%、units 5.9%、blocking 4.7%、content 4.3%、events 4.1%、queries 4.1%、
+attack 3.9%、bonds 3.2%、targeting 2.2%、GC 1.0%、node 内部 0.7%、match 层 0.4%（env 固定成本只占 full 采样 2% 量级）。
+
+**construct 窗口**（`buildBoard`+`previewOpts`+`newBattle`，84 rollouts，132 ms 采样，`profile-hotspots-construct.json`）：
+`structuredClone` **31.7%**（其中 node:internal/worker/js_transferable 31.7% + native 1.9%）、preview `dispatch` 5.3%、
+GC 2.7%、`makeCtx` 2.1%、`previewContext` 1.9%、`dispatch`(effectsMeta) 1.8%、`metaBonds` 1.6%、`Grid.info` 1.6%、
+`previewPlayer` 1.3%、`commandMetaHandler` 1.2%、`Battle` 构造 1.2%、`Unit` 1.1%、`_normalOpts` 1.1%、`pieceBonds` 1.1%。
+→ env 固定成本里 **previewPlayer 的 structuredClone（board/hand/temp + 每个 effect 数据视图）和 preview dispatch 的克隆/上下文**占大头
+（match 层 21.6% + node 内部 31.7% + content 其他 13.5%）；Battle 真正构造（Grid/Unit/installContent/_setupUnit）只占其中约 1/3。
+GC/分配：construct 窗口 GC 2.7% 采样（每单位时间分配最密），step 窗口 1.3%，全窗口 1.0%；PerformanceObserver 记到的
+每场 GC 暂停中位 **0.8 ms**（占墙钟 1.18%）。分配压力不算大（V8 的 minor GC 为主），没有明显的大对象/日志问题。
+
+### 10.4 最值得优化的 3 个点（只诊断，未动手；% 为 step 窗口 self time，按 step 占 97% 折算到全时几乎相同）
+
+1. **per-tick 驱动/闭包/getter 微优化 → 预计 −6~9% 全程（低风险）**。`_phase(name, closure)` 每 tick ~20 个 phase 各一次
+   调用+闭包+try/catch（self 2.7%）；`step()` 的 allies/enemies/dp 循环闭包（5.9+2.6+1.3+1.3≈11.1%）里每 tick 重复读
+   `u.s`、`u.canAct`、`skill.spCost` 等 getter（`get s` 2.1% + `get canAct` 1.6% + `get spCost` 1.7%）。把 phase 闭包内联、
+   一次外层 try/catch、循环内用局部变量缓存 `u.alive/u.deployed/u.s/u.canAct`，可收回其中 30–45%。不改语义，golden 可回归。
+2. **技能档案 / buff 属性重算的缓存 → 预计 −4~7% 全程（中风险）**。`effectiveProfile(u)` 占 **6.1%**：只要技能有
+   `attackOverride()/targetingOverride()`，每次调用都 `Object.assign({}, base)` 再遍历覆盖键；`updateAlly` 每 tick 会调用
+   1–3 次。按技能状态版本（cast/end/切换时 bump）缓存 profile 对象即可几乎全消。另 `_tickBuffs` 4.0% 每 tick 遍历所有
+   单位的 buff 快照并调 onTick/到期；`_recalc` 1.2% + `aggregateMods` 1.2% 在任一 buff 变动时重建 ~50 个字段与 add/mul/flags
+   聚合对象——同一 tick 多次 dirty 可合并到 tick 末一次重算（注意 onTick 期间的 s 读取时序）。合计可省 4–7%。
+3. **目标/阻挡/索引的每 tick 全量重算 → 预计 −2~4% 全程（低–中风险）**。`_checkBlock` 4.1%（每个未阻挡敌人每 tick 扫 3×3 格 +
+   距离，未移动时可跳过/缓存）；`_buildEnemyIndex` 1.9% + `enemiesInKeys` 1.1%（索引每 tick 全量重建，可改 dirty flag，只在敌人
+   移动/增减时重建）；`acquireTargets` 1.4% + `noteAttackCommit` 1.4% + `enemyAttack` 1.4% + targeting 1.9%。改动集中在
+   blocking.js/queries.js/ai.js 的缓存失效逻辑。
+
+**更大的结构性杠杆（不在这 3 个之列、供决策）**：tick 循环占 97%，真正减少 tick 数或把热点循环编成 WASM 才是数量级收益——
+事件驱动跳过「无事发生」的 tick 有机会 ×1.5–2，但会改 step 语义/确定性（golden 风险大）；WASM 化 ai/skills/buffs 热点理论上
+2–4×（工作量大、难以保持与 JS 逐位一致，需先做语义等价测试）。**RL-only 截断实测收益很小**（`rl-layout-profile-truncate.mjs`，
+7 状态 × 12 个均匀随机编辑 = 84 rollouts）：若在「live leaks 已超过人类基线 leaks」的 tick 停掉，平均只省 **3.5%** 的 tick
+（20/84 个编辑会触发，触发者平均省 14.7%；因为多数随机编辑不 leak、只是打得更慢）。所以不值得为 RL 做 leaks 截断；
+RL 吞吐更现实的提升来自上面 1+2 的引擎微优化（−10~15% 总时）或直接加 CPU 并行。
