@@ -152,8 +152,18 @@ export class Match {
     const sched = new PacedScheduler({ start: 1000000, instantCombat: true });
     const self = this;
     let inner = null;
+    // The room's own options first — exactly like layout-lab-match.mjs `_makeInner` (`...this._opts`): the lobby's
+    // `cs` (content set hash copied into every BattleSpec), `vs`, `version` (the versioned room's registry id),
+    // `requireCs` (a versioned/modded room's b.result must name the room's cs), `rules`, `data`, `log`, `now` …
+    // The browser's battle runner loads its simulation from `spec.cs`: a b.start whose spec has cs=null makes the
+    // page fall back to the vanilla (original-content) sim instead of the room's act3 set — the battle never finishes
+    // and no b.result is ever sent (the player saw COMBAT forever; only 「跳过战斗」 produced a result). That is why
+    // this one MUST spread the host options and only override what the AI shadow replay needs.
+    // (`offers` the host injects is [] for the official versioned content — no plugin offers — so the replay stays
+    //  identical to the generator's plain `new Match` (ai-worst-queue.mjs); the selftest checks the result equality.)
     inner = new InnerMatch({
-      roomCode: AI_ROOM, mode, difficulty, modeId, seed, matchNo: 1,
+      ...this._opts,
+      mode, difficulty, modeId, seed, matchNo: 1,
       seats: [{ seat: 0, playerId: this._pid, name: 'AI-1', isBot: true, connected: true }], spectators: [], hostId: this._pid, aiPicksLast: false,
       data, log: this._opts.log ?? { info() {}, debug() {}, warn() {}, error() {} }, now: Date.now,
       scheduler: sched, clientCombat: false, verify: 'off', journal: false, test: true,
@@ -409,7 +419,14 @@ export class Match {
       queue,
       diag: inner ? { errorCount: inner.errorCount ?? 0, errors: (inner.errors || []).slice(-3).map((e) => String((e && e.label) || (e && e.message) || e).slice(0, 200)),
         simErrors: inner.simErrors ?? 0, fields: Array.isArray(inner.fields) ? inner.fields.length : null,
-        battleSeq: inner._battleSeq ?? null, battlePrefix: inner.battlePrefix ?? null, _pubTimer: !!inner._pubTimer } : null,
+        battleSeq: inner._battleSeq ?? null, battlePrefix: inner.battlePrefix ?? null, _pubTimer: !!inner._pubTimer,
+        // the room's content identity the inner match actually runs with, next to the host options it was built from
+        // (the browser's battle runner needs spec.cs = the room's content set; a missing cs broke the AI queue's battles)
+        cs: inner.cs ?? null, vs: inner.vs ?? null, version: inner.version ?? null, requireCs: inner.requireCs === true,
+        rules: inner.rules ? Object.keys(inner.rules).length : 0, offers: Array.isArray(inner.offers) ? inner.offers.length : 0,
+        opts: { cs: this._opts.cs ?? null, vs: this._opts.vs ?? null, version: this._opts.version ?? null,
+          requireCs: this._opts.requireCs === true, rules: this._opts.rules ? Object.keys(this._opts.rules).length : 0,
+          offers: Array.isArray(this._opts.offers) ? this._opts.offers.length : 0, roomCode: this._opts.roomCode ?? null } } : null,
       summary: this._endedSummary ? { victory: !!this._endedSummary.victory, roundsPassed: this._endedSummary.roundsPassed ?? null } : null,
     };
   }

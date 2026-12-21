@@ -585,12 +585,25 @@ node tools/ai/rl/layout-lab.mjs --ai-queue tools/ai/rl/layout-worst-queue-ai.jso
   `publicView` 补丁照旧 `lab:true + aiLab:{mode:'layout',actions:[accept,rearrange,skip]}`；内层 `test:true`/`journal:false`。
 - **`_openEntry(i, {rearrange})` = 重放 AI 对局到该回合的「AI 摆好、未 Ready」**（无录制、无人类 intent）：
   1. `buildAiOpponent(entry.arm||q.arm)`（`createUnitScoreBot`，`aiData()`=host 已安装的 act3 数据、`aiModeOf`）→ 新建 `InnerMatch`
-     `{ roomCode:'AB-UNIT', mode:'coop', difficulty, modeId, seed:entry.seed, matchNo:1, seats:[{seat:0, playerId:this._pid, name:'AI-1', isBot:true,
+     `{ ...this._opts, … }`：**先把大厅/host 传来的 opts 整份展开**（同 `layout-lab-match.mjs` 的 `_makeInner`），再覆盖 AI 重放自己的字段：
+     `mode:'coop', difficulty, modeId, seed:entry.seed, matchNo:1, seats:[{seat:0, playerId:this._pid, name:'AI-1', isBot:true,
      connected:true}], spectators:[], hostId:this._pid, aiPicksLast:false, data, log, now:Date.now, scheduler, clientCombat:false, verify:'off',
-     journal:false, test:true, botStrategy:strategy, botStrategySeats:{}, send/broadcast 空, onEnd 闭包 }`；**`botRehearsal` 不传**（默认，同
+     journal:false, test:true, botStrategy:strategy, botStrategySeats:{}, send/broadcast 空, onEnd 闭包`；**`botRehearsal` 不传**（默认，同
      A/B 臂）；座位 `playerId` 用本房间的浏览器座位（`this._pid`），所以 handover 后浏览器消息直接对上；harness 用
      `PacedScheduler({ start: 1000000, instantCombat:true })`（**固定虚拟起点**：digest 覆盖 `deadline`，重放要同值；1000000 只是
      非 0 常数——`PacedScheduler` 的 `Number(start)||Date.now()` 会把 0 当缺省）。
+     **⚠ 曾经漏掉 `...this._opts` 的 bug（玩家真浏览器里 a01 Ready 后永远没结果、只有「跳过战斗」能出结果）**：手写 options 丢了大厅的
+     `cs / vs / version / requireCs / rules / offers`；`this.cs = undefined` → `b.start` 的 `spec.cs` 为 null（`buildBattleSpec` 只在
+     `isContentHash(cs)` 时写 cs）→ 浏览器 `public/js/battle/runner.js` 的 `ensureSim(spec.cs=null)` 去加载「原始内容」的 sim 而不是
+     房间的 act3 内容集（`loadSim(null)` 失败/不匹配）→ `prepare` 放弃 → 永远不发 `b.result`；服务端 `diag.fields=1, phase=COMBAT`
+     一直等（simClient 的 selftest 之所以没抓到：`SimClient` 直接用 `DataSource(act3)` 模拟、不按 spec.cs 选 sim，且 `withCs` 把
+     `spec.cs`（null）原样回显、`requireCs` 也丢了不校验）。修：`...this._opts` 展开（cs/vs/version/requireCs/rules/offers 与普通 lab 完全
+     一致；本版本房间 `cs=ad731026…`、`version='act3autochess@V3_1_1'`、`requireCs=true`、`vs=null`、`rules/offers` 0 个）；`labInfo.diag`
+     加了 `cs/vs/version/requireCs/rules/offers` 与 `opts:{…}` 供断言；selftest 新增断言：`diag.cs === diag.opts.cs === room.state.content.cs`、
+     `diag.version === diag.opts.version === 'act3autochess@V3_1_1'`、`diag.requireCs === diag.opts.requireCs === true`、
+     `b.start.spec.cs === roomCs`、`b.start.spec.version === act3…`、浏览器发回的 `b.result.cs === roomCs`。展开后重放与生成器（裸
+     `new Match`，无 cs）结果完全一致（selftest 的「不改盘结果 == AI 记录」仍逐数相等；offers 对官方版本内容为 0 个，rules 无）。
+     ai-worst-queue 生成器不需要 cs（逐回合数值与 cs 无关），队列文件不加 cs。
   2. `inner.start()` 后循环 `sched.runNext()`：引擎**自己**把 bot 的整局跑起来（INFO/BAND：`strategy.pickBand`→band_bonus；每回合
      `scheduleBotPrep`：`strategy.prepBegin`→买/升级/刷新/冻结/卖/领奖→布阵→rehearsal job→`prepEnd`→`ops.ready(ps)`=`ps.setReady(true)`；
      接着服务端算战斗→settle）。**在目标回合 R**，把 `ps.setReady` 包住：`readyArmed && v===true && inner.round===R` 时**吞掉**并
@@ -621,7 +634,9 @@ node tools/ai/rl/layout-lab.mjs --ai-queue tools/ai/rl/layout-worst-queue-ai.jso
   分支：「为什么是这题：… **AI 当时漏了 N 个**（策略臂 chess · policy · seed · R）」；等待提示「AI 当时买好并摆好的局面，棋盘已按 AI 原盘预置」；
   人类录制队列的文案（「人类当时漏了 N 个（legacy 当时漏 M）」）保留在另一分支。
 
-### 9.5 验证（`node tools/ai/rl/layout-lab-ai-queue.selftest.mjs`，47.7 s，ALL OK）
+### 9.5 验证（`node tools/ai/rl/layout-lab-ai-queue.selftest.mjs`，47.6 s，ALL OK）
+
+> 修复 `cs` 之后新增的断言（本次实际输出）：`inner identity: cs=ad731026eef5… == opts.cs == room.content.cs; version=act3autochess@V3_1_1 == opts.version; requireCs=true; vs=null; rules=0 offers=0`、`b.start spec: cs=ad731026eef5… version=act3autochess@V3_1_1 vs=null; browser b.result cs=ad731026eef5…`（`diag.cs === diag.opts.cs === ROOM.content.cs`、`diag.version === V3_1_1 === diag.opts.version`、`diag.requireCs === opts.requireCs === true`、`b.start.spec.cs === roomCs`、`b.start.spec.version === act3…`、浏览器发回的 `b.result.cs === roomCs`）。展开 `...this._opts` 后重放结果仍与 AI 记录逐数相等（下方 [3]）。
 
 实际输出（默认队列，前 3 条 + 2 条 mini 队列跑到跑完）：
 ```
@@ -661,6 +676,8 @@ ALL OK — AI-queue lab: entry 1 (a01) replayed to the AI's board → Ready unch
 - 跳过战斗仍只支持 `kind==='normal'`；boss/hidden 回合只能打完或重摆。测试 dock 改状态后「重新摆放」会 `STATE_MISMATCH`（同 §5）。
 - 没做真浏览器自动化：dock 文案只做了 `node --check` + i18n 检查；队列握手/改盘/重摆/下一题/跑完由 ws + simClient 的无头 selftest 覆盖。
   `--host ::` 远程由 launcher 原样支持。
+
+- **同步重放的代价（可能解释玩家「卡死」的那一次）**：`_openEntry` 的虚拟时钟循环（`while (guard++ < 5e6) { if (readyCalls > 0) break; … sched.runNext(); }`）在 **match-host 子进程**里同步跑完一整局 AI 对局到该回合（含 rehearsal）：a01 约 4.1 s（玩家日志 handover 4116 ms）、a02 重新摆放 ms≈5.2 s。这期间 host 子进程不处理任何消息：`/__lab/status` 轮询、`g.move`、`labAccept/labRearrange` 的 `_request` 都排队到重放结束才回（浏览器渲染进程与 server 主进程不受影响；15000 ms 的 `REQUEST_TIMEOUT_MS` 内一般能回，但慢机器上若单次重放 >15 s 会得到 `INTERNAL: the match host did not answer`，状态/按钮短暂报错或「像卡住」，重放本身跑完后仍会落地）。内存：每次重放新建一个完整 Match + 若干 rehearsal 战斗，换进去后旧 inner/sched 已 `dispose()`；跨条目累积的只有队列条目与 handover view（几 KB/条），没看到泄漏迹象；主要是单核 CPU 峰值与事件循环阻塞。**优化方向（未做；需要 server 侧配合）**：`server/match/host/entry.js` 的 `call` 分发是同步 `fn.apply` + `plain(result)`（`JSON.parse(JSON.stringify(...))`），返回 Promise 的 match 方法会变成 `{}`，所以 tools 里没法在 `_openEntry` 里 `await` 让出；要切分得让 host 支持 await 异步方法（改 server，本任务禁止），或把 `start()`（返回值无人等待）先改成 `setImmediate` 分片 + `labInfo` 加 `replaying` 标志，并把 `labAccept/labRearrange` 改成「先回 accepted、下一题在后台分片重放」。当前结论：卡顿是真实的（4–6 s 级，慢机器更久），但不是状态损坏。
 
 ### 9.7 复跑
 

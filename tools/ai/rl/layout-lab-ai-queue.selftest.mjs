@@ -79,6 +79,7 @@ async function waitFor(fn, what, timeout = 60000) {
   }
 }
 let BASE = '';
+let ROOM = null;   // the room.state received after room.create (content.cs / content.vs = the room's content identity)
 const publicWhere = (c, pred) => { const p = latestPublic(c); return p && pred(p) ? p : null; };
 
 const boardKeys = (board) => (board || []).map((p) => `${p.uid}|${p.kind}|${p.id}|${p.row}|${p.col}|${p.dir}|${(p.items || []).map((x) => x.id ?? x).join('+')}`).sort();
@@ -129,6 +130,7 @@ async function connectAndStart(port) {
   c.sim = attachWsSimClient(c, { ds: DS, pace: 'instant', speed: 40, withCs: true });
   await ok(c, { t: 'room.create', mode: 'coop', difficulty: 'ABYSS', version: VERSION, test: true }, 'room.create');
   const rs = await c.waitFor('room.state', (m) => m && m.code, 5000);
+  ROOM = rs;
   await ok(c, { t: 'room.contentReady', cs: rs.content && rs.content.cs, ok: true }, 'room.contentReady');
   await waitFor(() => { const s = latest(c, 'room.state'); return s && s.seats[0] && s.seats[0].content === 'ready'; }, 'content ready');
   await ok(c, { t: 'room.start' }, 'room.start');
@@ -173,6 +175,20 @@ async function main() {
   assert.equal(priv1.ready, false, 'handed over before Ready');
   assert.equal(L.queue.boardPreset.pieces, e0.ai.board.length);
   assert.equal(L.funds, e0.ai.funds, 'handover funds equal the AI\'s recorded funds'); assert.equal(L.level, e0.ai.level, 'handover level equals the AI\'s recorded level');
+  // the inner match must carry the ROOM's content identity (spread from the lobby's opts) — a b.start spec without
+  // `cs` makes the browser runner load the vanilla sim instead of the room's act3 content and never report a result
+  // (the "COMBAT forever, only 跳过战斗 works" bug reported on the first --ai-queue playtest)
+  const roomCs = ROOM && ROOM.content && ROOM.content.cs;
+  assert.ok(typeof roomCs === 'string' && roomCs.length > 0, 'room.state.content.cs exists');
+  assert.equal(L.diag.cs, roomCs, 'inner.cs == the room content set (m.public/b.start will name it)');
+  assert.equal(L.diag.opts.cs, roomCs, 'the host opts (this._opts) carry the same cs');
+  assert.equal(L.diag.cs, L.diag.opts.cs, 'inner.cs == this._opts.cs');
+  assert.equal(L.diag.version, VERSION, 'inner.version == act3autochess@V3_1_1 (the versioned room\'s registry id)');
+  assert.equal(L.diag.version, L.diag.opts.version, 'inner.version == this._opts.version');
+  assert.equal(L.diag.requireCs, true, 'inner.requireCs (a versioned room requires cs on b.result)');
+  assert.equal(L.diag.opts.requireCs, true, 'opts.requireCs');
+  if (ROOM.content.vs) { assert.equal(L.diag.vs, ROOM.content.vs, 'inner.vs == the room visual set'); assert.equal(L.diag.vs, L.diag.opts.vs, 'inner.vs == this._opts.vs'); }
+  log(`    inner identity: cs=${String(L.diag.cs).slice(0, 12)}… == opts.cs == room.content.cs; version=${L.diag.version} == opts.version; requireCs=${L.diag.requireCs}; vs=${L.diag.vs ? String(L.diag.vs).slice(0, 12) + '…' : null}; rules=${L.diag.rules} offers=${L.diag.offers}`);
   log(`    awaiting=true round=${L.round} board=${entryBoardKeys(e0).length} pieces (== AI board) funds=${L.funds} level=${L.level} lp=${L.lp} band=${L.band} test=${L.test.on} queue.aiLeaks=${L.queue.aiLeaks} arm=${L.queue.arm}`);
 
   // ---- Ready on the unchanged AI board → result must equal the recorded AI result ------------------------------
@@ -187,6 +203,18 @@ async function main() {
   assert.equal(Math.round(res1.layerGainSum), Math.round(af.layerGainSum), 'layerGainSum vs aiFight');
   assert.equal(res1.damageDealt, Math.round(af.damageDealt), 'damageDealt vs aiFight');
   assert.equal(st2.live.pending.queue.id, e0.id, 'the attempt carries the queue entry');
+  // the battle the browser was asked to run: b.start's spec must name the room's content set + version, and the
+  // browser's b.result must carry the same cs (the server's requireCs check accepts it as the client's own result)
+  const starts = (c.sim.starts || []).filter((m) => m && m.spec);
+  assert.ok(starts.length >= 1, 'the browser received a b.start');
+  const bstart = starts[starts.length - 1];
+  assert.equal(bstart.spec.cs, roomCs, 'b.start spec.cs == the room content set (the browser runner loads the sim from it)');
+  assert.equal(bstart.spec.version, VERSION, 'b.start spec.version == act3autochess@V3_1_1');
+  if (ROOM.content.vs) assert.equal(bstart.spec.vs, ROOM.content.vs, 'b.start spec.vs == the room visual set');
+  const sentResults = (c.sim.log || []).filter((m) => m && m.t === 'b.result');
+  assert.ok(sentResults.length >= 1, 'the browser sent a b.result');
+  assert.equal(sentResults[sentResults.length - 1].cs, roomCs, 'b.result cs == the room content set');
+  log(`    b.start spec: cs=${String(bstart.spec.cs).slice(0, 12)}… version=${bstart.spec.version} vs=${bstart.spec.vs ? String(bstart.spec.vs).slice(0, 12) + '…' : null}; browser b.result cs=${String(sentResults[sentResults.length - 1].cs).slice(0, 12)}…`);
   log(`    result: leaks=${res1.leaks} killed=${res1.killed}/${res1.total} layerGains=${res1.layerGainSum} damage=${res1.damageDealt}  (AI record: leaks=${af.leaks} killed=${af.killed}/${af.total} layerGains=${af.layerGainSum} damage=${Math.round(af.damageDealt)})`);
 
   // ---- accept → next AI entry ------------------------------------------------------------------------------------
