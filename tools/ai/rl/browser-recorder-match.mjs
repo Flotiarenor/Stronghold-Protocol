@@ -52,6 +52,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { Match as InnerMatch } from '../../../server/match/Match.js';
 import { PHASE } from '../../../shared/constants.js';
 import { shopPickProbabilities, CARD_PROB_SCHEMA } from './card-prob.mjs';
@@ -70,6 +71,33 @@ export {
 
 export const SCHEMA = 'sp-browser/1';
 const RECORDER_PUBLIC_AI = Object.freeze(publicAiLab('record', ['seed', 'restart', 'rollback', 'resume', 'cardprob']));
+
+const sha256Hex = (text) => createHash('sha256').update(text).digest('hex');
+
+/**
+ * 多人同房（coop2+）的 INFO_CHECK / BAND_DRAFT / SP_DRAFT / PREP 是限时阶段：m.deadline 是墙钟绝对时刻，
+ * 同状态的真实对局与虚拟时钟重放不可能相同。digest 仍把 deadline 算进去（保持旧数据/旧 selftest 的算法不变）；
+ * 比较时把重放快照的 deadline 归一成录制行里记下的值后重算 digest。单人同盟的未限时阶段 deadline=0，本来相等。
+ */
+function normalizeTimedSnapshot(snap, recordedDeadline) {
+  if (!snap || !snap.extra || recordedDeadline === undefined || recordedDeadline === null) return snap;
+  if (snap.extra.deadline === recordedDeadline) return snap;
+  const extra = { ...snap.extra, deadline: recordedDeadline };
+  return {
+    ...snap, extra,
+    digest: sha256Hex(stableStringify({ view: canonicalView(snap.view), ...extra })),
+    summary: snap.summary ? { ...snap.summary, deadline: recordedDeadline } : snap.summary,
+  };
+}
+
+/** 录制器的比较：先按录制会话的 playerId 归一（续跑），再按录制行的 deadline 归一（coop 限时阶段），最后走 compareCheckpoint。 */
+function compareRecorderCheckpoint(expected, actual, recordedPid = null) {
+  let a = actual;
+  if (recordedPid != null) a = normalizeResumeSnapshot(a, recordedPid);
+  const recordedDeadline = expected?.deadline ?? expected?.summary?.deadline ?? null;
+  a = normalizeTimedSnapshot(a, recordedDeadline);
+  return compareCheckpoint(expected, a);
+}
 
 const MAX_PUMP = 5_000_000;
 
@@ -136,6 +164,7 @@ export class AttemptRecorder {
     this.dir = dir;
     this.attempt = attempt;
     this.meta = meta;
+    this.multi = (meta.humanCount ?? 1) > 1;
     this.fd = fd;
     this.file = path.join(dir, `attempt-${String(attempt).padStart(3, '0')}.jsonl`);
     this.manifestFile = path.join(dir, `attempt-${String(attempt).padStart(3, '0')}.manifest.json`);
@@ -148,10 +177,22 @@ export class AttemptRecorder {
       mode: meta.mode, difficulty: meta.difficulty, modeId: meta.modeId, roomCode: meta.roomCode, matchNo: meta.matchNo,
       player: meta.player ?? null, playerId: meta.playerId ?? null, playerName: meta.playerName ?? null,
       playerSource: meta.playerSource ?? null,
+      humanCount: meta.humanCount ?? 1, players: meta.players ?? null,
       startedAt: meta.startedAt, status: 'running', discarded: false,
       files: { jsonl: path.basename(this.file), manifest: path.basename(this.manifestFile) },
     };
     writeJsonAtomic(this.manifestFile, this.manifest);
+  }
+
+  /** 一个真实玩家座位在行里的身份字段：player（昵称标签）、seat（座位号）、playerId（会话 id）、playerName（游戏内名）。 */
+  actorFor(ps) {
+    const seat = Number.isInteger(ps?.seat) ? ps.seat : null;
+    const playerId = ps?.playerId ?? null;
+    const playerName = ps?.name ?? null;
+    if (!this.multi) {
+      return { player: this.meta.player ?? playerName ?? null, seat, playerId, playerName };
+    }
+    return { player: playerName || (seat != null ? `seat${seat}` : null), seat, playerId, playerName };
   }
 
   append(row) {
@@ -178,15 +219,17 @@ export class AttemptRecorder {
     const ob = encodeObs(inner, ps);
     const res = call();
     const accepted = !(res && typeof res === 'object' && res.error);
+    const actor = this.actorFor(ps);
     const row = {
       schema: SCHEMA, kind: 'intent', attempt: this.attempt, branch: this.branch, step: null,
-      player: this.meta.player ?? null, round, phase, at, t: msg.t, args: argsOf(msg), msg: cleanMsg(msg), accepted,
+      ...actor, round, phase, at, t: msg.t, args: argsOf(msg), msg: cleanMsg(msg), accepted,
       ...(accepted ? {} : { error: res?.error ?? null, detail: res?.detail ?? null }),
       // false = 不改变持久状态的查询类消息（emote/watch/peek/unitStats/bandFocus/pause）；回退重放会跳过它，
       // BC 读取方也可以只用这一步过滤真正的决策。
       replayable: !SKIP_TYPES.has(msg.t) && !FORBID_TYPES.has(msg.t),
       digest: snap ? snap.digest : null,
       ...(snap ? { digestAlgo: snap.digestAlgo } : {}),
+      ...(snap ? { deadline: snap.extra?.deadline ?? null } : {}),
       ...(snapError ? { stateError: snapError } : {}),
       state: snap ? snap.view : null,
       // obs: 每步的 sp-obs/1 编码；players 的 seat 等保持原样。SP_REC_OBS=0 时不写。
@@ -206,10 +249,12 @@ export class AttemptRecorder {
     let snap = null;
     let error = null;
     try { snap = snapshotState(inner, ps); } catch (e) { error = String((e && e.message) || e).slice(0, 400); }
+    const actor = this.actorFor(ps);
     const row = {
-      schema: SCHEMA, kind: 'checkpoint', attempt: this.attempt, branch: this.branch, player: this.meta.player ?? null, round, phase, at,
+      schema: SCHEMA, kind: 'checkpoint', attempt: this.attempt, branch: this.branch, ...actor, round, phase, at,
       digest: snap ? snap.digest : null,
       ...(snap ? { digestAlgo: snap.digestAlgo } : {}),
+      ...(snap ? { deadline: snap.extra?.deadline ?? null } : {}),
       summary: snap ? snap.summary : null,
       ...(error ? { error } : {}),
       state: snap ? snap.view : null,
@@ -227,25 +272,25 @@ export class AttemptRecorder {
     const state = readyRow && readyRow.state;
     if (!state || typeof state !== 'object') return null;
     const round = readyRow.round;
-    const seat = state.playerId ?? null;
+    const sessionId = state.playerId ?? readyRow.playerId ?? null;
     const at = Date.now();
     let superseded = 0;
     for (const r of this.rows) {
-      if (r.kind === 'roundFinal' && !r.discarded && !r.superseded && r.round === round && (r.playerId ?? null) === seat) {
+      if (r.kind === 'roundFinal' && !r.discarded && !r.superseded && r.round === round && (r.playerId ?? null) === sessionId) {
         r.superseded = true;
         r.supersededAt = at;
         r.supersededByStep = readyRow.step;
         superseded++;
       }
     }
-    const cp = this.canonicalCheckpoint(round);
+    const cp = this.canonicalCheckpoint(round, Number.isInteger(readyRow.seat) ? readyRow.seat : null);
     const bonds = Array.isArray(state.bonds)
       ? state.bonds.map((b) => ({ bondId: b.bondId, count: b.count, active: !!b.active, tier: b.tier, layers: b.layers }))
       : [];
     const row = {
       schema: SCHEMA, kind: 'roundFinal', attempt: this.attempt, branch: this.branch, seed: this.meta.seed,
-      player: this.meta.player ?? null,
-      playerId: seat, round, phase: readyRow.phase, at,
+      player: readyRow.player ?? this.meta.player ?? null, seat: readyRow.seat ?? null,
+      playerId: sessionId, playerName: readyRow.playerName ?? null, round, phase: readyRow.phase, at,
       readyStep: readyRow.step, readyDigest: readyRow.digest ?? null,
       funds: state.funds ?? null,
       shopLevel: state.shop && typeof state.shop === 'object' ? (state.shop.level ?? null) : null,
@@ -265,21 +310,43 @@ export class AttemptRecorder {
   }
 
   /** 当前保留路径上某一回合的第一个（未被丢弃的）checkpoint；机变回合是 SP_DRAFT，其余是 PREP。 */
-  canonicalCheckpoint(round) {
+  canonicalCheckpoint(round, seat = null) {
     for (const r of this.rows) {
-      if (r.kind === 'checkpoint' && !r.discarded && r.round === round && r.digest) return r;
+      if (r.kind !== 'checkpoint' || r.discarded || r.round !== round || !r.digest) continue;
+      if (seat == null) return r;
+      if ((Number.isInteger(r.seat) ? r.seat : 0) === seat) return r;
     }
     return null;
+  }
+
+  /** 某一回合每个真人座位各取第一个未被丢弃的 checkpoint（单人旧行没有 seat 字段，按 seat 0 处理）。 */
+  canonicalCheckpointGroup(round) {
+    const bySeat = new Map();
+    for (const r of this.rows) {
+      if (r.kind !== 'checkpoint' || r.discarded || r.round !== round || !r.digest) continue;
+      const seat = Number.isInteger(r.seat) ? r.seat : 0;
+      if (!bySeat.has(seat)) bySeat.set(seat, r);
+    }
+    return [...bySeat.entries()].sort((a, b) => a[0] - b[0]).map(([, r]) => r);
   }
 
   /** 控制页：每个已到达的可交互回合边界 -> 该回合第一个 checkpoint 的摘要。 */
   canonicalCheckpoints() {
     const out = [];
-    const seen = new Set();
+    const byRound = new Map();
     for (const r of this.rows) {
-      if (r.kind !== 'checkpoint' || r.discarded || !r.digest || r.round < 1 || seen.has(r.round)) continue;
-      seen.add(r.round);
-      out.push({ round: r.round, phase: r.phase, digest: r.digest, short: String(r.digest).slice(0, 12), at: r.at, branch: r.branch });
+      if (r.kind !== 'checkpoint' || r.discarded || !r.digest || r.round < 1) continue;
+      const seat = Number.isInteger(r.seat) ? r.seat : 0;
+      let g = byRound.get(r.round);
+      if (!g) { g = new Map(); byRound.set(r.round, g); }
+      if (!g.has(seat)) g.set(seat, r);
+    }
+    for (const [round, g] of byRound.entries()) {
+      const first = [...g.values()].sort((a, b) => (Number.isInteger(a.seat) ? a.seat : 0) - (Number.isInteger(b.seat) ? b.seat : 0))[0];
+      out.push({
+        round, phase: first.phase, digest: first.digest, short: String(first.digest).slice(0, 12), at: first.at, branch: first.branch,
+        seats: g.size, digests: [...g.entries()].sort((a, b) => a[0] - b[0]).map(([seat, r]) => ({ seat, digest: r.digest })),
+      });
     }
     return out.sort((a, b) => a.round - b.round);
   }
@@ -397,26 +464,41 @@ function replayCore({ baseOpts, startedAt, rows, targetRound, label = 'replay', 
     if (afterStart) afterStart(fresh, ps, sched);
     let pumped = 0;
     const budget = () => { if (++pumped > MAX_PUMP) throw new Error(`${label}: callback budget exceeded`); };
+    const actors = [...fresh.players.values()].filter((p) => !p.isBot);
+    /** 行 → 本局里对应的玩家座位：新行用 seat（跨续跑/换会话稳定），旧行退回 playerId 或唯一真人。 */
+    const actorForRow = (row) => {
+      if (Number.isInteger(row.seat)) {
+        const bySeat = actors.find((p) => p.seat === row.seat);
+        if (bySeat) return bySeat;
+      }
+      if (row.playerId) {
+        const byPid = fresh.players.get(row.playerId);
+        if (byPid && !byPid.isBot) return byPid;
+      }
+      if (actors.length === 1) return actors[0];
+      throw new Error(`${label}: cannot map intent to a human seat (seat ${row.seat}, playerId ${row.playerId})`);
+    };
     for (const row of rows) {
       const msg = row.msg;
       if (!msg || typeof msg.t !== 'string') throw new Error(`${label}: intent row without msg (round ${row.round})`);
       if (FORBID_TYPES.has(row.t)) throw new Error(`${label}: ${row.t} in the prefix — replay unavailable`);
+      const actor = actorForRow(row);
       while (!(fresh.round === row.round && fresh.phase === row.phase)) {
         if (fresh.ended || fresh.disposed || ended) throw new Error(`${label} ended before ${row.t} @R${row.round} ${row.phase} (now R${fresh.round} ${fresh.phase})`);
         if (!sched.runNext()) throw new Error(`${label} stalled before ${row.t} @R${row.round} ${row.phase} (now R${fresh.round} ${fresh.phase})`);
         budget();
       }
       let ctx = null;
-      if (beforeIntent) ctx = beforeIntent(row, fresh, ps, sched);
+      if (beforeIntent) ctx = beforeIntent(row, fresh, actor, sched);
       if (SKIP_TYPES.has(row.t)) continue;
-      const res = fresh._handle(ps, msg);
+      const res = fresh._handle(actor, msg);
       if (res && typeof res === 'object' && res.error) {
         const err = new Error(`${label} rejected ${row.t} @R${row.round} ${row.phase}: ${res.error}${res.detail ? ` (${res.detail})` : ''}`);
         err.replayResult = res;
         err.replayRow = row;
         throw err;
       }
-      if (afterIntent) afterIntent(row, fresh, ps, res, ctx);
+      if (afterIntent) afterIntent(row, fresh, actor, res, ctx);
     }
     const atBoundary = () => fresh.round === targetRound && (fresh.phase === PHASE.PREP || fresh.phase === PHASE.SP_DRAFT);
     while (!atBoundary()) {
@@ -484,28 +566,50 @@ export function inspectResumeSource(outDir, fromAttempt, targetRound) {
     if (pathRows[i].step !== i) throw new Error(`resume: ${name}: retained path has a step gap at ${i} (step ${pathRows[i].step})`);
   }
   const checkpoints = rows.filter((r) => r.kind === 'checkpoint' && !r.discarded && r.digest);
-  const expected = checkpoints.find((r) => r.round === targetRound);
-  if (!expected) {
+  // 每个真人座位在目标回合各有一条 checkpoint（旧单人数据没有 seat 字段，按 seat 0 处理）。
+  const bySeat = new Map();
+  for (const r of checkpoints) {
+    if (r.round !== targetRound) continue;
+    const seat = Number.isInteger(r.seat) ? r.seat : 0;
+    if (!bySeat.has(seat)) bySeat.set(seat, r);
+  }
+  if (!bySeat.size) {
     const have = [...new Set(checkpoints.map((r) => r.round))].sort((a, b) => a - b);
     throw new Error(`resume: ${name} has no retained checkpoint for round ${targetRound} (retained checkpoint rounds: ${have.join(',') || 'none'})`);
   }
+  const expectedBySeat = [...bySeat.entries()].sort((a, b) => a[0] - b[0]).map(([seat, r]) => ({ seat, row: r }));
+  const expected = expectedBySeat[0].row;
+  const seatIds = expectedBySeat.map((x) => x.seat);
   if (expected.phase !== PHASE.PREP && expected.phase !== PHASE.SP_DRAFT) {
     throw new Error(`resume: ${name} R${targetRound} checkpoint is ${expected.phase}, not an interactive boundary (PREP / SP_DRAFT)`);
   }
-  if (!expected.state || typeof expected.state !== 'object') throw new Error(`resume: ${name} R${targetRound} checkpoint has no state; a resume cannot be verified against it`);
+  for (const { seat, row } of expectedBySeat) {
+    if (row.phase !== expected.phase) throw new Error(`resume: ${name} R${targetRound} seat ${seat} checkpoint phase ${row.phase} != ${expected.phase}`);
+    if (!row.state || typeof row.state !== 'object') throw new Error(`resume: ${name} R${targetRound} seat ${seat} checkpoint has no state; a resume cannot be verified against it`);
+  }
   const prefixRows = pathRows.filter((r) => r.round < targetRound);
+  const multi = seatIds.length > 1;
   for (let i = 0; i < prefixRows.length; i++) {
     if (prefixRows[i].step !== i) throw new Error(`resume: ${name}: retained intents before round ${targetRound} are not a prefix of the retained path (step ${prefixRows[i].step} at index ${i})`);
+    const rs = Number.isInteger(prefixRows[i].seat) ? prefixRows[i].seat : 0;
+    if (multi && !Number.isInteger(prefixRows[i].seat)) throw new Error(`resume: ${name}: multi-human intent row step ${prefixRows[i].step} has no seat`);
+    if (!seatIds.includes(rs)) throw new Error(`resume: ${name}: intent row step ${prefixRows[i].step} names seat ${rs}, not in the recorded human seats (${seatIds.join(',')})`);
   }
   const after = pathRows.slice(prefixRows.length).find((r) => r.round < targetRound);
   if (after) throw new Error(`resume: ${name}: round < ${targetRound} intent after the prefix (step ${after.step})`);
   const forbidden = prefixRows.find((r) => FORBID_TYPES.has(r.t));
   if (forbidden) throw new Error(`resume: ${name}: ${forbidden.t} in the retained prefix (step ${forbidden.step}) — cannot be replayed`);
-  const recordedPid = (expected.state && expected.state.playerId)
-    || (pathRows[0] && pathRows[0].state && pathRows[0].state.playerId) || null;
+  const recordedPids = new Map();
+  for (const { seat, row } of expectedBySeat) {
+    const pid = (row.state && row.state.playerId) || row.playerId || null;
+    if (!pid) throw new Error(`resume: ${name}: cannot determine the recorded human seat ${seat} (state.playerId missing)`);
+    recordedPids.set(seat, pid);
+  }
+  const recordedPid = recordedPids.get(0) ?? [...recordedPids.values()][0];
   if (!recordedPid) throw new Error(`resume: ${name}: cannot determine the recorded human seat (state.playerId missing)`);
   return {
     attempt: fromAttempt, round: targetRound, file, manifestFile, rows, manifest, pathRows, prefixRows, expected, recordedPid,
+    expectedBySeat, recordedPids, seatIds, multi,
     maxCheckpointRound: checkpoints.reduce((mx, r) => Math.max(mx, r.round || 0), 0),
     prefixSteps: prefixRows.length,
     droppedSteps: pathRows.length - prefixRows.length,
@@ -524,40 +628,46 @@ export function prepareResumeAttempt({ source, baseOpts, obs = envObs() }) {
   const t0 = Date.now();
   const targetRound = source.round;
   const expected = source.expected;
+  const expectedBySeat = source.expectedBySeat || [{ seat: 0, row: expected }];
+  const recordedPids = source.recordedPids || new Map([[0, source.recordedPid]]);
+  const seatIds = source.seatIds || [0];
+  const recordedPidForSeat = (seat) => recordedPids.get(seat) ?? recordedPids.get(0) ?? source.recordedPid;
   const recordedPid = source.recordedPid;
   const seats = Array.isArray(baseOpts.seats) ? baseOpts.seats.filter(Boolean) : [];
   const humans = seats.filter((s) => !s.isBot).length;
   const bots = seats.filter((s) => s.isBot).length;
-  if (!(humans === 1 && bots === 0)) {
-    throw new Error(`resume: needs exactly one human seat and no bots (got ${humans} human, ${bots} bot) — create a coop room with one seat and no AI teammates`);
+  const humanSeats = seats.filter((s) => !s.isBot).map((s) => s.seat).sort((a, b) => a - b);
+  if (!(bots === 0 && humans === seatIds.length && humanSeats.every((s, i) => s === seatIds[i]))) {
+    throw new Error(`resume: needs the same human seats (${seatIds.join(',')}) and no bots — create a coop room with ${seatIds.length} human seat(s) and no AI teammates (got ${humans} human, ${bots} bot, human seats ${humanSeats.join(',') || 'none'})`);
   }
   if (baseOpts.mode !== 'coop' || (baseOpts.modeId || '') !== 'mode_multi_abyss' || (baseOpts.version || '') !== 'act3autochess@V3_1_1') {
     throw new Error(`resume: needs coop / mode_multi_abyss / act3autochess@V3_1_1 (got ${baseOpts.mode} / ${baseOpts.modeId} / ${baseOpts.version})`);
   }
   const events = [];
   const patches = [];
-  const atByBoundary = new Map();
+  const atByBoundary = new Map(); // `${round}|${phase}|${seat}` → 该座位 checkpoint 的录制时刻
   for (const r of source.rows) {
     if (r.kind === 'checkpoint' && !r.discarded && r.digest) {
-      const k = `${r.round}|${r.phase}`;
+      const k = `${r.round}|${r.phase}|${Number.isInteger(r.seat) ? r.seat : 0}`;
       if (!atByBoundary.has(k)) atByBoundary.set(k, r.at ?? null);
     }
   }
-  let psCap = null;
-  let lastKey = null;
+  const capturedKeys = new Set();
   let capturing = true;
-  // 与 live 录制器的 _hook 同口径：在 enterPrep / enterSpDraft 返回之后拍快照，每个 (round|phase) 只拍一次。
-  const captureBoundary = (fresh, ps) => {
-    if (!capturing || !ps) return;
+  // 与 live 录制器的 _hook 同口径：在 enterPrep / enterSpDraft 返回之后拍快照，每个 (round|phase|seat) 只拍一次。
+  const captureBoundary = (fresh) => {
+    if (!capturing) return;
     const r = fresh.round;
     const ph = fresh.phase;
     if (!(r >= 1) || r >= targetRound) return;
     if (ph !== PHASE.PREP && ph !== PHASE.SP_DRAFT) return;
-    const key = `${r}|${ph}`;
-    if (key === lastKey) return;
-    lastKey = key;
-    const snap = snapshotState(fresh, ps);
-    events.push({ kind: 'checkpoint', round: r, phase: ph, at: atByBoundary.get(key) ?? null, snapshot: snap });
+    for (const p of [...fresh.players.values()].filter((x) => !x.isBot && !x.left).sort((a, b) => a.seat - b.seat)) {
+      const key = `${r}|${ph}|${p.seat}`;
+      if (capturedKeys.has(key)) continue;
+      capturedKeys.add(key);
+      const snap = snapshotState(fresh, p);
+      events.push({ kind: 'checkpoint', round: r, phase: ph, at: atByBoundary.get(key) ?? null, ps: p, snapshot: snap });
+    }
   };
   let built;
   built = replayCore({
@@ -569,17 +679,17 @@ export function prepareResumeAttempt({ source, baseOpts, obs = envObs() }) {
         patches.push([name, orig]);
         fresh[name] = function patchedCapture(...args) {
           const out = orig.apply(this, args);
-          try { captureBoundary(this, psCap); } catch { /* 录制失败不影响引擎 */ }
+          try { captureBoundary(this); } catch { /* 录制失败不影响引擎 */ }
           return out;
         };
       }
     },
-    afterStart(fresh, ps) { psCap = ps; },
     beforeIntent(row, fresh, ps) {
       const snap = snapshotState(fresh, ps);
       // 前缀每一步也必须能从 R1 重放出来：旧行按旧算法兼容 ±1 dmgDealt，新行按规范化 digest 严格相等。
       if (row.digest && (row.state || row.digestAlgo === DIGEST_ALGO)) {
-        const cmpRow = compareResumeCheckpoint(row, snap, recordedPid);
+        const rowSeat = Number.isInteger(row.seat) ? row.seat : 0;
+        const cmpRow = compareRecorderCheckpoint(row, snap, recordedPidForSeat(rowSeat));
         if (!cmpRow.ok) {
           const e = new Error(`resume: prefix intent at step ${row.step} (${row.t} @R${row.round} ${row.phase}) does not replay: expected ${row.digest}, got ${snap.digest}`);
           e.resumeCompare = cmpRow;
@@ -589,7 +699,7 @@ export function prepareResumeAttempt({ source, baseOpts, obs = envObs() }) {
       }
       const ob = obs ? encodeObs(fresh, ps) : { obs: null, obsError: null, skipped: true };
       const ev = {
-        kind: 'intent', src: row, snapshot: snap, obs: ob,
+        kind: 'intent', src: row, ps, snapshot: snap, obs: ob,
         roundFinal: row.t === 'g.ready' && row.msg && row.msg.ready === true && snap.view && snap.view.ready !== true,
       };
       events.push(ev);
@@ -603,29 +713,43 @@ export function prepareResumeAttempt({ source, baseOpts, obs = envObs() }) {
     if (!(fresh.round === targetRound && fresh.phase === expected.phase)) {
       throw new Error(`resume: replay reached R${fresh.round} ${fresh.phase}, expected R${targetRound} ${expected.phase}`);
     }
-    const snap = snapshotState(fresh, built.ps);
-    const cmp = compareResumeCheckpoint(expected, snap, recordedPid);
-    if (!cmp.ok) {
-      const norm = normalizeResumeSnapshot(snap, recordedPid);
-      const diff = [];
-      for (const k of new Set([...Object.keys(expected.state || {}), ...Object.keys(norm.view || {})])) {
-        if (stableStringify(expected.state?.[k]) !== stableStringify(norm.view?.[k])) diff.push(k);
+    const freshHumans = [...fresh.players.values()].filter((p) => !p.isBot).sort((a, b) => a.seat - b.seat);
+    const snapshotsBySeat = new Map();
+    const comparesBySeat = new Map();
+    for (const p of freshHumans) {
+      const expSeat = expectedBySeat.find((x) => x.seat === p.seat);
+      if (!expSeat) throw new Error(`resume: replay has human seat ${p.seat} but the recording has no checkpoint for it`);
+      const seatSnap = snapshotState(fresh, p);
+      const seatCmp = compareRecorderCheckpoint(expSeat.row, seatSnap, recordedPidForSeat(p.seat));
+      snapshotsBySeat.set(p.seat, seatSnap);
+      comparesBySeat.set(p.seat, seatCmp);
+      if (!seatCmp.ok) {
+        const norm = normalizeResumeSnapshot(seatSnap, recordedPidForSeat(p.seat));
+        const diff = [];
+        for (const k of new Set([...Object.keys(expSeat.row.state || {}), ...Object.keys(norm.view || {})])) {
+          if (stableStringify(expSeat.row.state?.[k]) !== stableStringify(norm.view?.[k])) diff.push(k);
+        }
+        const err = new Error(
+          `resume checkpoint mismatch at R${targetRound} ${expected.phase} seat ${p.seat}: expected digest ${expSeat.row.digest}, replayed digest ${seatSnap.digest}`
+          + `${seatCmp.legacy ? ' (legacy checkpoint compat)' : ''}; view keys differing: ${diff.join(',') || '(none)'}; `
+          + `canonicalViewEqual=${seatCmp.canonicalViewEqual} summaryEqual=${seatCmp.summaryEqual} legacyDigestEqual=${seatCmp.legacyDigestEqual}`,
+        );
+        err.resumeCompare = seatCmp; err.diffKeys = diff; err.expectedDigest = expSeat.row.digest; err.actualDigest = seatSnap.digest; err.seat = p.seat;
+        throw err;
       }
-      const err = new Error(
-        `resume checkpoint mismatch at R${targetRound} ${expected.phase}: expected digest ${expected.digest}, replayed digest ${snap.digest}`
-        + `${cmp.legacy ? ' (legacy checkpoint compat)' : ''}; view keys differing: ${diff.join(',') || '(none)'}; `
-        + `canonicalViewEqual=${cmp.canonicalViewEqual} summaryEqual=${cmp.summaryEqual} legacyDigestEqual=${cmp.legacyDigestEqual}`,
-      );
-      err.resumeCompare = cmp; err.diffKeys = diff; err.expectedDigest = expected.digest; err.actualDigest = snap.digest;
-      throw err;
     }
+    const primaryPs = freshHumans[0];
+    const primarySeat = primaryPs ? primaryPs.seat : seatIds[0];
+    const snap = snapshotsBySeat.get(primarySeat);
+    const cmp = comparesBySeat.get(primarySeat);
     const counts = {
       checkpoints: events.filter((e) => e.kind === 'checkpoint').length,
       intents: events.filter((e) => e.kind === 'intent').length,
       roundFinals: events.filter((e) => e.kind === 'intent' && e.roundFinal).length,
     };
     return {
-      fresh, sched: built.sched, events, snapshot: snap, compare: cmp, expected, recordedPid, newPlayerId: built.ps.playerId,
+      fresh, sched: built.sched, events, snapshot: snap, compare: cmp, expected, recordedPid: recordedPidForSeat(primarySeat),
+      newPlayerId: primaryPs ? primaryPs.playerId : null, snapshotsBySeat, comparesBySeat, seatIds,
       targetRound, targetPhase: expected.phase, replayMs: Date.now() - t0, prefixSteps: source.prefixSteps,
       droppedSteps: source.droppedSteps, counts,
     };
@@ -647,9 +771,10 @@ export function materializeResumePrefix(rec, prepared) {
   for (const ev of prepared.events) {
     if (ev.kind === 'checkpoint') {
       const s = ev.snapshot;
+      const actor = rec.actorFor(ev.ps);
       const row = {
-        schema: SCHEMA, kind: 'checkpoint', attempt: rec.attempt, branch: rec.branch, round: ev.round, phase: ev.phase,
-        at: ev.at ?? Date.now(), digest: s.digest, digestAlgo: s.digestAlgo, summary: s.summary, state: s.view,
+        schema: SCHEMA, kind: 'checkpoint', attempt: rec.attempt, branch: rec.branch, ...actor, round: ev.round, phase: ev.phase,
+        at: ev.at ?? Date.now(), digest: s.digest, digestAlgo: s.digestAlgo, deadline: s.extra?.deadline ?? null, summary: s.summary, state: s.view,
       };
       rec.rows.push(row);
       rec.append(row);
@@ -657,12 +782,14 @@ export function materializeResumePrefix(rec, prepared) {
     } else if (ev.kind === 'intent') {
       const src = ev.src;
       const snap = ev.snapshot;
+      const actor = rec.actorFor(ev.ps);
       const row = {
         schema: SCHEMA, kind: 'intent', attempt: rec.attempt, branch: rec.branch, step: rec.path.length,
+        ...actor,
         round: src.round, phase: src.phase, at: src.at ?? Date.now(), t: src.msg.t, args: argsOf(src.msg), msg: cleanMsg(src.msg),
         accepted: true,
         replayable: !SKIP_TYPES.has(src.msg.t) && !FORBID_TYPES.has(src.msg.t),
-        digest: snap.digest, digestAlgo: snap.digestAlgo, state: snap.view,
+        digest: snap.digest, digestAlgo: snap.digestAlgo, deadline: snap.extra?.deadline ?? null, state: snap.view,
         ...(ev.obs && ev.obs.obs ? { obs: ev.obs.obs, obsSchema: ev.obs.obs.schema } : {}),
         ...(ev.obs && ev.obs.obsError ? { obsError: ev.obs.obsError } : {}),
       };
@@ -694,7 +821,11 @@ export function preflightResume({ outDir, fromAttempt, targetRound, data, log })
   const version = manifest.version || 'act3autochess@V3_1_1';
   const baseOpts = {
     roomCode: manifest.roomCode ?? null, mode: manifest.mode, difficulty: manifest.difficulty, modeId: manifest.modeId ?? null,
-    aiPicksLast: false, seats: [{ seat: 0, playerId: source.recordedPid, name: 'reno', isBot: false, connected: true }],
+    aiPicksLast: false,
+    seats: (source.seatIds || [0]).map((seat) => ({
+      seat, playerId: (source.recordedPids && source.recordedPids.get(seat)) || source.recordedPid,
+      name: `seat${seat}`, isBot: false, connected: true,
+    })),
     spectators: [], hostId: null, seed: Number(manifest.seed) >>> 0, matchNo: manifest.matchNo ?? 1, requireCs: false,
     version, data, log: log || { info() {}, debug() {}, warn() {}, error() {} }, now: Date.now,
   };
@@ -709,7 +840,8 @@ export function preflightResume({ outDir, fromAttempt, targetRound, data, log })
       legacyDigestEqual: prepared.compare.legacyDigestEqual,
       expectedDigest: source.expected.digest, actualDigest: prepared.snapshot.digest,
       expectedDmgDealt: source.expected.state?.stats?.dmgDealt ?? null, actualDmgDealt: view.stats?.dmgDealt ?? null,
-      recordedPlayerId: source.recordedPid, prefixSteps: prepared.prefixSteps, prefixCheckpoints: prepared.counts.checkpoints,
+      recordedPlayerId: prepared.recordedPid, seats: source.seatIds || [0],
+      prefixSteps: prepared.prefixSteps, prefixCheckpoints: prepared.counts.checkpoints,
       prefixRoundFinals: prepared.counts.roundFinals, droppedSteps: source.droppedSteps, replayMs: prepared.replayMs,
       nextAttempt: peekNextAttempt(outDir), seed: manifest.seed, version,
     };
@@ -757,6 +889,7 @@ export class Match {
     const seed = (Number(opts.seed) >>> 0) || 1;
     const seatList = Array.isArray(opts.seats) ? opts.seats.filter(Boolean) : [];
     const humanSeat = seatList.find((s) => !s.isBot) || null;
+    const humanSeatList = seatList.filter((s) => !s.isBot).sort((a, b) => (a.seat ?? 0) - (b.seat ?? 0));
     const roomMap = readRoomMap(this._out, opts.roomCode ?? null);
     const player = (roomMap && typeof roomMap.player === 'string' && roomMap.player.trim())
       ? roomMap.player.trim() : envPlayer();
@@ -765,14 +898,19 @@ export class Match {
       roomCode: opts.roomCode ?? null, matchNo: opts.matchNo ?? null, startedAt: Date.now(), pid: process.pid,
       player, playerId: humanSeat ? humanSeat.playerId ?? null : null, playerName: humanSeat ? humanSeat.name ?? null : null,
       playerSource: roomMap && roomMap.player ? (roomMap.playerSource || 'room-map') : (envPlayer() ? 'env' : null),
+      humanCount: humanSeatList.length,
+      players: humanSeatList.map((s) => ({
+        seat: Number.isInteger(s.seat) ? s.seat : null, playerId: s.playerId ?? null, playerName: s.name ?? null,
+        player: humanSeatList.length <= 1 ? (player ?? s.name ?? null) : (s.name || `seat${s.seat}`),
+      })),
     };
     this._meta = meta;
     this._rec = null;
-    // 回合级回退 / 断点续跑只对目标配置（单人类座位、无 AI 队友、coop1:ABYSS、第三期下半）开放并验证过。
+    // 回合级回退对目标配置（1–4 个真人座位、无 AI 队友、coop=ABYSS、第三期下半）开放；双人同房录制/回退已用 selftest 验证。
     const seats = Array.isArray(opts.seats) ? opts.seats.filter(Boolean) : [];
     const humans = seats.filter((s) => !s.isBot).length;
     const bots = seats.filter((s) => s.isBot).length;
-    this._supported = humans === 1 && bots === 0 && opts.mode === 'coop' && (opts.modeId || '') === 'mode_multi_abyss'
+    this._supported = humans >= 1 && humans <= 4 && bots === 0 && opts.mode === 'coop' && (opts.modeId || '') === 'mode_multi_abyss'
       && (opts.version || '') === 'act3autochess@V3_1_1';
 
     this._onEndWrapped = (summary) => {
@@ -817,9 +955,9 @@ export class Match {
       if ((m.mode || '') !== (opts.mode || '')) mismatch.push(`mode ${m.mode} != ${opts.mode}`);
       if ((m.difficulty || '') !== (opts.difficulty || '')) mismatch.push(`difficulty ${m.difficulty} != ${opts.difficulty}`);
       if ((m.modeId || '') !== (opts.modeId || '')) mismatch.push(`modeId ${m.modeId} != ${opts.modeId}`);
-      if (!this._supported) mismatch.push('resume supports only coop1:ABYSS (one human seat, no AI teammates) on act3autochess@V3_1_1');
+      if (!this._supported) mismatch.push('resume supports only coop:ABYSS (1–4 human seats, no AI teammates) on act3autochess@V3_1_1');
       if (mismatch.length) {
-        const e = new Error(`resume target mismatch (create the room exactly like the recording: coop / ABYSS / one seat / no AI): ${mismatch.join('; ')}`);
+        const e = new Error(`resume target mismatch (create the room exactly like the recording: coop / ABYSS / same human seats / no AI): ${mismatch.join('; ')}`);
         e.resumeRetryable = true;
         throw e;
       }
@@ -935,7 +1073,7 @@ export class Match {
 
   _activate(inner) {
     this._inner = inner;
-    this._lastCheckpointKey = null;
+    this._checkpointKeys = new Set();
     this._hook(inner);
   }
 
@@ -944,12 +1082,13 @@ export class Match {
     if (!rec) return;
     if (inner.phase !== PHASE.PREP && inner.phase !== PHASE.SP_DRAFT) return;
     if (!(inner.round >= 1)) return;
-    const key = `${inner.round}|${inner.phase}|${rec.branch}`;
-    if (this._lastCheckpointKey === key) return;
-    const ps = [...inner.players.values()].find((p) => !p.isBot && !p.left);
-    if (!ps) return;
-    this._lastCheckpointKey = key;
-    try { rec.checkpoint(inner, ps); } catch { /* ignore */ }
+    const humans = [...inner.players.values()].filter((p) => !p.isBot && !p.left).sort((a, b) => a.seat - b.seat);
+    for (const ps of humans) {
+      const key = `${inner.round}|${inner.phase}|${rec.branch}|s${ps.seat}`;
+      if (this._checkpointKeys.has(key)) continue;
+      this._checkpointKeys.add(key);
+      try { rec.checkpoint(inner, ps); } catch { /* ignore */ }
+    }
   }
 
   handle(playerId, msg) {
@@ -979,6 +1118,7 @@ export class Match {
     return {
       ok: true, schema: SCHEMA, outDir: this._out || null, attempt: rec?.attempt ?? null, seed: this._meta.seed,
       player: this._meta.player ?? null, playerId: this._meta.playerId ?? null, playerName: this._meta.playerName ?? null,
+      humanCount: this._meta.humanCount ?? 1, players: this._meta.players ?? null,
       version: this._meta.version, mode: this._meta.mode, difficulty: this._meta.difficulty, modeId: this._meta.modeId,
       roomCode: this._meta.roomCode, branch: rec?.branch ?? 0,
       round: inner?.round ?? 0, phase: inner?.phase ?? null, ended: !!inner?.ended, disposed: !!inner?.disposed,
@@ -1008,8 +1148,11 @@ export class Match {
     if (inner.phase !== PHASE.PREP) {
       return { ok: false, schema: CARD_PROB_SCHEMA, reason: 'phase', round: inner.round ?? null, phase: inner.phase ?? null };
     }
-    const ps = [...inner.players.values()].find((p) => !p.isBot && !p.left);
-    if (!ps) return { ok: false, schema: CARD_PROB_SCHEMA, reason: 'no-seat' };
+    const humans = [...inner.players.values()].filter((p) => !p.isBot && !p.left);
+    if (!humans.length) return { ok: false, schema: CARD_PROB_SCHEMA, reason: 'no-seat' };
+    // 双人/多人同房时 /__rec/cardprob 没有区分是哪个浏览器在问；不给可能属于队友的推荐，前端会隐藏角标。
+    if (humans.length > 1) return { ok: false, schema: CARD_PROB_SCHEMA, reason: 'multi-seat' };
+    const ps = humans[0];
     try {
       return { ...shopPickProbabilities(inner, ps, { arm: opts?.arm || 'chess', temperature: opts?.temperature }), seat: ps.playerId ?? null };
     } catch (e) {
@@ -1052,15 +1195,16 @@ export class Match {
     const live = this._inner;
     if (!live || live.disposed) return { error: 'WRONG_PHASE', detail: 'no running match' };
     if (live.ended) return { error: 'WRONG_PHASE', detail: 'match ended' };
-    if (!this._supported) return { error: 'BAD_TARGET', detail: 'round rollback supports only coop1:ABYSS (single human seat, no AI teammates) on act3autochess@V3_1_1' };
+    if (!this._supported) return { error: 'BAD_TARGET', detail: 'round rollback supports only coop:ABYSS (1–4 human seats, no AI teammates) on act3autochess@V3_1_1' };
     const target = Number(targetRound);
     if (!Number.isInteger(target) || target < 1) return { error: 'BAD_TARGET', detail: 'round must be an integer >= 1' };
     if (target > live.round) return { error: 'BAD_TARGET', detail: `round ${target} is ahead of the live round ${live.round}` };
     if (live.phase !== PHASE.PREP && live.phase !== PHASE.SP_DRAFT) {
       return { error: 'WRONG_PHASE', detail: `rollback is available in PREP or SP_DRAFT (live phase ${live.phase})` };
     }
-    const expected = rec.canonicalCheckpoint(target);
-    if (!expected) return { error: 'BAD_TARGET', detail: `no checkpoint for round ${target}` };
+    const expectedGroup = rec.canonicalCheckpointGroup(target);
+    if (!expectedGroup.length) return { error: 'BAD_TARGET', detail: `no checkpoint for round ${target}` };
+    const expected = expectedGroup[0];
     const fromRound = live.round;
     const fromPhase = live.phase;
     const fromSteps = rec.path.length;
@@ -1075,40 +1219,64 @@ export class Match {
       return { error: 'INTERNAL', detail: `replay failed: ${String((e && e.message) || e).slice(0, 300)}` };
     }
     const { fresh, sched, replayMs } = built;
-    const ps = [...fresh.players.values()].find((p) => !p.isBot);
+    // 每个真人座位各比一次：checkpoint 是按座位分别录的（各自 privateView + 共享 RNG/pool）。双人必须全部一致才换实例。
+    const freshHumans = [...fresh.players.values()].filter((p) => !p.isBot).sort((a, b) => a.seat - b.seat);
     let snap = null;
-    try { snap = snapshotState(fresh, ps); }
-    catch (e) {
+    let cmp = null;
+    const seatChecks = [];
+    try {
+      for (const p of freshHumans) {
+        const seat = Number.isInteger(p.seat) ? p.seat : 0;
+        const expSeat = expectedGroup.find((r) => (Number.isInteger(r.seat) ? r.seat : 0) === seat);
+        if (!expSeat) {
+          seatChecks.push({ seat, playerId: p.playerId ?? null, playerName: p.name ?? null, ok: false, reason: 'no recorded checkpoint for this seat' });
+          continue;
+        }
+        const s = snapshotState(fresh, p);
+        const c = compareRecorderCheckpoint(expSeat, s);
+        seatChecks.push({
+          seat, playerId: p.playerId ?? null, playerName: p.name ?? null, ok: c.ok, legacy: c.legacy,
+          expectedDigest: expSeat.digest, actualDigest: s.digest, expectedDigestAlgo: expSeat.digestAlgo ?? null, actualDigestAlgo: s.digestAlgo,
+          digestEqual: c.digestEqual, canonicalViewEqual: c.canonicalViewEqual, summaryEqual: c.summaryEqual, legacyDigestEqual: c.legacyDigestEqual,
+          expectedSummary: expSeat.summary ?? null, actualSummary: s.summary,
+          expectedDmgDealt: expSeat.state?.stats?.dmgDealt ?? null, actualDmgDealt: s.view?.stats?.dmgDealt ?? null,
+        });
+        if (!snap) { snap = s; cmp = c; }
+        if (!c.ok && cmp && cmp.ok) { snap = s; cmp = c; }
+      }
+    } catch (e) {
       try { fresh.dispose(); } catch { /* ignore */ }
       try { sched.dispose(); } catch { /* ignore */ }
       failEvent({ kind: 'rollback-failed', status: 'failed', targetRound: target, fromRound, fromPhase, reason: `snapshot: ${String((e && e.message) || e).slice(0, 300)}` });
       return { error: 'INTERNAL', detail: 'replay state could not be snapshotted' };
     }
-    const cmp = compareCheckpoint(expected, snap);
-    if (!cmp.ok) {
+    const seatsOk = expectedGroup.length === freshHumans.length && seatChecks.length === freshHumans.length && seatChecks.every((x) => x.ok);
+    if (!seatsOk) {
+      const bad = seatChecks.find((x) => !x.ok) || seatChecks[0] || null;
       try { fresh.dispose(); } catch { /* ignore */ }
       try { sched.dispose(); } catch { /* ignore */ }
       failEvent({
         kind: 'rollback-failed', status: 'failed', targetRound: target, fromRound, fromPhase,
-        expectedDigest: expected.digest, actualDigest: snap.digest, digestOk: false,
-        legacyCheckpoint: cmp.legacy, expectedDigestAlgo: expected.digestAlgo ?? null, actualDigestAlgo: snap.digestAlgo,
-        digestEqual: cmp.digestEqual, canonicalViewEqual: cmp.canonicalViewEqual,
-        summaryEqual: cmp.summaryEqual, legacyDigestEqual: cmp.legacyDigestEqual,
-        expectedDmgDealt: expected.state?.stats?.dmgDealt ?? null, actualDmgDealt: snap.view?.stats?.dmgDealt ?? null,
-        expectedSummary: expected.summary ?? null, actualSummary: snap.summary,
-        viewEqual: stableStringify(snap.view) === stableStringify(expected.state),
-        expectedState: expected.state ?? null, actualState: snap.view, actualRng: snap.rng,
-        // 诊断：回放实例与 live 在上一回合的战斗结果 / 战斗序号
+        seatChecks, humanCount: freshHumans.length, expectedSeats: expectedGroup.length,
+        expectedDigest: bad?.expectedDigest ?? expected.digest ?? null, actualDigest: bad?.actualDigest ?? snap?.digest ?? null, digestOk: false,
+        legacyCheckpoint: bad?.legacy ?? cmp?.legacy ?? false,
+        expectedDigestAlgo: bad?.expectedDigestAlgo ?? expected.digestAlgo ?? null, actualDigestAlgo: bad?.actualDigestAlgo ?? snap?.digestAlgo ?? null,
+        digestEqual: bad?.digestEqual ?? false, canonicalViewEqual: bad?.canonicalViewEqual ?? false,
+        summaryEqual: bad?.summaryEqual ?? null, legacyDigestEqual: bad?.legacyDigestEqual ?? false,
+        expectedDmgDealt: bad?.expectedDmgDealt ?? null, actualDmgDealt: bad?.actualDmgDealt ?? null,
+        expectedSummary: bad?.expectedSummary ?? null, actualSummary: bad?.actualSummary ?? null,
+        expectedState: expected.state ?? null, actualState: snap?.view ?? null, actualRng: snap?.rng ?? null,
         actualLastResults: fresh.lastResults ? [...fresh.lastResults.entries()] : null,
         liveLastResults: live.lastResults ? [...live.lastResults.entries()] : null,
         actualBattleSeq: fresh._battleSeq, liveBattleSeq: live._battleSeq,
-        reason: cmp.legacy
+        reason: cmp?.legacy
           ? 'state mismatch between the live (legacy) checkpoint and the deterministic replay'
           : 'digest mismatch between the live checkpoint and the deterministic replay',
       });
       return {
-        error: 'INTERNAL', detail: cmp.legacy ? 'replay state mismatch — live match kept' : 'replay digest mismatch — live match kept',
-        digestOk: false, legacyCheckpoint: cmp.legacy, expectedDigest: expected.digest, actualDigest: snap.digest,
+        error: 'INTERNAL', detail: cmp?.legacy ? 'replay state mismatch — live match kept' : 'replay digest mismatch — live match kept',
+        digestOk: false, legacyCheckpoint: cmp?.legacy ?? false, expectedDigest: bad?.expectedDigest ?? expected.digest, actualDigest: bad?.actualDigest ?? snap?.digest,
+        seatChecks,
       };
     }
 
@@ -1116,6 +1284,9 @@ export class Match {
     const discarded = rec.discardFromRound(target);
     const old = this._inner;
     const { resumedAt } = this._runtime.liveify({ inner: fresh, scheduler: sched, old });
+    // 同 attempt 的回退沿用原 matchNo/battlePrefix：把客户端战斗序号接着旧实例往下编，避免回退后的 b.start
+    // 复用已结束的 battleId（浏览器/测试 SimClient 的 battles 表按 battleId 去重，会把新战斗当成重发而不再回 b.result）。
+    fresh._battleSeq = old._battleSeq;
     try { old.dispose(); } catch { /* ignore */ }
 
     this._activate(fresh);

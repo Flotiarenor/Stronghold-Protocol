@@ -79,7 +79,8 @@ node tools/ai/rl/browser-recorder.mjs --seed 1080
 
 ## 3. 种子分配
 
-默认可打清单在 `tools/ai/rl/browser-recorder-seeds.json`（可用 `--seeds` 覆盖）：
+**2026-12 增补 3 起**默认轮转清单改为**四盟约 35 个**（见 §10；`browser-recorder-seeds.json` 的 `preset:"four-bond"` / `order`）。
+下面这段是旧的「莱塔尼亚三核心」预设（现保留在 `threeBondOrder`，可用 `--seeds` 指定）：
 
 - `played`：`1080, 1012, 1035, 1011, 1025, 1036, 1018, 1037`（lead 给的已打 8 个；`1037` 同时出现在未打清单里，这里按已打处理、只保留一次）。
 - `untried`：`1010, 1014, 1038, 1007, 1039, 1030`（lead 给的未打）。
@@ -228,12 +229,12 @@ node tools/ai/rl/browser-recorder-resume.selftest.mjs     # resume selftest（�
 
 玩家不再需要开 `/__rec/` 页面或回命令行：**开局后游戏里直接有一个悬浮 dock**。`/__rec/` 页面保留（备用）。
 
-- **文件**：`public/js/ui/testConsole.js` 新增导出 `RecorderDock`（与 `LayoutLabDock` 同风格：复用 `.testconsole` /
-  `__tab` / `__body` / `__head` 样式、`dockHome`/`clampDock`/`readDockPos` 那套默认位置与拖拽、pointer-events 穿透）；`public/js/screens/game.js`
-  导入并在 `pub?.recorder === true` 时渲染 `<${RecorderDock} />`。`RecorderDock` 自己再以 `pub?.recorder === true` 为显示条件
-  （普通对局 / 非录制对局不显示、不轮询）。**注意**：它被放在原有的 `!hasResult && mode !== 'result'` 条件之外——
-  结算/失败画面（`m.public.phase === RESULT`，路由仍是 game）也显示，朋友输了以后可以直接在 dock 里重开/换 seed/从旧 attempt 续跑。
-  若离开了 game 屏（回到房间/大厅）dock 会卸载；此时用 `/__rec/` 页面或让游戏重新到 game 屏即可。
+- **文件（以当前代码为准）**：dock 已由共享外壳重构到 `public/js/ui/aiLabDock.js`：`DockFrame` + `RecorderDock` + `LayoutLabDock`
+  + 种子筛选（`aiLabSeedFilter.js`）；`public/js/screens/game.js` 导入 `AiLabDock` 并在 `pub.aiLab.mode === 'record'` 或
+  `pub.recorder === true`（`allowedMode(pub,'record','recorder')`）时显示「采集台」面板。之前放在 `testConsole.js` 的副本已被这次重构取代
+  （`testConsole.js` 只剩 `TestConsole`/`TestMark`）。普通对局不显示、不轮询；`m.public.recorder === true` 仍是显示条件。
+  `AiLabDock` 在 GameScreen 里渲染（`active` 参数控制非结算态）；结算/失败画面（`m.public.phase === RESULT`，路由仍是 game）也能显示，
+  朋友输了以后可以直接在 dock 里重开/换 seed/从旧 attempt 续跑。若离开了 game 屏（回到房间/大厅）dock 会卸载；用 `/__rec/` 页面或回到 game 屏即可。
 - **样子/交互**：收起是一个小按钮「采集」（`data-testid="recorder-dock"`）；点开是半透明测试台样式的卡片（标题「采集台」+ 测试 mark +
   状态摘要）；可按住标题栏或「采集」按钮拖动；位置记在 `localStorage['sp.recorderDockPos']`，开合状态在
   `localStorage['sp.recorderDockOpen']`（与 LayoutLab 的 key 分开）；右键「采集」按钮 = 复位；Escape 收起。默认家与
@@ -286,3 +287,107 @@ node tools/ai/rl/browser-recorder-resume.selftest.mjs     # resume selftest（�
     同 attempt 内的回合回退仍用 `/__rec/rollback`。
   - `/__rec/attempts` 列出的是**当前实例 outDir** 的 attempt（多朋友多实例各自目录，互不可见；一个实例内换过昵称也都在同目录）。
   - dock 里没有昵称编辑（沿用 `/__rec/` 页面或 URL `?player=` 设置）；换 seed/重开/续跑失败时旧对局尽量保留。
+
+## 10. 双人同房录制 + 四盟约种子预设（2026-12 增补 4）
+
+### 10.1 四盟约种子（默认轮转）
+
+- `tools/ai/rl/browser-recorder-seeds.json` 改为 `preset: "four-bond"`：`order` = 35 个「莱塔尼亚 + 奥术 + 精准 + 远见
+  （`lethaniaShip / arcaneShip / preciShip / visiShip`）都未被 ban」的种子（来自 `tools/ai/rl/seeds-catalog.json` 的 70 个
+  三条齐种子，逐条按 `drawnBans` 核对过恰好 35 个）：
+  `1012,1018,1028,1030,1036,1041,1043,1059,1065,1076,1122,1129,1141,1170,1192,1216,1240,1257,1262,1263,1284,1288,1325,1334,1347,1381,1384,1401,1432,1435,1440,1451,1466,1472,1483`。
+- **默认轮转**（不传 `--seed`/`--seeds`）使用这 35 个：首局 `1012`，之后每个新 Match 取下一个。`--seeds <csv>` 可覆盖；
+  `--seed <n>` 单独给时仍是旧的固定行为。旧的 14 个三核心种子保留在 `threeBondOrder`（用 `--seeds` 指定它即可）；70 个三核心目录仍在
+  `seeds-catalog.json` 供 dock 的筛选/展示（`status.seedCatalog`），但默认轮转不再用它。`played` 取目录的 `played.full`
+  （这 35 个里只有 `1012/1018/1036` 是旧单人 coop1 对局打过；仅界面标签，不用于筛选）。
+- dock 的种子筛选（模式 whole/short4、复奏难度、已打/未打、地图）来自共享的 `aiLabSeedFilter.js` + `status.seedCatalog`；
+  `--seats` 只是启动器的期望人数元数据（默认 1，可传 1..4），**不限制**实际座位数，实际真人座位由谁加入房间决定。
+
+### 10.2 双人同房：怎么启动、怎么进
+
+```powershell
+# 房主：一个 recorder 进程 + 一个房间；--seats 2 只是提示（可省）
+node tools/ai/rl/browser-recorder.mjs --host :: --port 3001 --player host-nick --seats 2
+# （每个对局/每对朋友仍是一个实例；两对朋友请另起 --port 3002 --out .../players/... 的实例）
+```
+
+1. 房主打开 `http://<本机可达地址>:3001/`（IPv4 或 `http://[<全局 IPv6>]:3001/`）→ 创建同盟（coop）→ 终极（ABYSS）→ 开始前的房间界面会显示 4 位房间号。
+2. 朋友**打开同一个地址**（不是自己的 recorder）→ 在游戏里加入同盟，输入该房间号（`room.join {code}`；UI 的加入同盟/房间号入口）。
+   两人都在同一个 `Match`（seat 0 = 房主，seat 1 = 朋友；座位按加入顺序分配），不加 AI。
+3. 两人各自等页面加载完版本数据（页面自动 `room.contentReady`）并在房间点「准备」（`room.ready`）；房主点「开始对局」。
+4. 对局内按正常流程各自手动操作：两人分别点「确认本局信息」（`g.infoReady`）→ 策略选秀：**同一策略不能重复选**
+   （`bandTaken`：复奏 `band_bonus` 只能一个人拿），一人选复奏，另一人选别的（`g.band`）→ 两人分别确认「选择自编」（`g.diyBring`）→
+   各自买/卖/刷新/移动/装备/Ready（两人都 Ready 才开战；战斗仍由各自浏览器跑自己的 `b.start` 并回报 `b.result`）。
+   机变（第 3/9/11 回合）也是两人各自选（`g.choice`）。两人都会在游戏里看到「采集台」dock（`m.public.recorder === true`）。
+5. 回退/重开/换 seed/续跑：任一人的 dock 点按钮（或 `/__rec/*`）作用于这个共享 Match → 双方浏览器都会收到 resync / 新局帧
+   （`SessionRuntime.resync` 会遍历所有在线真人；`new-match` 会先把仍在线的队友 lobby `ready` 置回 true，否则 co-op 下房主无法直接重开）。
+   队友无需刷新；若他的页面停在旧画面，刷新即可。
+6. 若房主误关页面/掉线，房间/对局依赖房主 session；重新连回或重开实例。朋友不应关闭自己的游戏页（否则他的座位没有后续输入）。
+
+### 10.3 数据怎么区分两个人（同一 attempt，按 seat）
+
+- **一次对局 = 一个 attempt（`attempt-NNN.jsonl`），两人都在同一个文件里**；不按玩家拆目录。`manifest` 增加
+  `humanCount: 2` 与 `players: [{seat, playerId, playerName, player}]`（按 seat 排序）。`player`（行内）对 1 人时沿用启动器 profile 的
+  昵称；对多人时是该行**操作者**的游戏内昵称（`ps.name`），另有 `playerName`（同）、`playerId`（该浏览器 session 的随机 id）、
+  `seat`（0/1）。`manifest.player` 仍是启动器 profile（房主昵称）。
+- `kind:"intent"` 行：`player/seat/playerId/playerName` 全部是**发出这条 g.* 的玩家**；`state` 是**该玩家意图前的 privateView**
+  （`state.playerId === playerId`），`obs` 也是该玩家视角；`round/phase/t/args/digest/deadline` 等照旧。`step` 是两人意图交错后的全局
+  保留路径下标（按到达顺序），不按 seat 分开编号。要按人读：`rows.filter(r => r.kind==='intent' && r.accepted && !r.discarded && r.seat===0)`
+  （或 `playerId`），各自按 `step` 排序即可；两人的 `state` 各自完整保留，不共享。
+- `kind:"checkpoint"`：每个回合边界**每个真人座位各一条**（同一 `(round, phase)`，`seat` 0/1，分别带各自的 `state/digest/summary/deadline`）；
+  `canonicalCheckpoints()` 给 UI 的每个回合摘要带 `seats` 与 `digests:[{seat,digest}]`。`roundFinal`（Ready 前的最终盘）也按座位各一条
+  （`seat` + `playerId`=该玩家 session id）。
+- 回退（`/__rec/rollback`）与续跑（`/__rec/resume`）都把**两人的已确认前缀**按录制顺序重放（按 `row.seat` 找对应座位；
+  旧单人数据没有 seat 时退回 playerId / 唯一真人），在目标边界对**每个座位**的 checkpoint 分别校验（全部一致才换实例/才续跑）。
+  `digest` 算法不变；coop2 的 INFO_CHECK/BAND_DRAFT/SP_DRAFT/PREP 是**限时阶段**（不是 loneHuman），`deadline` 是墙钟时刻，
+  重放比较时把重放快照的 `deadline` 归一成录制行/checkpoint 里记下的 `deadline` 再重算 digest（新行多了 `deadline` 字段；单人未限时阶段是 0，
+  完全不受影响）。旧数据/旧 selftest 的算法与兼容分支不变。
+- 回退成功时新实例沿用旧实例的 `_battleSeq`（同一 attempt 的 `battlePrefix` 不变），避免回退后客户端战斗 `battleId` 与已结束的旧战斗重复
+  （否则浏览器/SimClient 的 battles 表按 id 去重会把新 `b.start` 当重发，永远不回 `b.result`）。
+- `--- 读取示例`：
+  ```js
+  const rows = fs.readFileSync('.../attempts/attempt-001.jsonl','utf8').trim().split('\n').map(JSON.parse);
+  const manifest = JSON.parse(fs.readFileSync('.../attempt-001.manifest.json','utf8'));
+  const seat0 = rows.filter(r => r.kind==='intent' && r.accepted && !r.discarded && r.seat===0).sort((a,b)=>a.step-b.step);
+  const seat1 = rows.filter(r => r.kind==='intent' && r.accepted && !r.discarded && r.seat===1).sort((a,b)=>a.step-b.step);
+  const ck = rows.filter(r => r.kind==='checkpoint' && r.round===2); // 每条带 seat、state、digest
+  ```
+- 多实例仍是「每对朋友一个 recorder 进程/端口/输出目录」；**不要**让两位朋友分别跑各自的 recorder 再以为在联机（那是两个独立 Match）。
+
+### 10.4 验证：`node tools/ai/rl/browser-recorder-coop.selftest.mjs`
+
+最近一次实跑 `COOP SELFTEST OK`（failures=0，产物 `out/browser-recorder-coop-selftest/`，seed 1010/1014，无 obs）：
+
+- 两个 ws 客户端（`HostA` / `GuestB`）连同一 launcher：`room.create` → `room.join {code}` → 两座位 → 两人 contentReady + room.ready → host `room.start`。
+- 两人各 `g.infoReady`；策略选秀按 `m.public.draft.turn` 轮流：第一人 `band_bonus`，第二人 `band_high`（替代 band；两人不能重复选同一 band）；
+  两人 `g.diyBring []` → R1 PREP。manifest：`humanCount=2`，`players` 两个座位（seat 0 HostA / seat 1 GuestB）。
+- 两人各自 buy/move/ready → 两个 SimClient 各自打自己的 `b.start` → R2 PREP。落盘检查：accepted intent **seat 0 = 6 条、seat 1 = 6 条**；
+  每行有 `player/seat/playerId/playerName/digest/state`，`state.playerId === playerId`（是该操作者自己的 privateView）；R1、R2 的 checkpoint
+  各含 seat 0 与 seat 1 两条（各自 digest/state 不同、shared rngDigest 相同）。`m.public.recorder === true`。
+- `POST /__rec/rollback {round:1}`：`ok, digestOk, round:1, phase:'PREP'`（replayMs≈4–6 ms，discardedIntents=6, discardedCheckpoints=4）；
+  两个客户端都收到新的 R1 PREP `m.public` 和自己 seat 的 `m.private`，且各自 private（删 playerId 后）与各自 R1 checkpoint 的 `state` 完全相同。
+- 两人再打一遍 R1 → R2（回退后继续，battleSeq 修正后 SimClient 正常回报）；`POST /__rec/new-match {seed:1014}` → attempt-002 seed 1014，
+  两人都被自动重新 ready、一起走 infoReady/draft/diy → R1 PREP（attempt-001 discarded，attempt-002 `humanCount=2`）。
+- `POST /__rec/resume {attempt:1, round:2}` → attempt-003 **seed 1010、R2 PREP、两人都在**，manifest.resume.fromAttempt=1/round=2，
+  attempt-003 的 R2 checkpoint 含 seat 0+1，前缀 intent 有 seat 0 与 seat 1 的（prefixSteps=12）；两个客户端都收到 R2 帧。
+- 回归：`browser-recorder.selftest.mjs`、`browser-recorder-friends.selftest.mjs`、`browser-recorder-dock.selftest.mjs`、
+  `browser-recorder-digest.selftest.mjs`、`browser-recorder-resume.selftest.mjs`、`card-prob.selftest.mjs` 全部仍 OK；
+  默认种子探测：不传 `--seed/--seeds` 时 `status.seed=1012`、`rotation=true`、`status.seeds.length=35`、最后 `1483`。
+
+### 10.5 已知限制（双人）
+
+- `--seats` 只是期望/元数据（banner、status、session 里显示）；实际座位数由 lobby 决定。录制/回退/续跑代码对 1–4 个真人、无 AI 的
+  `coop:ABYSS + V3_1_1` 都取了通用路径，但 **selftest 只验证了 2 个真人、seed 1010/1014、到 R2**；3/4 人、更深回合未见真机数据。
+- coop2 的阶段是限时的：正常手速（selftest 里毫秒级操作）不会触发超时；**若某人让选秀/确认/准备倒计时走完自动托管/自动选**，重放需靠推进虚拟时钟
+  触发同样的超时逻辑，未做专门验证（可能 digest 不一致 → 回退安全失败并保留原局）。Boss/最终攻势/隐秘核心（R14/15）与 `UNITE` 等
+  阶段的重放一致性也未验证；失败时 `/__rec/rollback` 返回 mismatch 且旧局保留，`/__rec/resume` preflight 报错。
+- 双人同房下两人都不能中途离开/掉线（掉线的人后续没有输入；若只剩一人，房间不再符合 2 人录制，回退校验会因座位数不符失败）。
+  新-match/resume 会替在线队友把 lobby ready 置 true（仅内存），所以房主可直接重开；正常结束一局后如果房主自己在大厅点开始而队友没重新准备，
+  仍按游戏原规则提示未准备（用 dock 的按钮或让队友点准备）。
+- `cardprob`（AI 推荐率角标）在多人座位下返回 `{ok:false, reason:'multi-seat'}`（前端隐藏角标）——`/__rec/cardprob` 没带是哪个浏览器，
+  不给队友的推荐以免误导；单人不变。
+- 续跑要求旧 attempt 与当前房间的**真人座位集合完全相同**（同一组 seat 号，例如都是 0+1）；单人旧数据不能在双人房间续跑，反之亦然。
+  续跑的目标 round 需在该 attempt 的保留路径上有每座位未丢弃的 checkpoint（PREP/SP_DRAFT）；`g.autoplay/g.leave/g.test` 前缀拒绝。
+- 共享「AI 实验室」dock（`public/js/ui/aiLabDock.js`）是别的 lane 重构后的外壳；本任务只改 `tools/ai/rl`，未再改 `public/js`。
+  dock 的种子下拉来自 70 个三核心目录（`status.seedCatalog`）并可筛选；**默认轮转/`--seeds` 未指定时是四盟约 35 个**（`browser-recorder-seeds.json`）。
+  若要用「只显示四盟约 35 个」的过滤，等 dock 的 seedCatalog 过滤支持；目前默认轮转与 `status.seeds` 是 35 个。

@@ -40,7 +40,7 @@ const CONTROL_HTML = path.join(HERE, 'browser-recorder-control.html');
 
 function parseArgs(argv) {
   const o = { seed: null, port: null, host: '127.0.0.1', out: null, obs: true, help: false, resumeAttempt: null, round: null,
-    player: null, seeds: null, allowAnySeed: false };
+    player: null, seeds: null, allowAnySeed: false, seats: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--help' || a === '-h') o.help = true;
@@ -62,6 +62,8 @@ function parseArgs(argv) {
     else if (a === '--seeds') o.seeds = String(argv[++i]);
     else if (a.startsWith('--seeds=')) o.seeds = a.slice('--seeds='.length);
     else if (a === '--allow-any-seed') o.allowAnySeed = true;
+    else if (a === '--seats' || a === '--players') o.seats = Number(argv[++i]);
+    else if (a.startsWith('--seats=') || a.startsWith('--players=')) o.seats = Number(a.slice(a.indexOf('=') + 1));
     else if (a === '--no-obs') o.obs = false;
     else throw new Error(`unknown argument ${a}`);
   }
@@ -267,12 +269,16 @@ function sweepAttempts(outDir, reason) {
 export async function startBrowserRecorder(opts = {}) {
   const cliSeed = opts.seed != null && Number.isFinite(Number(opts.seed)) ? ((Number(opts.seed) >>> 0) || 1) : null;
   const allowAnySeed = opts.allowAnySeed === true;
+  const expectedSeats = opts.seats != null && opts.seats !== '' ? Number(opts.seats) : 1;
+  if (!(Number.isInteger(expectedSeats) && expectedSeats >= 1 && expectedSeats <= 4)) throw new RangeError('--seats must be an integer 1..4');
   const initialSeedCatalog = loadSeedCatalog();
   const seedCfg = loadSeedConfig();
   const seedMeta = readSeedMetadata();
   const playedSet = new Set(seedCfg.played);
   let seedOrder = seedNumbers(opts.seeds);
-  if (!seedOrder.length) seedOrder = initialSeedCatalog.items.map((it) => it.seed);
+  // 默认轮转用 browser-recorder-seeds.json 的 order（当前 preset = four-bond 四盟约 35 个）；
+  // 没有该文件/order 时才退回 seeds-catalog.json 的 70 个三核心种子。
+  if (!seedOrder.length) seedOrder = seedCfg.order.length ? seedCfg.order : initialSeedCatalog.items.map((it) => it.seed);
   const port = opts.port ?? (Number(process.env.PORT) || 3000);
   const host = opts.host ?? '127.0.0.1';
   const obs = opts.obs !== false;
@@ -483,6 +489,11 @@ export async function startBrowserRecorder(opts = {}) {
     const session = srv.registry.byId(room.hostId);
     if (!session) { pendingResume = null; return { error: 'NO_SESSION', detail: 'host session not found（游戏标签页是否已关闭/断线？刷新游戏页再试）' }; }
     if (target != null) pendingSeed = target;
+    // co-op 多人：对局结束后 lobby 会把非房主座位的 ready 清成 false，host 再点开始需要队友重新准备。
+    // 这里的「重开/换 seed/续跑」是房主发起的服务端动作，替仍在线的队友把 ready 置回 true（仅内存房间状态，不改 server）。
+    try {
+      for (const s of room.seats) if (s && !s.isBot && s.connected) s.ready = true;
+    } catch { /* ignore */ }
     let res;
     try { res = srv.lobby.start(session); }
     catch (e) { pendingResume = null; return { error: 'INTERNAL', detail: String((e && e.message) || e) }; }
@@ -550,6 +561,7 @@ export async function startBrowserRecorder(opts = {}) {
     const seedCatalog = seedCatalogNow();
     return {
       schema: 'sp-browser/1', seed: activeSeed, initialSeed: initialSeedValue, baseSeed, selectedSeed: pendingSeed, player: profile.player,
+      expectedSeats,
       version: TARGET_VERSION, outDir, resume: resumeInfo, now: Date.now(), live, error, room: roomInfo,
       last: readLastAttemptInfo(outDir), seeds: makeSeedItems(), seedCatalog: seedCatalog.items,
       seedLine: seedCatalog.line, seedSource: seedCatalog.source,
@@ -689,7 +701,7 @@ export async function startBrowserRecorder(opts = {}) {
   // 同一 out 目录的多次启动：attempt 编号继续递增（旧 attempt 在新 attempt 开始时被标 discarded）。
   const startedAt = Date.now();
   const session = {
-    schema: 'sp-browser/1', seed: baseSeed, player: profile.player, version: TARGET_VERSION, startedAt, pid: process.pid, port: srv.port,
+    schema: 'sp-browser/1', seed: baseSeed, player: profile.player, expectedSeats, version: TARGET_VERSION, startedAt, pid: process.pid, port: srv.port,
     host, url: (srv.url || `http://127.0.0.1:${srv.port}`).replace(/\/$/, '') + '/', controlUrl: (srv.url || `http://127.0.0.1:${srv.port}`).replace(/\/$/, '') + '/__rec/',
     lan: (() => { try { return lanUrls(srv.port); } catch { return []; } })(), outDir, obs, matchModule: MATCH_MODULE,
     seeds: makeSeedItems(), rotation, allowAnySeed,
@@ -711,6 +723,7 @@ export async function startBrowserRecorder(opts = {}) {
     info: (method) => callMatch(method, []), liveRoom, roomOfHuman, resume: resumeInfo,
     player: () => profile.player, setPlayer, selectSeed, newMatch: startNewMatch, roomMapPath,
     rotation, seedOrder: [...seedOrder], host, allowAnySeed,
+    expectedSeats,
     resumeAttempt: resumeAttemptRuntime, attempts: () => listAttempts(outDir),
   };
   // 关闭时收尾：version host 被 terminate 后 worker 里的 facade.dispose 不保证执行，这里把 running 的 manifest 标 aborted。
@@ -750,6 +763,8 @@ async function main() {
       '可用 --seeds 覆盖）轮转：第一个新局用清单第一个，之后每个新 Match 取下一个；给定 --seed 且没给 --seeds 时保持旧行为',
       '（固定 seed，页面/URL 可临时换）。--host :: 或 0.0.0.0 监听所有地址（IPv6 + IPv4），控制页/状态/回退接口同源可用。',
       '--player <nick> 是玩家标识（默认 friend；控制页输入或 URL ?player= 可改；之后每个 attempt 的 manifest 与行都带 player）。',
+      '--seats <n>（别名 --players）期望的真人座位数（1..4，默认 1）；只作提示/元数据，实际人数由谁加入房间决定。',
+      '              双人同房：房主建房后朋友用房间号 room.join 进同一个房间；两人分别有 seat 0/1 的 intent/state/checkpoint。',
       '--allow-any-seed 允许控制页/URL 使用清单外的 seed（默认只接受清单内 + 当前/初始 seed）。',
       '控制页 /__rec/：回合级回退、重开当前 seed、换 seed（清单）并直接开新局、查看状态、保存昵称。',
       '',
@@ -774,12 +789,14 @@ async function main() {
       seed: a.seed ?? undefined, port: a.port ?? undefined, host: a.host, out: a.out ?? undefined, obs: a.obs,
       resumeAttempt: resumeReq?.attempt, round: resumeReq?.round,
       player: a.player ?? undefined, seeds: a.seeds ?? undefined, allowAnySeed: a.allowAnySeed,
+      seats: a.seats ?? undefined,
     });
   }
   catch (e) { console.error('[browser-recorder] 启动失败:', (e && e.message) || e); process.exitCode = 1; return; }
   console.log('');
   console.log('================ Stronghold 浏览器录制 · 远程好友采集版 ================');
   console.log(`  玩家      : ${srv.recorder.player()}  (控制页输入昵称，或 URL ?player=<昵称>)`);
+  console.log(`  座位数    : 期望 ${srv.recorder.expectedSeats} 个真人（实际以房间内加入的人为准；1–4 均可录制，2 人同房已验证）`);
   console.log(`  seed      : 初始 ${srv.recorder.seed} · ${srv.recorder.rotation ? '按清单轮转（每次新开一局取下一个；控制页可显式选）' : '固定（每次新开一局用同一 seed；控制页/URL 可换）'}`);
   console.log(`  种子清单  : ${srv.recorder.seedOrder.join(', ')}`);
   console.log(`  version   : ${TARGET_VERSION}  (只启用该版本并设为默认)`);

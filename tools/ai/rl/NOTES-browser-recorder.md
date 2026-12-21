@@ -23,6 +23,14 @@
 > 重开当前 seed、回合回退、列出旧 attempt 的各回合并从该 checkpoint 续跑（新增运行中 resume：房间映射里带 `resume`，worker
 > 的 `_startResume` 以 runtime 模式执行，不改 CLI 的 `--resume-attempt` 行为），显示 seed/attempt/round/phase/分支/步骤。
 > 说明与自测见 `NOTES-friends-collect.md` §9；协议级验证 `node tools/ai/rl/browser-recorder-dock.selftest.mjs`。
+>
+> **2026-12 再增补：双人同房 + 四盟约种子。** `browser-recorder-seeds.json` 的默认 `order` 改为 **四盟约 35 个**
+> （`lethaniaShip/arcaneShip/preciShip/visiShip` 都未被 ban，来自 `seeds-catalog.json` 70 个里筛出；`threeBondOrder` 保留旧 14 个）。
+> 同一个 recorder 房间可坐 **1–4 个真人**（`--seats 2` 只是提示；两人在同一 Match，seat 0/1）：每个 `g.*` intent 行带
+> `player/seat/playerId/playerName` 与**操作者自己的** `privateView(state)`/obs；每回合边界**每个座位各一条** checkpoint；
+> 回退/续跑按 seat 重放两人的前缀并逐座位校验（coop 限时阶段的 `deadline` 比较时归一化，新行多 `deadline` 字段；算法/旧兼容不变）；
+> `--rec/resume` 也支持双人旧 attempt（同座位集合）。自测：`node tools/ai/rl/browser-recorder-coop.selftest.mjs`
+> （`COOP SELFTEST OK`）。多人下 `cardprob` 返回 `multi-seat` 不显示角标；详见 `NOTES-friends-collect.md` §10。
 
 ## 0. 结论先行
 
