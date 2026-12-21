@@ -1,6 +1,183 @@
-# NOTES-unit-score-v0 — 候选打分 v0：买谁 / 领谁
+# NOTES-unit-score-v0 / v1 — 候选打分：买谁 / 领谁
 
-**一句话**：在 4 局（buy 191 条、reward 69 条）上，用 obs 派生的候选特征 + 小模型对「商店槽位 / 奖励候选」打分，
+> **v1（本次增量重跑，以这一节为准）**：并入第 5 局 seed-1025，数据表换成与录制 manifest
+> 一致的 `data/versions/act3autochess-v3_1_1`，LOTO 变 5 折，`lin5` 进主表。
+> **§1–§8 是 v0（4 局、错用旧数据表）的记录**，保留作对比；凡是数字与 v1 冲突的地方以 v1 为准
+> —— 尤其 v0 里「reward 最佳基线 = block 0.531」是旧数据表的假象，用对版本后 block 只有 0.21-0.23（见 §V1.3）。
+
+---
+
+## V1. 增量重跑（5 局 + 正确数据表）
+
+### V1.1 改了什么
+
+| 项 | v0（4 局） | v1（5 局） |
+| --- | --- | --- |
+| 录制局 | 1080 / 1012 / 1035 / 1011 | + **1025**（314 条 accepted intent：buy 44、reward 16） |
+| 数据表 | `data/*.json`（**错**：旧版本，266 chess / 115 items / 23 bonds） | `data/versions/act3autochess-v3_1_1/*.json`（312 chess / 116 items / **26** bonds） |
+| LOTO | 4 折（3 训 1 验） | **5 折**（4 训 1 验） |
+| 特征 | 候选 73 维 | 候选 **76** 维（盟约 one-hot 23 → 26；缺数据表的候选不再全 0） |
+| 模型 | linear / mlp / obs | + **lin5**（5 特征可解释线性规则，进主表、同折同预算） |
+
+**数据表版本是怎么确认的**：5 局 `attempt-*.manifest.json` 的 `version` 全部是 `act3autochess@V3_1_1`；
+`unit_score_v0.py` 现在读 manifest 并断言与数据表版本一致，不一致直接抛错。顶层 `data/chess.json` 是旧版
+（例：`chess_char_5_09_a` 的 atk 旧 306 → v3_1_1 640；maxHp 1221 → 1754），旧表里没有的 27 个候选 id 在
+v3_1_1 里 **27/27 全部存在**。修复后候选查数据表：buy **0/1186** 缺失（原 124/959 = 12.9%），
+reward **0/255** 缺失（原 22/207 = 10.6%）。
+
+### V1.2 新样本量
+
+| seed | buy | reward | 入选 intent |
+| --- | --- | --- | --- |
+| 1080 | 47 | 16 | 270 |
+| 1012 | 48 | 18 | 323 |
+| 1035 | 45 | 15 | 331 |
+| 1011 | 51 | 20 | 393 |
+| **1025（新）** | **44** | **16** | **314** |
+| **合计** | **235**（原 191） | **85**（原 69） | 1631（原 1317） |
+
+K 分布：buy {2:4, 3:20, 4:40, 5:68, 6:103}；reward 85 条全 K=3。
+训练/验证口径不变：200 epoch（预先固定，没在验证集上调）、mlp/obs 3 个初始化种子、linear/lin5 1 个种子
+（300 epoch 线性）；按 seed 留一，候选特征/上下文按训练折标准化；OOF = 5 折 seed-0 预测拼接。
+
+### V1.3 结果 — 购买选择（buy，n=235，5 折 LOTO）
+
+| 模型 | OOF top-1 | 95% Wilson CI | 1080 (47) | 1012 (48) | 1035 (45) | 1011 (51) | 1025 (44) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `linear` | **0.702** | [0.641, 0.757] | 0.723 | 0.688 | 0.778 | 0.647 | 0.682 |
+| `lin5` | 0.613 | [0.549, 0.673] | 0.638 | 0.583 | 0.622 | 0.588 | 0.636 |
+| `mlp` | 0.689 | [0.628, 0.745] | 0.723±0.021 | 0.715±0.024 | 0.733±0.044 | 0.634±0.023 | 0.636±0.000 |
+| `obs` | 0.698 | [0.636, 0.753] | 0.709±0.012 | 0.681±0.067 | 0.793±0.090 | 0.621±0.088 | 0.773±0.000 |
+
+（linear/lin5 单种子；mlp/obs 是 3 个初始化种子的 mean±std，括号内为验证折 n_val。）
+
+**基线（5 局，正确数据表；期望准确率）**：
+
+| 基线 | acc | 基线 | acc | 基线 | acc |
+| --- | --- | --- | --- | --- | --- |
+| uniform | 0.210 | **owned_id（最佳）** | **0.438** | owned_base | 0.419 |
+| majority_slot | 0.268 | prefer_item | 0.371 | merges_low | 0.371 |
+| cheapest | 0.296 | most_expensive | 0.204 | highest_tier | 0.243 |
+| completes_merge | 0.337 | bond_active | 0.335 | bond_gap / gap_small | 0.225 |
+| atk | 0.185 | maxhp | 0.132 | block | 0.159 |
+| cost | 0.217 | rarity | 0.213 | | |
+
+**与基线（owned_id 0.438）的配对 bootstrap 差**：linear +0.264 [+0.198, +0.331]；
+lin5 +0.174 [+0.122, +0.232]；mlp +0.251 [+0.185, +0.317]；obs +0.260 [+0.189, +0.330]。
+lin5 相对 bond_active +0.278 [+0.205, +0.355]、相对 block +0.454 [+0.372, +0.532]。
+（train fit：linear 0.78-0.82、lin5 0.61、mlp/obs 1.000。）
+
+### V1.4 结果 — 奖励选择（reward，n=85，5 折 LOTO）
+
+| 模型 | OOF top-1 | 95% Wilson CI | 1080 (16) | 1012 (18) | 1035 (15) | 1011 (20) | 1025 (16) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `linear` | 0.671 | [0.565, 0.761] | 0.688 | 0.722 | 0.800 | 0.500 | 0.688 |
+| `lin5` | 0.471 | [0.368, 0.576] | 0.438 | 0.444 | 0.467 | 0.550 | 0.438 |
+| `mlp` | **0.682** | [0.577, 0.772] | 0.708±0.036 | 0.648±0.085 | 0.667±0.000 | 0.600±0.050 | 0.667±0.036 |
+| `obs` | 0.635 | [0.529, 0.730] | 0.688±0.062 | 0.630±0.064 | 0.711±0.038 | 0.567±0.029 | 0.625±0.062 |
+
+**基线（5 局，正确数据表）**：
+
+| 基线 | acc | 基线 | acc | 基线 | acc |
+| --- | --- | --- | --- | --- | --- |
+| uniform | 0.333 | **bond_active（最佳）** | **0.504** | owned_id | 0.502 |
+| owned_base | 0.500 | bond_gap / gap_small | 0.465 | majority_slot | 0.435 |
+| completes_merge | 0.384 | highest_tier | 0.341 | rarity | 0.337 |
+| cheapest / most_expensive / prefer_item / merges_low | 0.333 | cost | 0.316 | maxhp | 0.298 |
+| atk | 0.251 | **block** | **0.227** | | |
+
+**与最佳基线 bond_active 0.504 的配对 bootstrap 差**：linear +0.167 [+0.059, +0.276]；
+lin5 **−0.033 [−0.147, +0.082]**（不如基线）；mlp +0.178 [+0.073, +0.280]；obs +0.131 [+0.024, +0.235]。
+与 owned_id（0.502）：linear +0.169 [+0.071, +0.273]、mlp +0.180 [+0.076, +0.284]、
+obs +0.133 [+0.035, +0.235]、lin5 −0.031 [−0.110, +0.053]。
+与 block（0.227）：linear +0.443、mlp +0.455、obs +0.408、lin5 +0.243。
+
+### V1.5 和上一次（4 局）比：涨还是跌
+
+同一份脚本、同样 200 epoch，三种设置：
+
+| 设置 | buy linear | buy lin5 | buy mlp | buy obs | reward linear | reward lin5 | reward mlp | reward obs | 最佳基线 buy / reward |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **v0**：4 局 · 旧表 | 0.602 | 0.607* | 0.681 | 0.675 | 0.725 | 0.623* | 0.696 | 0.681 | owned_id 0.435 / block 0.531 |
+| 4 局 · v3_1_1 表 | 0.670 | 0.607 | 0.660 | 0.675 | 0.623 | 0.478 | 0.536 | 0.681 | owned_id 0.435 / bond_active 0.524 |
+| **v1**：5 局 · v3_1_1 表 | **0.702** | 0.613 | 0.689 | 0.698 | 0.671 | 0.471 | 0.682 | 0.635 | owned_id 0.438 / bond_active 0.504 |
+
+（v0 的 lin5 是当时事后手算的单种子数字，*；其余为对应 OOF。v1 的 lin5 为同折同预算的正式结果。
+完整对照表在 `out/unit-score-v0/v1-summary.txt`，4 局新表结果在 `results-4seeds.json`。）
+
+- **buy 涨**：v0 → v1，linear 0.602 → 0.702（+0.100）、mlp 0.681 → 0.689（+0.008）、obs 0.675 → 0.698（+0.023）、
+  lin5 0.607 → 0.613（+0.006）；最佳基线 owned_id 0.435 → 0.438（没动）。
+- **reward 跌**：v0 → v1，linear 0.725 → 0.671（−0.054）、mlp 0.696 → 0.682（−0.014）、obs 0.681 → 0.635（−0.046）、
+  lin5 0.623 → 0.471（−0.152）。
+- **拆开看是两件事**（v0 → 4 局新表 → 5 局新表）：
+  - **换数据表**（4 局旧表 → 4 局 v3_1_1）：buy linear +0.068、mlp −0.021、obs 0.000；
+    reward linear **−0.102**、mlp **−0.160**、obs 0.000、lin5 −0.145。
+    即 v0 的 reward 高分有相当一部分建立在旧数据表的属性值上（旧表给 reward 的单属性基线
+    block 0.531/atk 0.382/maxhp 0.411 显得很强；正确表下 block 0.213、atk 0.251、maxhp 0.280 全部低于或接近均匀 0.333）。
+  - **加 1025**（4 局新表 → 5 局新表）：buy linear +0.032、mlp +0.029、obs +0.023、lin5 +0.006；
+    reward linear +0.048、mlp **+0.146**、obs −0.046、lin5 −0.007。
+  - 结论：**加一局本身没让 reward 变差（linear/mlp 还涨了），跌主要是把数据表换对之后 v0 的虚高没了**。
+    但 reward 每折只有 15-20 条，±0.10 的折间摆动很常见；0.05 量级的差异不应过度解读。
+- **基线也换了天**：reward 最佳单规则由旧表的 `block 0.531` 变成 `bond_active 0.504`
+  （旧表下 bond_active 0.415；26 盟约 + 27 个缺失 id 修复后它涨到 0.504）。buy 的 `bond_active` 也从 0.236 → 0.335。
+  所以 v0 说「reward 的最佳基线是阻挡数」**是错的**，v1 更正为「与已激活盟约挂钩」。
+  `lin5`（含 `st_blockCnt`）在 reward 上因此从 0.623 掉到 0.471，**低于 bond_active/owned_id（≈0.50）**——
+  这条 v0 里看起来最稳的可解释规则在新数据上不成立，不要再引用它当强基线。
+
+**泄漏对照（5 局 · v3_1_1，mlp 200 epoch，seed 0，`leak_control.py` → `leak-control.log`）**：
+真标签 buy 0.689 / reward 0.682；打乱训练折标签后 buy 0.213 / reward 0.376；全部打乱 buy 0.289 / reward 0.388
+（均匀机会 0.210 / 0.333）。打乱后基本回到机会水平（略高来自标签边缘分布的先验：位置/下标本身有偏），
+真标签与打乱的差（buy ≈0.48、reward ≈0.31）就是学到的「特征→选择」配对信号，不是 seed 切分失误。
+（`sensitivity*.txt` / `ablation*.txt` 还是 v0（4 局旧表）的旧文件，文件名带 `-v0`；v1 没有重跑这两项。）
+
+### V1.6 1025 的 buys 有没有特别之处
+
+**没有显著异常，落在原四局的范围内**（数据在 `out/unit-score-v0/structure-1025.txt`）：
+
+| 指标 | 1025 | 原四局范围 / 合计 |
+| --- | --- | --- |
+| 保留 intent | 314 | 270 / 323 / 331 / 393 |
+| 类型占比 | move 31.5%、buy 14.0%、refresh 13.4%、unitStats 11.1%、equip 9.6% | move 31.2%、buy 14.5%、refresh 12.4%、unitStats 12.6%、equip 9.3% |
+| buy 次数 / 可用候选 K 均值 | 44 / 5.16 | 47/48/45/51；K 均值 4.85-5.12 |
+| 选中槽位分布 | {0:4, 1:7, 2:10, 3:5, 4:6, 5:12} | 其他局也是右端多 |
+| 有道具可选时选道具 | 16/44 = 36.4% | 其他局 31.1%-44.4% |
+| 选中的候选带 completes_merge | 8/44 = 18.2% | 其他局 16.7%-18.2% |
+| 选中的候选已有同 base | 17/44 = 38.6% | 其他局 34.0%-40.0% |
+
+倒是 **reward 的选择模式跟其他四局不一样**：1025 选 idx 的分布是 {0:3, 1:7, 2:6}，
+最常选的是 **idx 1（7/16 = 44%）**；原四局合计 idx1 只有 13/69 = 19%（其余三局都是 idx2 最多）。
+所以「多数槽位下标」基线从 0.449 降到 0.435，这一局也会拉低依赖 idx 先验的数。
+此外 1025 的 `g.levelUp` 5 次（原四局 3/4/3/5，并列最多）、`g.freeze` 8 次（原四局 9/7/5/4）——绝对值很小。
+`g.move` 99 次反而比 1011 的 144 少，整体没有「某类动作暴涨」的情况。
+
+### V1.7 v1 结论（读这一节即可）
+
+- **样本量**：buy 235（5 折，每折验 44-51）、reward 85（每折验 15-20）。accepted intent 1631。
+- **buy**：still 能学，且比 v0 更稳。最好的是 `linear` 0.702 [0.641, 0.757]，mlp 0.689、obs 0.698 在同一水平；
+  相对最佳单规则 owned_id（0.438）领先 **+0.25~+0.26（CI 都不含 0）**；linear/mlp/obs 的每折 seed-0 准确率
+  全部 ≥0.62（最低 0.621），没有某一折塌掉；lin5 0.613 也仍高于 owned_id +0.174。
+- **reward**：mlp 0.682 [0.577, 0.772]、linear 0.671、obs 0.635，相对最佳单规则 **bond_active 0.504** 领先
+  +0.13~+0.18（CI 都不含 0）；但 **lin5 0.471 低于基线**，说明 reward 的可学信号更依赖数据表/盟约的组合
+  而不是简单 5 特征；每折样本太少（15-20），CI ±0.10。
+- **没有哪个模型稳定最好**：buy linear ≈ obs ≈ mlp；reward mlp ≈ linear > obs；三类模型差距都在噪声里。
+  `obs` 小 Transformer（21.6 万参数）仍然没有超过 74 参数的 linear 或 12k 的 mlp，与 v0/bc_v0 一致。
+- **v0 → v1 的涨跌**：buy 涨、reward 跌；拆解后主要是数据表版本修正（reward 的旧表基线/特征虚高被去掉），
+  加第 5 局本身对 linear/mlp 是正贡献、对 obs 是 −0.046。**不要把 ±0.05 的变动当趋势**——
+  reward 的折间波动就有 ±0.10。
+- **修正记录**：v0 的 `block` reward 基线（0.531）与 `lin5` reward 规则（0.623）都是用错数据表 + 4 局的结果，
+  v1 用正确表后分别变成 0.227 与 0.471，均已失效。`data/*.json` 顶层旧表不要再用于这两个任务的评估。
+- **下一步**：① 继续攒局（reward 尤其缺：要 200 条左右才能把 CI 收到 ±0.06）；② 数据表版本以后必须从
+  manifest 校验（脚本里已经做），特征/基线都要用 v3_1_1；③ reward 的最强信号是 bond_active/owned_id，
+  值得据此补特征（例如携带盟约的阈值缺口、已有份数的合成进度）；④ 小特征集的 lin5 在新数据上不稳定，
+  不要再拿它当「可解释强基线」；⑤ 价值侧（任务 4）仍未做，理由同 §6。
+
+---
+
+**以下是 v0（4 局、旧数据表）的原始记录，保留作对比；数字已过时，以 §V1 为准。**
+
+---
+
+**一句话（v0，已过时）**：在 4 局（buy 191 条、reward 69 条）上，用 obs 派生的候选特征 + 小模型对「商店槽位 / 奖励候选」打分，
 按 seed 留一能做到 **buy 0.68、reward 0.70-0.73 top-1**，明显高于最好的单条启发式基线
 （buy 0.435 = 已有同名 copy；reward 0.531 = 按阻挡数最高）。这是**能学出东西**的：它学到的是「
 优先凑已有份数/能合成、买得起的、偏爱某类职业/盟约的干员」这类复合偏好；单条规则最多到 0.44-0.53。
@@ -247,19 +424,28 @@
 7. **要验证「策略价值」得换目标**：把「预测人类点击」换成「同一局面多个候选打分后，取 argmax 的决策能赢/接近人类」，
    需要模拟器/`act.mjs` 在重放状态枚举候选并回放结果（这在训练栈 lane 里属于下一阶段）。
 
-## 8. 复跑与产物
+## 8. 复跑与产物（v1 更新）
 
 ```powershell
 $py = "D:\project\html\.venvs\sp-rl\Scripts\python.exe"
 cd D:\project\html\Stronghold-Protocol\tools\ai\rl\py
-& $py unit_score_v0.py --epochs 200 --seeds 0,1,2          # → ../out/unit-score-v0/results.json（~215 s，4090）
-& $py unit_score_v0.py --epochs 2 --seeds 0 --out ..\out\unit-score-v0\smoke.json   # 冒烟（~8 s）
+# v1 = 5 局（1080/1012/1035/1011/1025）、数据表 data/versions/act3autochess-v3_1_1、5 折 LOTO
+& $py unit_score_v0.py --epochs 200 --seeds 0,1,2           # → ../out/unit-score-v0/results.json（~377 s，4090）
+# 对照：同表但只用原 4 局；再对照 v0 存档（4 局旧表，results-4seeds-oldtables.json）
+& $py unit_score_v0.py --epochs 200 --seeds 0,1,2 --seed-subset 1080,1012,1035,1011 --out ..\out\unit-score-v0\results-4seeds.json
+& $py unit_score_v0.py --epochs 1 --seeds 0 --out ..\out\unit-score-v0\smoke.json     # 冒烟（~20 s）
 ```
 
 `tools/ai/rl/out/unit-score-v0/` 里的产物：
-- `results.json` — 全量结果（每模型 OOF、每折、每基线的逐决策正确向量、bootstrap CI、特征名）
-- `run-full.log` — 完整运行日志（含逐折打印）
-- `leak_control.py` / `leak-control.log` — 打乱标签对照（mlp 200 epoch）
-- `sensitivity.py` / `sensitivity.txt` — epoch 预算敏感性 + linear 权重
-- `ablation.py` / `ablation.txt` — 去掉位置类特征的消融
+- `results.json` — **v1（5 局，v3_1_1）全量结果**（每模型 OOF、每折、每基线逐决策正确向量、bootstrap CI、特征名、data_version）
+- `run-full.log` — v1 运行日志
+- `results-4seeds.json` / `run-4seeds.log` — 同表、只取原 4 局的对照
+- `results-4seeds-oldtables.json` / `run-4seeds-oldtables.log` — **v0 存档**（4 局、旧顶层数据表；不要再作为当前口径）
+- `v1_summary.py` / `v1-summary.txt` / `v1-summary.md` — 三份结果的对比表（v0 → 4 局新表 → 5 局新表）
+- `structure_1025.py` / `structure-1025.txt` — 每局 intent 类型、buy/reward 选择结构（§V1.6）
+- `leak_control.py` / `leak-control.log` — 打乱标签对照（v1 已重跑）；旧版在 `leak-control-v0.log`
+- `sensitivity.py` / `sensitivity-v0.txt`、`ablation.py` / `ablation-v0.txt` — v0 的 epoch 敏感性与位置特征消融（未重跑）
 - `explore1.py` / `explore2.py` — 候选与 obs/state 的核对脚本（映射、None 槽、reward 分组）
+
+数据表版本：脚本固定读 `data/versions/act3autochess-v3_1_1`，并对每局 manifest 断言 `version == act3autochess@V3_1_1`；
+顶层 `data/chess.json` 等是旧版，**不要**用于这两个任务。`--data-dir` / 环境变量 `SP_UNIT_SCORE_DATA_DIR` 可覆盖。
