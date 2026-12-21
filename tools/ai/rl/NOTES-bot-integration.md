@@ -15,6 +15,13 @@
 | 决定一致性 | 模型与 legacy 每场分歧 **9.4–13.9 次**购买（`all` 59.4 %、`chess` 47.7 %、`same-kind` 44.9 % 的 buy 调用被改写）；引擎接受率 100 %（pick 无一被拒，fallback=0）。 |
 | **结论** | **接进去是变差，不是变好。** 人类 6 局学到的「买谁」模仿器，接到 bot 的购买上会稳定地缩短存活、降低到 boss 率、降低胜率。它不是「买这张会赢」的价值函数；legacy 的 `buyScore` 是针对 bot 自己的打法/阵容/节奏调过的复合打分，人类的购买偏好（更爱买道具、偏爱某些盟约/职业、已有份数优先）不在 bot 的状态分布里。三条变体（全部槽位 / 只干员 / 同类）都变差，不只是「乱买道具」造成的。 |
 
+**诊断（§8，30 seed × 4 臂，`--diag`）**：模型买的人只有 **13–14 %** 带当回合 legacy 的 focus 盟约
+（legacy 自己买的人 33–42 %），**买当回合就上场 50–58 %**（对照 78–85 %），R7 起羁绊层数掉到一半上下
+（38/45 vs 57；整局均值 29.5/45.2 vs 82.8），leaks/回合 1.79 → 2.90/2.45；道具反而 64 % 被装备上。
+「布局加强」救不回来：`botRehearsal` 6→8 逐位不变（饱和），换 `adaptive` 的几何布局搜索后模型臂相对对照仍
+−0.8~−1.0 回合、层数 29/45 vs 63、模型买的人的当回合上场率仍是 54–58 %。
+→ **主因在「买」（选的人不在 legacy 的 plan/focus 里），「没上场/层数掉」是它的表现。**
+
 ## 1. 模型与导出
 
 - 特征 = `tools/ai/rl/py/unit_score_v0.py: featurize()` 的 buy 版 76 维（`feature_names` 写在导出里）：
@@ -160,3 +167,128 @@ node tools/ai/rl/run-unit-score-ab.mjs --version act3autochess@V3_1_1 --seed 200
 没有修改 `server/**`、`tools/botbench.mjs`、`py/unit_score_v0.py`、别人的 NOTES/数据。
 （`py/unit_score_v0.py` 在本次测量窗口正被 py-trainer 改成 v2（+seed 1036、6 折），`git status` 里它是 M，
 不是我改的；`py/unit_score_export.py` 只是 import 它并读 6 局数据。）
+
+---
+
+## 8. 诊断：模型买的人，legacy 的布局/规划接住了吗？
+
+**被检验的假设**：模型买的人不差，但 legacy 不懂「买这些人的意图」（不在 bond focus、不知道怎么摆/给装备），
+所以胜率掉了。做法：给 runner 加 `--diag`，在**每个 SETTLE 行**（以及 boss 的 RESULT 行）采样，并把每一笔
+`buyLoopSteps` 成交记下来；`rerank='off'` 是「带仪表但完全不改选择」的 legacy 对照。
+
+命令（30 seed，seed 1001..1030，`--version act3autochess@V3_1_1`，`coop1:ABYSS`，band_bonus，rehearsal 6）：
+
+```powershell
+node tools/ai/rl/run-unit-score-ab.mjs --version act3autochess@V3_1_1 --seed 1001 --seeds 30 --jobs 10 `
+     --arms legacy,off,all,chess --diag --out tools/ai/rl/out/unit-score-integration/diag-30.json
+node tools/ai/rl/run-unit-score-ab.mjs --version act3autochess@V3_1_1 --seed 1001 --seeds 30 --jobs 10 `
+     --arms legacy:8,all:8,chess:8 --diag --out tools/ai/rl/out/unit-score-integration/diag-30-r8.json
+node tools/ai/rl/run-unit-score-ab.mjs --version act3autochess@V3_1_1 --seed 1001 --seeds 30 --jobs 10 `
+     --arms adaptive,adaptive+off,adaptive+all,adaptive+chess --diag `
+     --out tools/ai/rl/out/unit-score-integration/diag-30-adaptive.json
+```
+
+采样内容（每行）：`ps.deployCount`（场上 chess 数）、棋盘价值（Σ 商店价，金卡 × goldCopies）、Σ 激活羁绊 tier、
+`ps.activatedLayers()`、已装备道具数、`leaks`（`lastResults.leaked` 里 counted 的）、`killed`、`funds`、等级、
+legacy 的 `botIntent(m, ps, 'prep').focus / second`（主盟约 / 次盟约）、棋盘 uid/id/base、手牌/暂存/已装备 uid。
+每笔买入：`round, slot, id, kind, uid, byModel`（`byModel` = 槽位是模型选的；`uid` 为 null 表示当场合成了金卡，
+没有独立新棋子）。买入的「结局」：在**买入回合及之后**任一 SETTLE 行上过棋盘（uid 或 baseId）、买当回合就上场、
+买入后还剩 ≥3 个 SETTLE 行时是否上过场（对「局短、机会少」的删失做修正）、结束时在不在棋盘/还持不持有；
+道具是否曾出现在某个棋子的 `items` 里或手牌/暂存里。
+
+### 8.1 对照有效性
+
+- `off` 与 `legacy` **逐项相同**（30 局：3/30 胜、10.40 回合、11 次到最终攻势、339 个 SETTLE 行、deployCount 6.58、
+  layers 82.75、leaks 1.79 …）→ 仪表不改对局。`adaptive` 与 `adaptive+off` 也逐项相同（30/30）。
+- 这批 30 个 seed：legacy 3/30（10.0 %，Wilson 3.5–25.6）、off 3/30、`all` **0/30**、`chess` 2/30；
+  平均回合 10.40 / 10.40 / 8.70 / 8.90；到最终攻势 11 / 11 / 1 / 4。
+
+### 8.2 模型买的人上场了吗（chess，按「谁选的槽位」分组）
+
+| 臂 | 买家 | 买了 | 终局前上过棋盘 | **买当回合就上场** | ≥3 行余量时上过场 | 结束时在棋盘 |
+|---|---|---|---|---|---|---|
+| off | legacy | 631 | 79.6 % | 77.5 % | 85.2 % (n=532) | 9.8 % |
+| all | **model** | 246 | 58.9 % | **58.1 %** | 81.2 % (n=165) | 0.4 % |
+| all | legacy | 268 | 84.7 % | 84.7 % | 93.9 % (n=231) | 1.5 % |
+| chess | **model** | 280 | 55.4 % | **50.4 %** | 72.1 % (n=204) | 1.1 % |
+| chess | legacy | 334 | 83.2 % | 82.6 % | 89.5 % (n=285) | 5.4 % |
+
+- 粗看「终局前上过场」：模型 55–59 % vs legacy 买的人 80–85 %；但这里**有删失**——模型臂的局更短、买入后剩的
+  回合更少。按机会修正（只看买入后还有 ≥3 个 SETTLE 行的）：模型 **72–81 % 最终都上过场** → 「买了永远不用」不成立。
+- **稳的差异是「买当回合就上场」**：模型 50–58 % vs legacy 买的人 78–85 %（差 22–32 个百分点）——
+  模型买的人要被 legacy 的阵容/布局**消化得更晚**。
+- 同一臂里，legacy 自己选的人照样 84–85 % 当回合上场 → 不是「这一局状态差」而是「这一批人不被优先上场」。
+- 道具（`all` 臂）：模型买 165 件，**64.2 %** 曾装备到棋子或还在手牌/暂存里（对照 `off` 臂 legacy 的 8 件 37.5 %）；
+  每 SETTLE 行已装备数 0.52 → **1.91**。道具侧不是「买了没用」，反而被大量装备上了。
+
+### 8.3 羁绊 / 层数 / 漏怪 / 伤害（每 SETTLE 行均值）
+
+| 臂 | 行数 | deployCount | 棋盘价值 | Σ 羁绊 tier | activatedLayers | 已装备 | leaks/回合 | kills/回合 | damageDealt/局 | boss 伤害/局 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| legacy / off | 339 | 6.58 | 23.4 | 3.59 | 82.75 | 0.52 | 1.79 | 19 | 6.17 M | 1.23 M |
+| all | 291 | 5.77 | 17.3 | 2.51 | **29.54** | 1.91 | **2.90** | 16 | 2.26 M | 0.013 M |
+| chess | 295 | 6.18 | 19.1 | 2.97 | **45.17** | 0.49 | **2.45** | 17 | 3.24 M | 0.25 M |
+
+分回合（均值 R4 / R7 / R10；括号 n 为该回合有记录的局数）：
+
+| 臂 | R4 deploy / tier / layers / leaks | R7 | R10 |
+|---|---|---|---|
+| legacy | 8.00 / 2.53 / 10.3 / 0.27 (30) | 7.45 / 4.72 / 56.7 / 4.59 (29) | 7.60 / 5.70 / 154.7 / 1.80 (20) |
+| all | 8.00 / 1.87 / 11.0 / 0.17 (30) | 7.17 / 3.83 / 38.4 / 6.07 (29) | 5.00 / 4.00 / 78.7 / 5.00 (16) |
+| chess | 8.00 / 2.50 / 11.8 / 0.30 (30) | 6.90 / 3.97 / 45.4 / 6.24 (29) | 6.29 / 5.21 / 120.4 / 3.14 (14) |
+
+→ R4 还看不出来（deploy 都 8.0、leaks 都 ~0.2）；**R7 起分层数只有对照的 68–80 %，R10 只有 51–78 %**，
+deployCount 在 R10 掉到 5.0 / 6.3（对照 7.6），leaks 在 R7 起是 1.3–1.4 倍。全局伤害 −63 %（all）/ −48 %（chess），
+boss 伤害 −99 %（all）/ −80 %（chess）。**层数确实掉、漏怪确实多。**
+
+### 8.4 bond 错位：模型买的人带不带当回合的 focus 盟约
+
+| 臂 | 买家 | 买了 | 带当回合 legacy focus 盟约 | 买的人最常见的盟约（前 5） |
+|---|---|---|---|---|
+| off | legacy | 631 | **41.8 %**（n=586 有已知 focus） | skillfulShip 107、steadShip 99、ursusShip 83、indomShip 75、arcaneShip 62 |
+| all | **model** | 246 | **13.1 %**（n=176） | skillfulShip 57、preciShip 43、miraShip 38、lethaniaShip 34、swiftShip 29 |
+| all | legacy | 268 | 33.2 %（n=220） | skillfulShip 48、indomShip 42、sargonShip 40、soloShip 40、emptyShip 39 |
+| chess | **model** | 280 | **13.6 %**（n=228） | skillfulShip 67、preciShip 50、lethaniaShip 40、arcaneShip 39、miraShip 35 |
+| chess | legacy | 334 | 36.9 %（n=287） | skillfulShip 52、steadShip 43、indomShip 43、ursusShip 41、soloShip 37 |
+
+→ 同一局同一回合里，legacy 自己买的人有 33–42 % 带 focus 盟约，**模型买的人只有 13–14 %**；
+模型偏爱 preciShip / miraShip / lethaniaShip / swiftShip，而 legacy 的 focus 多在 sargonShip / ursusShip /
+indomShip / steadShip 一带。**「买的人不在 legacy 的 bond focus 里」成立。**
+
+### 8.5 「把布局加强」能不能救回来
+
+1. **`botRehearsal` 6 → 8：完全没有变化。** `legacy:8 / all:8 / chess:8` 的 30 局与 r6 的 90/90 条记录**逐位相同**
+   （胜负、回合、SETTLE 行数 291/295、deployCount 5.77/6.18、layers 29.54/45.17、每笔买入的结局、focus 比例全同）。
+   原因写在 `Match.js` §37.47：6 已经覆盖全部不同布局变体（位置方案 + 5 个 REHEARSAL_VARIANTS），8 重演的是同样的局。
+   这个旋钮饱和，不能再加候选。
+2. **换一个布局搜索：`adaptive` 基座**（注册 strategy `adaptive`：摆位用几何候选 `adaptiveCandidatePlansSteps` +
+   adaptive rehearsal，采购仍是 legacy 的）。同一批 30 seed、`--diag`：
+
+| 臂 | 胜 | 平均回合 | 到最终攻势 | deployCount | layers | leaks/回合 | damageDealt/局 |
+|---|---|---|---|---|---|---|---|
+| legacy | 3/30 | 10.40 | 11 | 6.58 | 82.75 | 1.79 | 6.17 M |
+| adaptive（对照） | 0/30 | 9.93 | 6 | 6.41 | 63.17 | 1.99 | 4.92 M |
+| adaptive+off（= adaptive） | 0/30 | 9.93 | 6 | 6.41 | 63.17 | 1.99 | 4.92 M |
+| adaptive+all | 0/30 | **8.97** | 1 | 5.83 | 29.08 | 2.79 | 2.72 M |
+| adaptive+chess | 2/30 | **9.10** | 4 | 6.21 | 44.96 | 2.47 | 2.96 M |
+
+   - 相对自己的对照（adaptive 9.93 回合）模型臂仍然 −0.96 / −0.83 回合，layers 63 → 29/45，leaks 1.99 → 2.79/2.47。
+   - 模型买的人「买当回合就上场」：adaptive+all **57.6 %**、adaptive+chess **53.7 %**（同臂 legacy 买的人 83.9 % / 85.6 %）；
+     带 focus 盟约 12.4 % / 16.0 %（同臂 legacy 30.4 % / 34.2 %）。**换布局搜索没有让模型买的人更容易被用上。**
+   - 而且 adaptive 自己在这组种子上也不比 legacy 强（0/30 胜 vs 3/30，9.93 vs 10.40 回合，layers 63 vs 83）——
+     它是另一个布局搜索，不是「更强的布局」；但在这条对照里也没把模型臂救回来。
+
+### 8.6 结论：买的问题，摆的表现是结果
+
+- **假设里「legacy 接不住」的部分是真的**：模型买的人只有 13–14 % 带当回合 focus（legacy 自己买的人 33–42 %），
+  买当回合上场 50–58 %（对照 78–85 %），R7 起羁绊层数掉到一半上下、deployCount 掉、leaks 涨 1.3–1.6 倍、
+  damageDealt −48~−63 %、boss 伤害 −80~−99 %，道具则 64 % 被装备上了、每行装备数 0.52 → 1.91。
+- **但「把摆加强」救不回来**：`botRehearsal` 6→8 逐位不变（饱和）；换 adaptive 的几何布局搜索后模型臂相对对照
+  仍然 −0.8~−1.0 回合、层数 29/45 vs 63、模型买的人的当回合上场率与 focus 占比几乎没动。
+- **所以主因在「买」**：模型选出的人本身就不在 legacy 的 plan / bond focus 里（它在人类数据上学到的是另一套
+  盟约/职业/道具口味），legacy 的布局与阵容按自己的 focus 排，自然不会优先给这些人位置 —— 「没上场/层数掉」
+  是买错的**表现**，不是布局搜索不够强的**原因**。反证也没有支持「买了没用」的说法（≥3 回合余量时 72–81 % 上过场、
+  道具 64–66 % 被用上）。
+- 想继续的话方向是「让买和 plan 对齐」而不是「加强布局」：例如只接受与 focus 兼容的模型偏好（把 focus 当硬约束
+  或大加分项）、只在与 legacy 分差小的决策上覆盖、或把模型分当 `buyScore` 的一个小加分项（`ctx.policy.buyBonus`
+  是引擎现成的钩子，但走 `policy` 会同时换掉合并/升级分支，本次没用）。这些都没有实测，不要当结论。

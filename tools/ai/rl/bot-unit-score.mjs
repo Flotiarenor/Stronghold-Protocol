@@ -19,6 +19,8 @@
 //   'chess'      only affordable chess slots (items keep the legacy decision; the legacy pick is kept as-is
 //                when it was an item)
 //   'same-kind'  only same-kind (chess vs item) candidates as the legacy pick
+//   'off'        instrumented legacy: nothing is re-ranked (no scoring), every purchase is still recorded in
+//                stats.purchases — the control arm of the "was the bought unit actually fielded" diagnosis
 //
 // EXPORTS
 //   createUnitScoreBot({ id, band, rerank, model }) -> { strategy, stats }
@@ -49,11 +51,45 @@ export const EMPTY_STATS = () => ({
   byKind: {},           // model pick kind counts (chess / item)
   eligHist: {},         // eligible candidate count histogram
   gapSum: 0,            // sum of score(model pick) - score(legacy slot) over `changed`
+  // every purchase of the legacy buy loop: { round, slot, id, kind, uid, byModel } (uid null when the copy merged
+  // into a golden at once and no new piece exists); `byModel` = the model picked the slot instead of legacy
+  purchases: [],
   examples: [],         // first few changed decisions (for the notes)
 });
 
 const STACK_FROM_BUY_LOOP = (stack) => stack.includes('buyLoopSteps') && stack.includes('buyOffer');
 const TRAINING_MAX_ABS_Z = 8.93;
+
+/** uid -> id of the actor's chess pieces (board, hand, temp). */
+function chessUids(ps) {
+  const out = new Map();
+  for (const p of ps.allChess()) out.set(p.uid, p.id);
+  return out;
+}
+/** uid -> id of every item the actor holds (equipped on a chess, or in hand/temp). */
+function itemUids(ps) {
+  const out = new Map();
+  for (const p of ps.allChess()) for (const it of p.items || []) out.set(it.uid, it.id);
+  for (const p of ps.hand) if (p && p.kind === 'item') out.set(p.uid, p.id);
+  for (const p of ps.temp) if (p && p.kind === 'item') out.set(p.uid, p.id);
+  return out;
+}
+
+/** Buy one slot with the engine, and remember what piece appeared (for the "was it fielded / equipped" diagnosis). */
+function buyAndTrack(ps, orig, slot, ctx, byModel) {
+  const rec = ps.shop.slots[slot];
+  const isItem = rec?.kind === 'item';
+  const beforeC = isItem ? null : chessUids(ps);
+  const beforeI = isItem ? itemUids(ps) : null;
+  const res = orig.call(ps, slot);
+  if (res && res.ok) {
+    let uid = null;
+    if (isItem) { for (const [u] of itemUids(ps)) if (!beforeI.has(u)) { uid = u; break; } }
+    else { for (const [u] of chessUids(ps)) if (!beforeC.has(u)) { uid = u; break; } }
+    ctx.stats.purchases.push({ round: ctx.m.round, slot, id: rec?.id ?? null, kind: rec?.kind ?? null, uid, byModel: !!byModel });
+  }
+  return res;
+}
 
 /** Install the ps.buy hook once per PlayerState (idempotent). */
 function installBuyHook(ps) {
@@ -72,13 +108,15 @@ function installBuyHook(ps) {
 function rerankBuy(ps, orig, legacySlot, ctx) {
   const { stats, model, rerank, m } = ctx;
   stats.buyCalls++;
+  // 'off': instrumented legacy — every purchase is recorded, the slot is never changed (diagnosis control arm)
+  if (rerank === 'off') return buyAndTrack(ps, orig, legacySlot, ctx, false);
   let scored;
   try {
     scored = scoreShop(m, ps, model);
   } catch (error) {
     stats.errors++;
     if (stats.errors <= 3) stats.errorSample = String(error && error.message || error);
-    return orig.call(ps, legacySlot);
+    return buyAndTrack(ps, orig, legacySlot, ctx, false);
   }
   const legacy = scored.find((c) => c.slot === legacySlot) || null;
   let eligible = scored.filter((c) => c.price <= ps.funds);
@@ -88,11 +126,11 @@ function rerankBuy(ps, orig, legacySlot, ctx) {
   for (const c of scored) if (c.maxAbsZ > stats.maxAbsZ) stats.maxAbsZ = c.maxAbsZ;
   const worst = scored.reduce((a, c) => Math.max(a, c.maxAbsZ), 0);
   if (worst > TRAINING_MAX_ABS_Z) stats.ood++;
-  if (eligible.length <= 1) { stats.single++; return orig.call(ps, legacySlot); }
+  if (eligible.length <= 1) { stats.single++; return buyAndTrack(ps, orig, legacySlot, ctx, false); }
   stats.candidates++;
   let best = eligible[0];
   for (const c of eligible) if (c.score > best.score) best = c;
-  if (!legacy || best.slot === legacySlot) { stats.same++; return orig.call(ps, legacySlot); }
+  if (!legacy || best.slot === legacySlot) { stats.same++; return buyAndTrack(ps, orig, legacySlot, ctx, false); }
   stats.changed++;
   const gap = best.score - legacy.score;
   stats.gapSum += gap;
@@ -101,32 +139,36 @@ function rerankBuy(ps, orig, legacySlot, ctx) {
       pickId: best.id, legacyKind: legacy.kind, pickKind: best.kind, gap: Math.round(gap * 100) / 100,
       eligible: eligible.map((c) => `${c.slot}:${c.id}${c.kind === 'item' ? '(i)' : ''}=${c.score.toFixed(1)}`) });
   }
-  const res = orig.call(ps, best.slot);
+  const res = buyAndTrack(ps, orig, best.slot, ctx, true);
   if (res && res.ok) {
     stats.bought++;
     stats.byKind[best.kind] = (stats.byKind[best.kind] || 0) + 1;
     return res;
   }
   stats.fallback++;
-  return orig.call(ps, legacySlot);
+  return buyAndTrack(ps, orig, legacySlot, ctx, false);
 }
 
 /**
  * Build the integrated bot strategy.
- * @param {{ id?: string, band?: string|null, rerank?: 'all'|'chess'|'same-kind', model?: object|null, stats?: object }} [options]
+ * `base` = 'legacy' (default): the hook re-ranks the legacy buy loop; prepBegin is the full legacy botPrepBeginSteps.
+ * `base` = 'adaptive' (or any registered id): the same `ps.buy` hook on top of that registered strategy's own
+ *   prepBegin — e.g. `adaptive` arranges with geometry candidates (adaptiveCandidatePlansSteps) instead of the
+ *   legacy layout search, which is the "stronger layout" control of the diagnosis.
+ * @param {{ id?: string, band?: string|null, rerank?: 'all'|'chess'|'same-kind'|'off', base?: string, model?: object|null, stats?: object }} [options]
  */
-export function createUnitScoreBot({ id = 'unit-score-v0', band = 'band_bonus', rerank = 'all', model = null, stats = null } = {}) {
+export function createUnitScoreBot({ id = 'unit-score-v0', band = 'band_bonus', rerank = 'all', base = 'legacy', model = null, stats = null } = {}) {
   const theModel = model || loadUnitScoreModel();
   const theStats = stats || EMPTY_STATS();
-  const base = getBotStrategy('legacy');
+  const baseBot = getBotStrategy(base === 'legacy' ? 'legacy' : base);
   const strategy = defineBotStrategy({
-    id, base,
+    id, base: baseBot,
     ...(band ? { pickBand: () => String(band) } : {}),
     prepBegin(m, ps, options) {
       installBuyHook(ps);
       const previous = ps.__unitScoreCtx;
       ps.__unitScoreCtx = { m, ps, model: theModel, rerank, stats: theStats };
-      const gen = botPrepBeginSteps(m, ps, options);
+      const gen = base === 'legacy' ? botPrepBeginSteps(m, ps, options) : baseBot.prepBegin(m, ps, options);
       // arm for the whole prep-begin (buy loops + spend); disarmed in finally when the generator ends
       return (function* armed() {
         try { return yield* gen; } finally { ps.__unitScoreCtx = previous; }
