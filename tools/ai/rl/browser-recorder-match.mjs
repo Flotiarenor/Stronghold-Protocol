@@ -1012,15 +1012,19 @@ export class Match {
       try { return opts.onEnd?.(summary); } catch (e) { throw e; }
     };
 
-    // 没配 --resume-attempt（SP_REC_RESUME_* 未设置）时 resumeReq 恒为 null：这里与旧版完全一样，从 R1 新建。
-    const resumeReq = this._out ? takeResumeRequest() : null;
+    // 续跑请求：优先用启动器写进房间映射的 runtime resume（远程 dock /__rec/resume）；否则才是 CLI 的
+    // --resume-attempt（SP_REC_RESUME_* 环境变量，只在进程第一次匹配消费）。都没有时从 R1 新建。
+    const mapResume = roomMap && roomMap.resume && Number.isInteger(roomMap.resume.attempt) && Number.isInteger(roomMap.resume.round)
+      && roomMap.resume.attempt >= 1 && roomMap.resume.round >= 1
+      ? { attempt: roomMap.resume.attempt, round: roomMap.resume.round } : null;
+    const resumeReq = mapResume || (this._out ? takeResumeRequest() : null);
     const inner = new InnerMatch({ ...opts, onEnd: this._onEndWrapped });
     if (!resumeReq) {
       this._rec = this._out ? nextAttempt(this._out, meta) : null;
       this._activate(inner);
       return;
     }
-    this._startResume(resumeReq, opts, inner);
+    this._startResume(resumeReq, opts, inner, { runtime: !!mapResume });
   }
 
   /**
@@ -1028,7 +1032,7 @@ export class Match {
    * 写入重放前缀（目标回合之前的 checkpoint / intent / roundFinal，全部是这次重放产生的 canonical v2 行，座位 playerId
    * 是新会话的），并把重放实例换成 live 内部实例。校验失败直接抛错（失败后本进程不再静默退回 R1）。
    */
-  _startResume(resumeReq, opts, inner) {
+  _startResume(resumeReq, opts, inner, { runtime = false } = {}) {
     let prepared = null;
     let adopted = false;
     try {
@@ -1107,14 +1111,14 @@ export class Match {
       this._needsResumeSync = true;
       this._resumeInfo = info;
       prepared = null; // 所有权已交给 this._inner
-      resumeMode = 'done';
+      if (!runtime) resumeMode = 'done';
     } catch (e) {
       if (prepared && !adopted) {
         try { prepared.fresh.dispose(); } catch { /* ignore */ }
         try { prepared.sched.dispose(); } catch { /* ignore */ }
       }
       try { inner.dispose(); } catch { /* ignore */ }
-      if (!e.resumeRetryable) { resumeMode = 'failed'; resumeError = e; }
+      if (!e.resumeRetryable && !runtime) { resumeMode = 'failed'; resumeError = e; }
       throw e;
     }
   }

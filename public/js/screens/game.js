@@ -173,7 +173,7 @@ import { noteThemeBuy, noteThemeView, themePack } from '../uiTheme.js';
 import { contentSet } from '../content.js';
 import { DEFAULT_VERSION, roomPluginCs, shownVersion, versionContentStatus } from '../versions.js';
 import { VersionVote } from '../ui/versionVote.js';
-import { TestConsole, LayoutLabDock } from '../ui/testConsole.js';
+import { TestConsole, LayoutLabDock, RecorderDock } from '../ui/testConsole.js';
 
 // 作战统计 is opt-in (settings `combatMetrics`, default off). The runner does not import the settings store;
 // this screen pushes the switch. Outside a browser battleRunner is null, so this is a no-op.
@@ -259,7 +259,8 @@ export function GameScreen() {
     ${(away || autoplay) && !hasResult && mode !== 'result' && !ended ? html`<${AwayOverlay} />` : null}
     ${ended && !hasResult && mode !== 'result' ? html`<${MatchEnded} />` : null}
     ${!hasResult && mode !== 'result' ? html`<${TestConsole} />` : null}
-    ${!hasResult && mode !== 'result' ? html`<${LayoutLabDock} />` : null}`;
+    ${!hasResult && mode !== 'result' ? html`<${LayoutLabDock} />` : null}
+    ${pub?.recorder === true ? html`<${RecorderDock} />` : null}`;
 }
 
 // ---- match screen ----------------------------------------------------------------------------------------

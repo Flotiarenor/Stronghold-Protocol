@@ -367,6 +367,277 @@ function CommandEditor({sidebar}) {
   </aside>`;
 }
 
+// ---- recorder dock -----------------------------------------------------------------------------------------
+// tools/ai/rl/browser-recorder.mjs 的远程采集版：游戏内悬浮的「采集台」（与 LayoutLabDock 同样的 .testconsole 样式/
+// 拖拽/位置记忆/穿透）。显示条件是 m.public.recorder === true（browser-recorder-match 的 publicView 加的标记），
+// 普通对局不显示。动作全是同源相对路径：/__rec/status、/__rec/attempts、/__rec/new-match、/__rec/rollback、
+// /__rec/resume；不需要 /__rec 页面，也不在页面里写死 127.0.0.1。open 状态/位置存在自己的 localStorage key。
+// i18n-ignore: developer tool dock of tools/ai/rl/browser-recorder.mjs (not a player-facing screen)
+const REC_POS_KEY = 'sp.recorderDockPos';
+const REC_OPEN_KEY = 'sp.recorderDockOpen';
+
+/** @param {{ api?: string }} [props] `api`: base of the control routes (default same origin) */
+export function RecorderDock({ api = '' } = {}) {
+  const pub = useStore((s) => s.match.public);
+  const allowed = pub?.recorder === true;
+  const [open, setOpenState] = useState(() => labStorage(REC_OPEN_KEY) === '1');
+  const [status, setStatus] = useState(null);
+  const [attempts, setAttempts] = useState([]);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [seedText, setSeedText] = useState('');
+  const [showResume, setShowResume] = useState(false);
+  const [tick, setTick] = useState(0);
+  const dock = useRef(null);
+  const [sheet, setSheet] = useState(false);
+  const [pos, setPos] = useState(null);
+  const posRef = useRef(null);
+  posRef.current = pos;
+  const [anchor, setAnchor] = useState(null);
+  const dragRef = useRef(null);
+  const suppressClickRef = useRef(false);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const setOpen = (next) => {
+    setOpenState((cur) => {
+      const value = typeof next === 'function' ? next(cur) : next;
+      labStorage(REC_OPEN_KEY, value ? '1' : '0');
+      return value;
+    });
+  };
+  const pullStatus = () => fetch(api + '/__rec/status', { cache: 'no-store' })
+    .then((r) => r.json()).then((s) => setStatus(s))
+    .catch(() => setStatus({ error: 'unreachable' }));
+  useEffect(() => {
+    if (!allowed) return undefined;
+    const place = () => {
+      const vw = window.innerWidth || 0;
+      const vh = window.innerHeight || 0;
+      if (vw <= 720) { setSheet(true); setAnchor(null); return; }
+      let metrics = DOCK_REM;
+      try {
+        const host = document.querySelector('.gm') || dock.current;
+        if (host) metrics = dockMetricsFromStyle(getComputedStyle(host));
+      } catch { metrics = DOCK_REM; }
+      let rem;
+      try { rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 0; } catch { rem = 0; }
+      const home = dockHome({ width: vw, height: vh, rem }, metrics);
+      if (home.sheet) { setSheet(true); setAnchor(null); return; }
+      setSheet(false);
+      const root = home.rem || rem || 40;
+      const gap = Math.max(metrics.margin, 0.12) * root;
+      const width = Math.min(home.width, vw * 0.28);
+      const x0 = Math.min(home.x + home.width + gap, Math.max(0, vw - width));
+      setAnchor({ x: x0, y: home.y, width });
+      const cur = posRef.current;
+      if (cur) {
+        const p = clampDock(cur, { width: vw, height: vh }, { width: 0, height: 0 });
+        if (p.x !== cur.x || p.y !== cur.y) setPos(p);
+      }
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [allowed]);
+  useEffect(() => {
+    if (!allowed) return;
+    let stored = null;
+    try {
+      const raw = labStorage(REC_POS_KEY);
+      if (raw) { const p = JSON.parse(raw); if (Number.isFinite(Number(p?.x)) && Number.isFinite(Number(p?.y))) stored = { x: Number(p.x), y: Number(p.y) }; }
+    } catch { stored = null; }
+    if (stored) setPos(stored);
+  }, [allowed]);
+  useEffect(() => {
+    if (!allowed || !open) return undefined;
+    let alive = true;
+    const tickStatus = () => {
+      fetch(api + '/__rec/status', { cache: 'no-store' }).then((r) => r.json()).then((s) => { if (alive) setStatus(s); })
+        .catch(() => { if (alive) setStatus({ error: 'unreachable' }); });
+    };
+    tickStatus();
+    const timer = setInterval(tickStatus, 1500);
+    return () => { alive = false; clearInterval(timer); };
+  }, [allowed, open, api]);
+  useEffect(() => {
+    if (!allowed || !open) return undefined;
+    let alive = true;
+    const tickAttempts = () => {
+      fetch(api + '/__rec/attempts', { cache: 'no-store' }).then((r) => r.json())
+        .then((j) => { if (alive) setAttempts(Array.isArray(j?.attempts) ? j.attempts : []); })
+        .catch(() => { if (alive) setAttempts([]); });
+    };
+    tickAttempts();
+    const timer = setInterval(tickAttempts, 5000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [allowed, open, api, tick]);
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!e || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape' && openRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+  useEffect(() => {
+    if (allowed && status && !seedText) {
+      const s = status.selectedSeed ?? status.live?.seed ?? status.seed;
+      if (s != null) setSeedText(String(s));
+    }
+  }, [allowed, status, seedText]);
+  const resetPos = () => {
+    dragRef.current = null;
+    try { globalThis.localStorage?.removeItem(REC_POS_KEY); } catch { /* private mode */ }
+    setPos(null);
+    setMsg('位置已复位');
+  };
+  const onTabContextMenu = (e) => { e.preventDefault(); resetPos(); };
+  const beginDrag = (e) => {
+    if (sheet || (e.button != null && e.button !== 0)) return;
+    const rect = dock.current?.getBoundingClientRect();
+    if (!rect) return;
+    suppressClickRef.current = false;
+    dragRef.current = { id: e.pointerId, dx: e.clientX - rect.left, dy: e.clientY - rect.top,
+      w: rect.width, h: rect.height, sx: e.clientX, sy: e.clientY, moved: false };
+  };
+  const onHeadDown = (e) => {
+    const target = e.target;
+    if (target && typeof target.closest === 'function' && target.closest('button, a, input, select, textarea')) return;
+    beginDrag(e);
+    e.preventDefault();
+  };
+  const onTabDown = (e) => { beginDrag(e); };
+  const onDragMove = (e) => {
+    const d = dragRef.current;
+    if (!d || e.pointerId !== d.id) return;
+    if (!d.moved) {
+      if (Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) < 4) return;
+      d.moved = true;
+      try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
+    }
+    const p = clampDock({ x: e.clientX - d.dx, y: e.clientY - d.dy }, { width: window.innerWidth, height: window.innerHeight }, { width: d.w, height: d.h });
+    d.p = p;
+    setPos(p);
+  };
+  const onDragUp = (e) => {
+    const d = dragRef.current;
+    if (!d || e.pointerId !== d.id) return;
+    dragRef.current = null;
+    if (!d.moved) return;
+    suppressClickRef.current = true;
+    if (d.p) labStorage(REC_POS_KEY, JSON.stringify({ x: d.p.x, y: d.p.y }));
+  };
+  const onTabClick = () => {
+    if (suppressClickRef.current) { suppressClickRef.current = false; return; }
+    setOpen(!open);
+  };
+  if (!allowed) return null;
+  const L = status?.live || null;
+  const post = async (path, body, describe) => {
+    if (busy) return;
+    setBusy(true);
+    setMsg('…');
+    try {
+      const r = await fetch(api + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+      const j = await r.json().catch(() => ({}));
+      if (j && j.ok) {
+        setMsg(describe ? describe(j) : '完成');
+        if (j.seed != null && j.seed !== '') setSeedText(String(j.seed));
+      } else setMsg(`${(j && (j.detail || j.error)) || '失败'}`);
+      setTick((x) => x + 1);
+      pullStatus();
+    } catch (e) { setMsg(`请求失败: ${e}`); }
+    finally { setBusy(false); }
+  };
+  const confirmDo = (text, fn) => {
+    try { if (globalThis.confirm && !globalThis.confirm(text)) return; } catch { /* ignore */ }
+    fn();
+  };
+  const style = {
+    pointerEvents: 'none',
+    ...(sheet || !anchor ? {} : pos ? { left: `${pos.x}px`, top: `${pos.y}px` } : { left: `${anchor.x}px`, top: `${anchor.y}px` }),
+    ...(!sheet && anchor && open ? { width: `${Math.max(anchor.width, 280)}px` } : {}),
+  };
+  const items = status?.seeds || [];
+  const wantSeed = Number(seedText) || Number(status?.seed) || 0;
+  const oldAttempts = attempts.filter((a) => Number(a.seed) === wantSeed);
+  const rounds = L?.rounds || [];
+  const state = !status ? '读取状态…'
+    : status.error ? '控制接口不可用（browser-recorder 启动器还在运行吗？）'
+      : L ? `seed ${L.seed} · attempt ${L.attempt} · 第 ${L.round} 回合 · ${L.phase}${L.branch ? ` · 分支 ${L.branch}` : ''}${L.steps != null ? ` · 步骤 ${L.steps}` : ''}`
+        : `当前没有进行中的对局${status.last ? ` · 上一个 attempt-${String(status.last.attempt).padStart(3, '0')}（seed ${status.last.seed}，${status.last.status}）` : ''}`;
+  return html`<aside class=${cx('testconsole', open && 'is-open', sheet && 'is-sheet')} data-testid="recorder-dock" ref=${dock} style=${style}>
+    <button type="button" class="testconsole__tab" style="pointer-events:auto" aria-expanded=${open ? 'true' : 'false'}
+      title="采集台（换 seed / 重开 / 回合回退 / 从旧 attempt 续跑）· 可拖动 · 右键复位"
+      onPointerDown=${onTabDown} onPointerMove=${onDragMove} onPointerUp=${onDragUp} onPointerCancel=${onDragUp}
+      onContextMenu=${onTabContextMenu} onClick=${onTabClick}>
+      ${open ? '收起' : '采集'}
+    </button>
+    ${open ? html`<div class="testconsole__body">
+      <header class="testconsole__head" onPointerDown=${onHeadDown} onPointerMove=${onDragMove} onPointerUp=${onDragUp} onPointerCancel=${onDragUp}>
+        <${TestMark} />
+        <b>采集台</b>
+        <span class="t-dim">${L ? `seed ${L.seed} · attempt ${L.attempt} · R${L.round} · ${L.phase}` : (status?.player ? `玩家 ${status.player}` : '')}</span>
+        <button type="button" style="pointer-events:auto" onClick=${resetPos} title="复位到默认位置（也可右键「采集」按钮）">↺ 复位</button>
+      </header>
+      <div class="testconsole__row" data-testid="recorder-dock-state">${state}</div>
+      <div class="testconsole__row">
+        <label class="testconsole__field">seed
+          <input type="text" inputmode="numeric" value=${seedText} style="pointer-events:auto;width:92px"
+            onInput=${(e) => setSeedText(String(e.target.value || '').replace(/[^\d]/g, ''))}
+            onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); const n = Number(seedText); if (n > 0) confirmDo(`用 seed ${n} 开新局？当前对局会被结束并保留。`, () => post('/__rec/new-match', { seed: n }, (j) => `已开新局：seed ${j.seed}，attempt ${j.attempt}`)); } }} />
+        </label>
+        <select style="pointer-events:auto;max-width:190px" value=${items.some((x) => x.seed === Number(seedText)) ? String(seedText) : ''}
+          onChange=${(e) => { if (e.target.value) setSeedText(String(e.target.value)); }} title="从可打种子清单选择（已打/未打）">
+          <option value="">清单…</option>
+          ${items.map((it) => html`<option value=${String(it.seed)}>${it.seed}${it.played ? '（已打）' : '（未打）'}${it.forcedResult ? ` · 复奏${it.forcedResult} R${it.forcedRounds}` : ''}</option>`)}
+        </select>
+      </div>
+      <div class="testconsole__row">
+        <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => {
+          const n = Number(seedText);
+          if (!(Number.isInteger(n) && n > 0)) { setMsg('请输入/选择清单里的 seed'); return; }
+          confirmDo(`用 seed ${n} 开新局？当前对局会被结束并保留（旧 attempt 标 discarded）。`, () => post('/__rec/new-match', { seed: n }, (j) => `已开新局：seed ${j.seed}，attempt ${j.attempt}`));
+        }}>用这个 seed 开新局</button>
+        <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => confirmDo('重开当前 seed？当前对局会被结束并保留（旧 attempt 标 discarded）。', () => post('/__rec/new-match', { mode: 'same' }, (j) => `重开当前 seed ${j.seed}：attempt ${j.attempt}`))}>
+          重开当前 seed
+        </button>
+      </div>
+      <div class="testconsole__row">⟲ 回合回退：
+        ${rounds.length ? rounds.map((c) => html`<button type="button" style="pointer-events:auto" disabled=${busy || !L.canRollback}
+          title=${c.round === L.round ? '回到当前回合开始（机变前/休整期）' : `回到第 ${c.round} 回合开始`}
+          onClick=${() => confirmDo(`回到第 ${c.round} 回合开始？第 ${c.round} 回合之后的当前分支会标 discarded。`, () => post('/__rec/rollback', { round: c.round }, (j) => `已回到 R${j.round}（${j.phase}），分支 ${j.branch}；重放 ${j.replayMs} ms，digest 一致`))}>
+          R${c.round}${c.round === L.round ? '·当前' : ''}${c.phase === 'SP_DRAFT' ? '·机变前' : ''}
+        </button>`) : html`<span class="t-dim">还没有 checkpoint（先打完第 1 回合的准备阶段）</span>`}
+        ${L && !L.canRollback ? html`<span class="t-dim">（回到休整期/机变阶段才可回退）</span>` : null}
+      </div>
+      <div class="testconsole__row">
+        <button type="button" style="pointer-events:auto" onClick=${() => { setShowResume(!showResume); setTick((x) => x + 1); }}>
+          ${showResume ? '▲ 收起旧 attempt' : '▼ 从旧 attempt 的回合续跑'}
+        </button>
+        ${status?.player ? html`<span class="t-dim">玩家 ${status.player}</span>` : null}
+      </div>
+      ${showResume ? html`<div data-testid="recorder-dock-attempts" style="pointer-events:auto;max-height:190px;overflow:auto">
+        <div class="t-dim">seed ${wantSeed || '-'} 的 attempt（点回合按钮 = 从该 attempt 的该回合 checkpoint 重放续跑，新开一个 attempt）：</div>
+        ${oldAttempts.length ? oldAttempts.map((a) => html`<div class="testconsole__row" style="pointer-events:auto">
+          <b>attempt-${String(a.attempt).padStart(3, '0')}</b>
+          <span class="t-dim">seed ${a.seed}${a.player ? ` · ${a.player}` : ''} · ${a.status || ''}${a.discarded ? ' · 旧' : ''}${a.outcome?.victory === true ? ' · 胜' : a.outcome?.reason ? ` · ${a.outcome.reason}` : ''}</span>
+          ${(a.rounds || []).map((r) => html`<button type="button" style="pointer-events:auto" disabled=${busy}
+            title=${`从 attempt ${a.attempt} 的第 ${r.round} 回合（${r.phase}）重启：服务端重放该 attempt 的已确认前缀并校验 checkpoint`}
+            onClick=${() => confirmDo(`从 attempt-${String(a.attempt).padStart(3, '0')} 的第 ${r.round} 回合重新开始？当前对局会被结束，新的一局会从该回合的 ${r.phase} 继续。`, () => post('/__rec/resume', { attempt: a.attempt, round: r.round }, (j) => `已从 attempt-${String(a.attempt).padStart(3, '0')} R${j.round} 续跑：新 attempt ${j.attempt}，seed ${j.seed}`))}>
+            R${r.round}${r.phase === 'SP_DRAFT' ? '·机变前' : ''}
+          </button>`)}
+        </div>`) : html`<div class="testconsole__row t-dim">这个 seed 还没有旧 attempt（开过一局后这里会出现）。</div>`}
+      </div>` : null}
+      ${msg ? html`<div class="testconsole__row"><span class="t-dim">${msg}</span></div>` : null}
+    </div>` : null}
+  </aside>`;
+}
+
 // ---- layout lab dock ----------------------------------------------------------------------------------------
 // tools/ai/rl/layout-lab.mjs (the 「布局采集台」): a host dock of the same kind as the classic test console —
 // the same .testconsole / __tab / __body / __head classes, the same field-panel home, drag by the header,

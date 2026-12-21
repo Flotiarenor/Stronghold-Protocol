@@ -140,6 +140,64 @@ function readLastAttemptInfo(outDir) {
   } catch { return null; }
 }
 
+// ---- attempt 列表（给游戏内 dock 的「从旧 attempt 的某回合续跑」） --------------------------------------------
+// 读 <out>/attempts 的 manifest + JSONL 里的 checkpoint 行；按文件 mtime+size 缓存解析结果，避免每次轮询都读大文件。
+const ATTEMPT_LIST_CACHE = new Map();
+function parseCheckpointRounds(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  const lines = text.split('\n');
+  const seen = new Set();
+  const rounds = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line || !line.includes('"kind":"checkpoint"')) continue;
+    let r;
+    try { r = JSON.parse(line); } catch { continue; }
+    if (!r || r.kind !== 'checkpoint' || r.discarded || !r.digest) continue;
+    if (r.phase !== 'PREP' && r.phase !== 'SP_DRAFT') continue;
+    if (typeof r.round !== 'number' || seen.has(r.round)) continue;
+    seen.add(r.round);
+    rounds.push({ round: r.round, phase: r.phase, at: r.at ?? null, branch: r.branch ?? null, digest: String(r.digest).slice(0, 12) });
+  }
+  return rounds.sort((a, b) => a.round - b.round);
+}
+function listAttempts(outDir) {
+  const dir = path.join(outDir, 'attempts');
+  let names;
+  try { names = fs.readdirSync(dir).filter((n) => /^attempt-\d+\.manifest\.json$/.test(n)); } catch { return []; }
+  const out = [];
+  for (const name of names) {
+    let man;
+    try { man = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')); } catch { continue; }
+    const attempt = Number(man.attempt);
+    if (!Number.isInteger(attempt) || attempt < 1) continue;
+    const jf = path.join(dir, `attempt-${String(attempt).padStart(3, '0')}.jsonl`);
+    let rounds = [];
+    try {
+      const st = fs.statSync(jf);
+      const key = `${jf}|${st.mtimeMs}|${st.size}`;
+      let cached = ATTEMPT_LIST_CACHE.get(key);
+      if (!cached) {
+        cached = parseCheckpointRounds(jf);
+        if (ATTEMPT_LIST_CACHE.size > 400) ATTEMPT_LIST_CACHE.clear();
+        ATTEMPT_LIST_CACHE.set(key, cached);
+      }
+      rounds = cached;
+    } catch { /* 没有 JSONL 或读不到：仍列出 attempt，只是没有可续跑回合 */ }
+    const o = man.outcome || {};
+    out.push({
+      attempt, seed: Number(man.seed) >>> 0, player: man.player ?? null, playerId: man.playerId ?? null,
+      playerName: man.playerName ?? null, version: man.version ?? null, status: man.status ?? null,
+      discarded: !!man.discarded, supersededBy: man.supersededBy ?? null,
+      startedAt: man.startedAt ?? null, endedAt: man.endedAt ?? null,
+      outcome: { victory: o.victory ?? null, roundsPassed: o.roundsPassed ?? null, reason: o.reason ?? null },
+      resumedFrom: man.resume ? { fromAttempt: man.resume.fromAttempt ?? null, round: man.resume.round ?? null } : null,
+      rounds,
+    });
+  }
+  return out.sort((a, b) => b.attempt - a.attempt);
+}
+
 function controlPageHtml() {
   try { return fs.readFileSync(CONTROL_HTML, 'utf8'); }
   catch { return '<!doctype html><meta charset="utf-8"><body>控制页文件缺失: browser-recorder-control.html</body>'; }
@@ -324,6 +382,7 @@ export async function startBrowserRecorder(opts = {}) {
   // 本次对局的 seed 由这里决定：startMatch 之前算出 activeSeed；seedFn 只返回它。
   let activeSeed = baseSeed;
   let pendingSeed = null;
+  let pendingResume = null; // { attempt, round }：下一次 startMatch 由 worker 做 checkpoint 续跑（/__rec/resume）
   let rotateIndex = seedOrder.indexOf(baseSeed);
   let firstStart = true;
   const roomsDir = path.join(outDir, 'rooms');
@@ -338,7 +397,7 @@ export async function startBrowserRecorder(opts = {}) {
 
   const origStartMatch = srv.lobby.startMatch.bind(srv.lobby);
   srv.lobby.startMatch = function startMatchWithSeed(room, key) {
-    const prev = { baseSeed, activeSeed, pendingSeed, rotateIndex, firstStart };
+    const prev = { baseSeed, activeSeed, pendingSeed, rotateIndex, firstStart, pendingResume };
     let s;
     if (pendingSeed != null) {
       s = pendingSeed; pendingSeed = null; baseSeed = s;
@@ -351,19 +410,23 @@ export async function startBrowserRecorder(opts = {}) {
     }
     firstStart = false;
     activeSeed = s;
+    const resumeForStart = pendingResume;
+    pendingResume = null;
     let wrote = false;
     try {
       fs.mkdirSync(roomsDir, { recursive: true });
       fs.writeFileSync(roomMapPath(room.code), JSON.stringify({
         schema: 'sp-browser-room/1', roomCode: room.code, player: profile.player, playerSource: 'launcher', seed: s, outDir, at: Date.now(),
+        ...(resumeForStart ? { resume: resumeForStart } : {}),
       }, null, 2));
       wrote = true;
     } catch { /* 映射写失败时 worker 退回 env 里的 SP_REC_PLAYER */ }
     let res;
     try { res = origStartMatch(room, key); }
-    catch (e) { baseSeed = prev.baseSeed; activeSeed = prev.activeSeed; pendingSeed = prev.pendingSeed; rotateIndex = prev.rotateIndex; firstStart = prev.firstStart; throw e; }
+    catch (e) { baseSeed = prev.baseSeed; activeSeed = prev.activeSeed; pendingSeed = prev.pendingSeed; rotateIndex = prev.rotateIndex; firstStart = prev.firstStart; pendingResume = resumeForStart; throw e; }
     if (res && typeof res === 'object' && res.error) {
       baseSeed = prev.baseSeed; activeSeed = prev.activeSeed; pendingSeed = prev.pendingSeed; rotateIndex = prev.rotateIndex; firstStart = prev.firstStart;
+      pendingResume = resumeForStart;
       if (wrote) { try { fs.rmSync(roomMapPath(room.code), { force: true }); } catch { /* ignore */ } }
     }
     return res;
@@ -451,8 +514,14 @@ export async function startBrowserRecorder(opts = {}) {
       target = baseSeed;
       pendingSeed = target;
     }
+    pendingResume = null; // 换 seed/重开 = 从 R1 新建，不接续跑
+    return kickNextStart(target);
+  }
+
+  /** 结束当前对局（若有）并在同一房间立刻开下一局；seed 由调用者放进 pendingSeed/pendingResume。 */
+  async function kickNextStart(target) {
     const room = roomOfHuman();
-    if (!room) return { error: 'NO_ROOM', detail: '请先在游戏页创建房间：同盟 → 终极 → 1 个座位（不加 AI）→ 开始，然后再点重开/换 seed' };
+    if (!room) { pendingResume = null; return { error: 'NO_ROOM', detail: '请先在游戏页创建房间：同盟 → 终极 → 1 个座位（不加 AI）→ 开始，然后再点重开/换 seed' }; }
     if (room.match && !room.match.ended) {
       const m = room.match;
       try {
@@ -462,16 +531,16 @@ export async function startBrowserRecorder(opts = {}) {
       } catch { /* 下面按 room.match 是否清掉判断 */ }
       const t0 = Date.now();
       while (room.match && room.match === m && Date.now() - t0 < 6000) await sleep(30);
-      if (room.match) return { error: 'WRONG_PHASE', detail: 'old match did not end in time; try again or refresh the game tab' };
+      if (room.match) { pendingResume = null; return { error: 'WRONG_PHASE', detail: 'old match did not end in time; try again or refresh the game tab' }; }
       await sleep(40); // 让 onMatchEnd 的 setImmediate dispose 跑完
     }
     const session = srv.registry.byId(room.hostId);
-    if (!session) return { error: 'NO_SESSION', detail: 'host session not found（游戏标签页是否已关闭/断线？刷新游戏页再试）' };
-    pendingSeed = target;
+    if (!session) { pendingResume = null; return { error: 'NO_SESSION', detail: 'host session not found（游戏标签页是否已关闭/断线？刷新游戏页再试）' }; }
+    if (target != null) pendingSeed = target;
     let res;
     try { res = srv.lobby.start(session); }
-    catch (e) { return { error: 'INTERNAL', detail: String((e && e.message) || e) }; }
-    if (res && res.error) return res;
+    catch (e) { pendingResume = null; return { error: 'INTERNAL', detail: String((e && e.message) || e) }; }
+    if (res && res.error) { pendingResume = null; return res; }
     let info = null;
     for (let i = 0; i < 240; i++) {
       await sleep(25);
@@ -483,7 +552,34 @@ export async function startBrowserRecorder(opts = {}) {
     return {
       ok: true, seed: activeSeed, attempt: info?.attempt ?? null, round: info?.round ?? null, phase: info?.phase ?? null,
       player: info?.player ?? profile.player, roomCode: room.code, branch: info?.branch ?? null,
+      resumedFrom: info?.resumedFrom ?? null,
     };
+  }
+
+  /**
+   * 从旧 attempt 的某回合 checkpoint 续跑：先跑与 CLI --resume-attempt 相同的只读 preflight（独立子进程重放 + 校验），
+   * 通过后把 { attempt, round } 放进本次 startMatch 的房间映射（worker 读它做 _startResume，写新 attempt 并重放前缀）。
+   */
+  async function resumeAttemptRuntime(attemptArg, roundArg) {
+    const attempt = Number(attemptArg);
+    const round = Number(roundArg);
+    if (!(Number.isInteger(attempt) && attempt >= 1 && Number.isInteger(round) && round >= 1)) {
+      return { error: 'BAD_TARGET', detail: 'attempt/round must be positive integers' };
+    }
+    let pre;
+    try { pre = runResumePreflight(outDir, attempt, round); }
+    catch (e) { return { error: 'RESUME_FAILED', detail: String((e && e.message) || e).slice(0, 600) }; }
+    if (!pre || pre.ok !== true) return { error: 'RESUME_FAILED', detail: 'resume preflight failed' };
+    const oldSeed = (Number(pre.seed) >>> 0) || 1;
+    pendingSeed = oldSeed;
+    pendingResume = { attempt, round };
+    let res;
+    try { res = await kickNextStart(oldSeed); }
+    catch (e) { pendingResume = null; return { error: 'INTERNAL', detail: String((e && e.message) || e) }; }
+    if (res && res.ok) {
+      res.resumedFrom = { attempt, round, phase: pre.phase, matchedBy: pre.matchedBy, legacyCheckpoint: pre.legacyCheckpoint, prefixSteps: pre.prefixSteps, nextAttempt: pre.nextAttempt };
+    }
+    return res;
   }
 
   const callMatch = async (method, args) => {
@@ -583,6 +679,27 @@ export async function startBrowserRecorder(opts = {}) {
             sendJson(res, r.error ? 400 : 200, r);
             return;
           }
+          // 旧 attempt 列表（含每个 attempt 未丢弃的 checkpoint 回合）→ 游戏内 dock 的「从旧 attempt 续跑」。
+          if (pathname === '/__rec/attempts' && req.method === 'GET') {
+            let attempts = [];
+            try { attempts = listAttempts(outDir); } catch { attempts = []; }
+            const want = query && query.get('seed');
+            if (want != null && /^\d+$/.test(want.trim())) {
+              const s = Number(want.trim()) >>> 0;
+              attempts = attempts.filter((a) => a.seed === s);
+            }
+            sendJson(res, 200, { ok: true, outDir, seed: activeSeed, attempts });
+            return;
+          }
+          // 从旧 attempt 的某回合续跑：先 preflight 再 abandon 当前局 → lobby.start（房间映射带 resume → worker 重放前缀/新 attempt）。
+          if (pathname === '/__rec/resume' && req.method === 'POST') {
+            let body;
+            try { body = JSON.parse((await readBody(req)) || '{}'); }
+            catch { sendJson(res, 400, { error: 'BAD_MSG', detail: 'invalid JSON body' }); return; }
+            const r = await resumeAttemptRuntime(body && body.attempt, body && body.round);
+            sendJson(res, 200, r);
+            return;
+          }
           // 重开当前 seed / 换 seed / 输了直接开新局：body {mode:'same'|'next'} 或 {seed:N}。立即开始新 attempt。
           if ((pathname === '/__rec/new-match' || pathname === '/__rec/restart') && req.method === 'POST') {
             let body;
@@ -633,6 +750,7 @@ export async function startBrowserRecorder(opts = {}) {
     info: (method) => callMatch(method, []), liveRoom, roomOfHuman, resume: resumeInfo,
     player: () => profile.player, setPlayer, selectSeed, newMatch: startNewMatch, roomMapPath,
     rotation, seedOrder: [...seedOrder], host, allowAnySeed,
+    resumeAttempt: resumeAttemptRuntime, attempts: () => listAttempts(outDir),
   };
   // 关闭时收尾：version host 被 terminate 后 worker 里的 facade.dispose 不保证执行，这里把 running 的 manifest 标 aborted。
   const origClose = srv.close.bind(srv);

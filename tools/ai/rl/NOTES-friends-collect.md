@@ -223,3 +223,66 @@ node tools/ai/rl/browser-recorder-resume.selftest.mjs     # resume selftest（�
 
 撤销远程版：把上述新文件/新目录删掉，把 `browser-recorder.mjs` / `browser-recorder-match.mjs` 恢复到增补前版本即可；
 `server/**`、`public/**`、其他 lane 的数据从未被改。
+
+## 9. 游戏内悬浮「采集台」dock（2026-12 增补 2）
+
+玩家不再需要开 `/__rec/` 页面或回命令行：**开局后游戏里直接有一个悬浮 dock**。`/__rec/` 页面保留（备用）。
+
+- **文件**：`public/js/ui/testConsole.js` 新增导出 `RecorderDock`（与 `LayoutLabDock` 同风格：复用 `.testconsole` /
+  `__tab` / `__body` / `__head` 样式、`dockHome`/`clampDock`/`readDockPos` 那套默认位置与拖拽、pointer-events 穿透）；`public/js/screens/game.js`
+  导入并在 `pub?.recorder === true` 时渲染 `<${RecorderDock} />`。`RecorderDock` 自己再以 `pub?.recorder === true` 为显示条件
+  （普通对局 / 非录制对局不显示、不轮询）。**注意**：它被放在原有的 `!hasResult && mode !== 'result'` 条件之外——
+  结算/失败画面（`m.public.phase === RESULT`，路由仍是 game）也显示，朋友输了以后可以直接在 dock 里重开/换 seed/从旧 attempt 续跑。
+  若离开了 game 屏（回到房间/大厅）dock 会卸载；此时用 `/__rec/` 页面或让游戏重新到 game 屏即可。
+- **样子/交互**：收起是一个小按钮「采集」（`data-testid="recorder-dock"`）；点开是半透明测试台样式的卡片（标题「采集台」+ 测试 mark +
+  状态摘要）；可按住标题栏或「采集」按钮拖动；位置记在 `localStorage['sp.recorderDockPos']`，开合状态在
+  `localStorage['sp.recorderDockOpen']`（与 LayoutLab 的 key 分开）；右键「采集」按钮 = 复位；Escape 收起。默认家与
+  LayoutLabDock 相同（测试台右侧、顶栏下、手牌上；≤720px 变顶部 sheet）。`pointer-events` 只让按钮/输入框/下拉/旧 attempt 列表区域可点，
+  其余穿透到游戏（棋盘/准备/手牌照常可点）。
+- **能做什么**（全部相对同源根路径 fetch，不依赖 127.0.0.1，不需要 `/__rec/` 页面）：
+  - 顶部状态：`seed · attempt · 第 R 回合 · phase · 分支 · 步骤`（来自 `/__rec/status.live`）；无进行中对局时显示上一个 attempt。
+  - **seed**：数字输入框 + 可打种子清单下拉（`已打/未打`、复奏结果）；「用这个 seed 开新局」→ `POST /__rec/new-match {seed}`。
+  - **重开当前 seed** → `POST /__rec/new-match {mode:'same'}`。
+  - **回合回退**：按 `status.live.rounds` 列出 R1..Rn 按钮（当前回合标「当前」、机变回合标「机变前」）→ `POST /__rec/rollback {round}`；
+    只在 PREP/SP_DRAFT 可用（否则按钮 disabled，提示等回到休整期）。
+  - **从旧 attempt 的某回合续跑**：点「从旧 attempt 的回合续跑」展开；按当前 seed（输入框里的 seed）从
+    `GET /__rec/attempts` 过滤出旧 attempt（编号、seed、玩家、status、是否旧/胜负），每个 attempt 列出其未丢弃 checkpoint 回合的按钮
+    （`R7` 等）；点按钮 → `POST /__rec/resume {attempt, round}`。确认后服务端：同 CLI `--resume-attempt/--round` 的只读 preflight
+    （独立子进程重放到目标边界 + digest/checkpoint 比对）→ 结束当前对局（若有，`recAbandon`）→ 用它记录的 seed 与「房间映射里带
+    `resume:{attempt,round}`」立刻 `lobby.start` → worker 的录制外观在 `_startResume` 里重放旧 attempt 的保留前缀到目标回合，
+    写成一个**新 attempt**（旧 attempt 保留并标 discarded/resumedBy），浏览器收到新局帧继续打。旧 attempt 可以是已 discarded 的、
+    已结束的、甚至另一个 seed 的（新局使用旧 attempt 的 seed；dock 的 seed 输入会跟着刷新）。
+  - 错误显示在 dock 底部消息里（如 `RESUME_FAILED: no retained checkpoint for round 99` / `NO_ROOM`）。
+- **新增/扩展的后端**（都在 `tools/ai/rl`，不改 server）：
+  - `GET /__rec/attempts[?seed=N]`：读 `<out>/attempts` 的 manifest + JSONL 中 `kind:"checkpoint"` 且未 discarded 的行，返回
+    `{ok, outDir, seed, attempts:[{attempt, seed, player, status, discarded, supersededBy, outcome, rounds:[{round, phase, at, branch, digest?}]}]}`；
+    解析结果按文件 `mtime+size` 缓存，避免 dock 轮询读大文件。
+  - `POST /__rec/resume {attempt, round}`：`runResumePreflight`（同一个 `browser-recorder-resume-check.mjs` 子进程）→ 设 pendingSeed=旧 seed、
+    pendingResume；`startMatch` wrapper 把它写进 `out/rooms/<code>.json` 的 `resume`；worker `browser-recorder-match.mjs` 的构造函数优先读
+    房间映射里的 `resume`（否则才是 CLI 环境变量 `SP_REC_RESUME_*`）并调用 `_startResume(..., { runtime:true })`；runtime 失败不会把
+    进程的 env-resume 状态标 failed（之后的普通新局仍可用），CLI 续跑行为不变。`recInfo`/manifest 照旧带 `resumedFrom`/`resume`。
+  - `status`/`new-match`/`seed`/`player`/`rollback`/`attempts` 均为同源路由，远程 `--host ::` 下一样可用。
+- **验证**：`node tools/ai/rl/browser-recorder-dock.selftest.mjs` → `DOCK SELFTEST OK`（failures=0，产物
+  `out/browser-recorder-dock-selftest/`）：
+  - 客户端收到的 `m.public.recorder === true`（dock 显示条件）。
+  - seed 1010 打到 R2（attempt-001）；`GET /__rec/attempts` 列出 attempt-001 且 rounds = `[1(PREP), 2(PREP)]`。
+  - `POST /__rec/new-match {seed:1014}` → attempt-002 seed 1014；attempt-001 仍在列表且 `discarded:true`、rounds 仍有 `[1,2]`。
+  - `POST /__rec/resume {attempt:1, round:1}` → attempt-003 seed 1010、R1 PREP、`resumedFrom` 正确、manifest.resume.fromAttempt=1/round=1、
+    旧 attempt-001 `resumedBy:3`；客户端收到新局帧（private band_bonus）并继续玩到 R2（attempt-003 的 rounds 变 `[1,2]`）。
+  - `POST /__rec/resume {attempt:1, round:2}` → attempt-004 seed 1010、R2 PREP；旧 attempt-001 R1 被再次续跑也通过。
+  - `POST /__rec/resume {attempt:1, round:99}` → `RESUME_FAILED`（no retained checkpoint for round 99），live 仍 attempt-004，
+    不产生 attempt-005。
+  - 同时 `node --test test/client-static.test.js`（867 tests）通过；旧 `browser-recorder.selftest`、`browser-recorder-friends.selftest`、
+    `browser-recorder-digest.selftest`、`browser-recorder-resume.selftest` 全部仍通过。
+- **限制**：
+  - dock 是开发者/采集工具，文案是硬编码中文并带 `i18n-ignore`（不走 t() 的玩家界面本地化）。
+  - **没有真实 Chrome 的 UI 自动化**：只验证了 `test/client-static.test.js` 静态约束 + ws 协议层（dock 依赖的 status/attempts/new-match/
+    rollback/resume 全部走通）；Preact 渲染/点击/拖拽实际效果未在浏览器里自动驱动。若 dock 不出现，先确认 `m.public.recorder === true`
+    且游戏在 `GameScreen`；若点了重开/续跑游戏页没有切到新局，刷新游戏标签页。
+  - `POST /__rec/resume` 的 preflight 在启动器进程里用 `spawnSync` 跑（旧 attempt 越长越慢，约 1–3 s），期间启动器事件循环被阻塞，
+    dock/status 轮询会停顿一下；worker 里还会再重放一次（再约 1–2 s），所以点击到新局出现有几秒延迟。preflight 失败则不动 live。
+  - 续跑只接受该 attempt 中**未丢弃**、带 state/digest 的 checkpoint 回合（PREP / SP_DRAFT），且保留前缀不能含 `g.autoplay/g.leave/g.test`；
+    与 CLI 版同一套 `inspectResumeSource`/`prepareResumeAttempt` 规则。续跑旧 attempt 会新建一个 attempt（不是同 attempt 的分支回退）；
+    同 attempt 内的回合回退仍用 `/__rec/rollback`。
+  - `/__rec/attempts` 列出的是**当前实例 outDir** 的 attempt（多朋友多实例各自目录，互不可见；一个实例内换过昵称也都在同目录）。
+  - dock 里没有昵称编辑（沿用 `/__rec/` 页面或 URL `?player=` 设置）；换 seed/重开/续跑失败时旧对局尽量保留。

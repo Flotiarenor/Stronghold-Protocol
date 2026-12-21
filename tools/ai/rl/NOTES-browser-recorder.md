@@ -16,6 +16,13 @@
 > `--seed` 单独给出时仍是旧的固定 seed 行为。**远程启动、朋友操作、种子分配、数据布局、自测与网络限制见
 > `NOTES-friends-collect.md`**（本文件以下 §1–§8 仍适用于单机固定 seed 用法；其中默认输出目录的旧说法在有 `--player` 时以
 > 新文档为准：`players/<player>/`）。
+>
+> **2026-12 再增补：游戏内悬浮「采集台」dock。** `public/js/ui/testConsole.js` 新增导出 `RecorderDock`，`public/js/screens/game.js`
+> 在 `m.public.recorder === true` 时渲染（含 RESULT 结算画面；普通对局不显示）。dock 可拖动/位置记忆/穿透，直接同源相对
+> fetch `/__rec/status`、`/__rec/attempts`、`/__rec/rollback`、`/__rec/new-match`、`/__rec/resume`：选/输入 seed 开新局、
+> 重开当前 seed、回合回退、列出旧 attempt 的各回合并从该 checkpoint 续跑（新增运行中 resume：房间映射里带 `resume`，worker
+> 的 `_startResume` 以 runtime 模式执行，不改 CLI 的 `--resume-attempt` 行为），显示 seed/attempt/round/phase/分支/步骤。
+> 说明与自测见 `NOTES-friends-collect.md` §9；协议级验证 `node tools/ai/rl/browser-recorder-dock.selftest.mjs`。
 
 ## 0. 结论先行
 
