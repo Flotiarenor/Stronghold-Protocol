@@ -41,7 +41,7 @@ import { SessionRuntime, FACADE_GETTERS, installFacade } from './lab/session.mjs
 import { skipAvailability, skipNormalBattle } from './lab/battle.mjs';
 import { publicAiLab } from './lab/control.mjs';
 import { summarizeResult } from './lab/result.mjs';
-import { AI_ARM_DEFAULT, AI_BAND, AI_ROOM, aiData, aiModeOf, buildAiOpponent, aiPolicyLabel, snapBoard, boardKeys } from './lab/ai-arm.mjs';
+import { AI_ARM_DEFAULT, AI_BAND, AI_ROOM, AI_FOCUS_DEFAULT, AI_STRATEGY_DEFAULT, aiData, aiModeOf, buildAiOpponent, aiPolicyLabel, snapBoard, boardKeys } from './lab/ai-arm.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -78,8 +78,12 @@ export class Match {
     this._entries = Array.isArray(q.entries) ? q.entries.filter((e) => e && Number.isFinite(Number(e.seed)) && Number.isFinite(Number(e.round))) : [];
     if (!this._entries.length) throw new Error(`layout-lab ai-queue: no entries in ${QUEUE_FILE}`);
     this._arm = String(q.arm || AI_ARM_DEFAULT);
-    this._queueMeta = { schema: q.schema ?? null, source: q.source ?? 'ai', arm: this._arm, policy: q.policy ?? null, band: q.band ?? AI_BAND,
-      ranking: q.ranking ?? null, version: q.version ?? null, seedsRun: q.seedsRun ?? null, roundsTotal: q.roundsTotal ?? null };
+    // 莱塔尼亚线: the queue file says which plan focus its AI played with ('lethaniaShip' = 莱塔尼亚; absent/null = the
+    // old legacy heuristic, non-莱塔尼亚). Every entry of a file carries the same focus the generator used.
+    this._focus = q.focus !== undefined ? q.focus : null;
+    this._strategyKind = q.strategy ?? (this._focus ? (this._focus === AI_FOCUS_DEFAULT ? AI_STRATEGY_DEFAULT : this._focus) : 'auto');
+    this._queueMeta = { schema: q.schema ?? null, source: q.source ?? 'ai', arm: this._arm, focus: this._focus, strategy: this._strategyKind, policy: q.policy ?? null, band: q.band ?? AI_BAND,
+      ranking: q.ranking ?? null, version: q.version ?? null, seedsRun: q.seedsRun ?? null, roundsTotal: q.roundsTotal ?? null, lethaniaStats: q.lethaniaStats ?? null };
     this._inner = null;
     this._sched = null;
     this._started = false;
@@ -102,7 +106,9 @@ export class Match {
   _queueRef(entry, index) {
     return { file: path.relative(ROOT, QUEUE_FILE).replace(/\\/g, '/'), schema: this._lab.schema, id: entry.id ?? null, rank: entry.rank ?? index + 1,
       index, position: index + 1, total: this._entries.length, seed: entry.seed, round: entry.round,
-      source: 'ai', arm: entry.arm || this._arm, policy: entry.policy ?? aiPolicyLabel(entry.arm || this._arm),
+      source: 'ai', arm: entry.arm || this._arm,
+      focus: entry.focus !== undefined ? entry.focus : this._focus, strategy: entry.strategy ?? this._strategyKind,
+      policy: entry.policy ?? aiPolicyLabel(entry.arm || this._arm, entry.focus !== undefined ? entry.focus : this._focus),
       aiLeaks: entry.aiLeaks ?? null, aiFight: entry.aiFight ?? null, why: entry.why ?? null };
   }
 
@@ -145,9 +151,10 @@ export class Match {
     const seed = Number(entry.seed);
     const round = Number(entry.round);
     const arm = String(entry.arm || this._arm || AI_ARM_DEFAULT);
+    const focus = entry.focus !== undefined ? entry.focus : this._focus;   // 'lethaniaShip' (莱塔尼亚线) | null (legacy heuristic)
     const data = aiData();
     const { mode, modeId, difficulty } = aiModeOf(data);
-    const { strategy } = buildAiOpponent(arm);
+    const { strategy } = buildAiOpponent(arm, { focus });
     // fixed virtual clock start: the state digest covers deadline; every replay of the entry must hash the same numbers
     const sched = new PacedScheduler({ start: 1000000, instantCombat: true });
     const self = this;
@@ -253,7 +260,7 @@ export class Match {
       this._appendLine({ kind: 'handover', ts: now(), digest: snap.digest, digestOk, ms, queue: this._queueRef(entry, index), round,
         boardPreset: this._lab.boardPreset,
         benchmark: { aiLeaks: entry.aiLeaks ?? null, aiFight: entry.aiFight ?? null, ai: entry.ai ? { lpAfter: entry.ai.lpAfter ?? null, funds: entry.ai.funds ?? null, level: entry.ai.level ?? null, owned: entry.ai.owned ?? null, deploy: entry.ai.deploy ?? null, bandId: entry.ai.bandId ?? null } : null },
-        replay: { arm, botStrategyId: strategy.id ?? null, band: aiBand, readySwallowedAtRound: round } });
+        replay: { arm, focus: focus ?? null, botStrategyId: strategy.id ?? null, band: aiBand, readySwallowedAtRound: round } });
       return { ok: true, round, phase: inner.phase, digest: snap.digest, digestOk, matchedBy: digestOk === false ? null : 'digest', resumedAt, ms, entry: entry.id, position: index + 1, total: this._entries.length };
     } catch (e) {
       if (!built) { try { inner.dispose(); } catch { /* ignore */ } try { sched.dispose(); } catch { /* ignore */ } }
@@ -402,7 +409,9 @@ export class Match {
     const awaiting = !!inner && !!entry && inner === this._inner && !this._exhausted && this._lab.awaiting === true && inner.phase === PHASE.PREP && inner.round === entry.round && !inner.ended && !ps?.ready && !this._lab.pending;
     const p = this._lab.pending;
     return {
-      ok: true, schema: this._lab.schema, mode: 'ai-queue', seed: entry ? entry.seed : 0, arm: entry ? (entry.arm || this._arm) : this._arm, policy: entry?.policy ?? this._queueMeta?.policy ?? null, band: ps?.bandId ?? null,
+      ok: true, schema: this._lab.schema, mode: 'ai-queue', seed: entry ? entry.seed : 0, arm: entry ? (entry.arm || this._arm) : this._arm,
+      focus: entry ? (entry.focus !== undefined ? entry.focus : this._focus) : this._focus, strategy: this._strategyKind,
+      policy: entry?.policy ?? this._queueMeta?.policy ?? null, band: ps?.bandId ?? null,
       round: inner ? inner.round : (entry ? entry.round : 0), phase: inner ? inner.phase : null,
       ended: !!this._exhausted, matchEnded: inner ? !!inner.ended : false,
       ready: !!ps?.ready, alive: !!ps?.alive, lp: ps ? ps.lp : null, funds: ps ? ps.funds : null,

@@ -151,6 +151,17 @@ async function main() {
   // the queue itself: AI-leaks ranking, every entry is an AI state
   assert.equal(queue.source, 'ai'); assert.ok(E.every((e) => e.source === 'ai' && Number.isFinite(e.aiLeaks) && e.aiLeaks > 0 && e.ai && Array.isArray(e.ai.board)), 'every entry is an AI state with aiLeaks > 0 and a board');
   for (let i = 1; i < E.length; i++) assert.ok(E[i - 1].aiLeaks >= E[i].aiLeaks, 'queue is ordered by AI leaks desc');
+  // 莱塔尼亚线: the default queue is the AI with its plan focus forced to lethaniaShip (not the legacy heuristic focus)
+  assert.equal(queue.focus, 'lethaniaShip', 'queue.focus = lethaniaShip (the 莱塔尼亚 line)');
+  assert.equal(queue.strategy, 'lethania', 'queue.strategy = lethania');
+  assert.ok(E.every((e) => (e.focus !== undefined ? e.focus : queue.focus) === 'lethaniaShip'), 'every entry was generated with focus lethaniaShip');
+  assert.ok(E.every((e) => e.ai && e.ai.lethania && e.ai.lethania.focus === 'lethaniaShip'), 'every entry records the plan focus lethaniaShip at its ready-time snapshot');
+  assert.ok(E.every((e) => e.ai.lethania.lethaniaDeploy >= 1), 'every queued AI board fields at least one 莱塔尼亚 operator');
+  assert.ok(e0.ai.lethania.lethaniaDeploy >= 3 && e0.ai.lethania.lethaniaTier >= 1, `the first entry's ready-time board is a 莱塔尼亚 board (deploy ${e0.ai.lethania.lethaniaDeploy}/${e0.ai.lethania.deployChess}, tier ${e0.ai.lethania.lethaniaTier})`);
+  const qs = queue.lethaniaStats;
+  assert.ok(qs && qs.roundsWithFocusLethania === qs.rounds, 'lethaniaStats: the plan focus was lethaniaShip in every round');
+  assert.ok(qs.purchases && qs.purchases.lethaniaShareOfChess >= 0.2, 'lethaniaStats: a real share of the bought chess are 莱塔尼亚 members');
+  log(`    line: focus=${queue.focus} strategy=${queue.strategy} arm=${queue.arm} · record ${queue.lethaniaStats?.matches?.filter((m) => m.victory).length ?? '?'}/${queue.seedsRun} wins · 莱塔尼亚 evidence: plan focus ${qs.roundsWithFocusLethania}/${qs.rounds} rounds, owned share avg ${qs.avgLethaniaOwnedShare}, deployed share avg ${qs.avgLethaniaDeployShare}, bought ${qs.purchases.lethaniaChess}/${qs.purchases.chess} chess (${Math.round(qs.purchases.lethaniaShareOfChess * 100)}%), active ${qs.roundsWithLethaniaActive} rounds, tier>=2 ${qs.roundsWithLethaniaTierAtLeast2}`);
   const srv = await startLauncher(['--ai-queue'], OUT);
   log(`    launcher up on ${srv.base}`);
   const c = await connectAndStart(srv.port);
@@ -166,6 +177,10 @@ async function main() {
   assert.equal(L.queue.arm, e0.arm || queue.arm);
   assert.equal(L.queue.total, E.length); assert.equal(L.queue.position, 1);
   assert.equal(L.queue.aiLeaks, e0.aiLeaks, 'queue shows the AI\'s recorded leaks');
+  assert.equal(L.focus, 'lethaniaShip', 'labInfo.focus = the 莱塔尼亚 line');
+  assert.equal(L.strategy, 'lethania', 'labInfo.strategy = lethania');
+  assert.equal(L.queue.focus, 'lethaniaShip', 'labInfo.queue.focus = lethaniaShip');
+  assert.equal(L.queue.strategy, 'lethania', 'labInfo.queue.strategy = lethania');
   assert.equal(L.test.on, true, 'inner match runs as a test room');
   assert.equal(L.skip.available, 0);
   const priv1 = await waitFor(() => { const p = latestPrivate(c); return p && p.playerId === c.id && p.board !== undefined ? p : null; }, 'm.private of entry 1');
@@ -174,6 +189,13 @@ async function main() {
   assert.deepEqual(privateBoardKeys(priv1), entryBoardKeys(e0), 'the browser board equals the AI\'s recorded board for that round (pre-placed)');
   assert.equal(priv1.ready, false, 'handed over before Ready');
   assert.equal(L.queue.boardPreset.pieces, e0.ai.board.length);
+  // the replayed board must be the 莱塔尼亚 board of the record: count deployed chess whose bonds include lethaniaShip
+  const lethaniaBondOf = (id) => (VERSION_DATA.chess?.[id]?.bonds || []).includes('lethaniaShip');
+  const boardLethania = (priv1.board || []).filter((p) => p && p.kind === 'chess' && lethaniaBondOf(p.id));
+  const boardChessN = (priv1.board || []).filter((p) => p && p.kind === 'chess').length;
+  assert.equal(boardLethania.length, e0.ai.lethania.lethaniaDeploy, 'live 莱塔尼亚 deployed count == the AI record\'s ready-time count');
+  assert.ok(boardLethania.length >= 3, `the AI's board for entry 1 plays 莱塔尼亚 (${boardLethania.length}/${boardChessN} deployed chess, tier ${e0.ai.lethania.lethaniaTier} active)`);
+  log(`    live board: ${boardLethania.length}/${boardChessN} deployed chess are 莱塔尼亚 (${[...new Set(boardLethania.map((p) => p.id.replace(/_b$/, '')))].length} distinct ids); record: owned ${e0.ai.lethania.lethaniaOwned}/${e0.ai.lethania.ownedChess}, tier ${e0.ai.lethania.lethaniaTier}, layers ${e0.ai.lethania.lethaniaLayers}`);
   assert.equal(L.funds, e0.ai.funds, 'handover funds equal the AI\'s recorded funds'); assert.equal(L.level, e0.ai.level, 'handover level equals the AI\'s recorded level');
   // the inner match must carry the ROOM's content identity (spread from the lobby's opts) — a b.start spec without
   // `cs` makes the browser runner load the vanilla sim instead of the room's act3 content and never report a result
@@ -293,6 +315,9 @@ async function main() {
   assert.ok(by('rearrange').some((r) => r.ok && r.digestOk && r.entry === e1.id), 'rearrange row ok+digestOk');
   assert.ok(by('next').length >= 2 && by('next').every((r) => r.ok), 'next rows (entry 1→2, 2→3)');
   assert.ok(by('handover')[0].replay && by('handover')[0].replay.arm === queue.arm && by('handover')[0].replay.readySwallowedAtRound === e0.round, 'handover row records the replay (arm, swallowed ready at the round)');
+  assert.equal(by('handover')[0].replay.focus, 'lethaniaShip', 'handover replay.focus = lethaniaShip');
+  assert.ok(/lethania/.test(by('handover')[0].replay.botStrategyId || ''), `the replayed strategy id names the 莱塔尼亚 focus (${by('handover')[0].replay.botStrategyId})`);
+  assert.equal(by('attempt')[0].queue.focus, 'lethaniaShip', 'attempt rows carry queue.focus = lethaniaShip');
   log(`    ${path.basename(outFile)}: queue-open=${by('queue-open').length} handover=${by('handover').length} ready=${by('ready').length} result=${by('result').length} decision=${by('decision').length} attempt=${by('attempt').length} rearrange=${by('rearrange').length} next=${by('next').length}`);
   log(`    attempts: ${atts.map((a) => `#${a.id} ${a.queue.id} seed ${a.seed} R${a.round} accepted=${a.accepted} leaks=${a.result?.leaks}`).join(' | ')}`);
   await post(BASE, '/__lab/shutdown', {});

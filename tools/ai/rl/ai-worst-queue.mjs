@@ -39,13 +39,17 @@ if (!process.argv.slice(2).includes('--version')) process.argv.push('--version',
 const { toolVersion } = await import('../../versions/runtime.mjs');
 const { Match } = await import('../../../server/match/Match.js');
 const { VirtualScheduler } = await import('../../../server/match/scheduler.js');
-const { AI_ARM_DEFAULT, AI_BAND, AI_ROOM, AI_SEAT, AI_NOOP_LOG, aiData, aiModeOf, buildAiOpponent, aiPolicyLabel, snapBoard } = await import('./lab/ai-arm.mjs');
+const { AI_ARM_DEFAULT, AI_BAND, AI_ROOM, AI_SEAT, AI_NOOP_LOG, AI_FOCUS_DEFAULT, AI_STRATEGY_DEFAULT, aiData, aiModeOf, buildAiOpponent, aiPolicyLabel, snapBoard, normalizeFocus, focusStats, chessHasBond } = await import('./lab/ai-arm.mjs');
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
 const argv = process.argv.slice(2);
 const arg = (name, d) => { const i = argv.indexOf('--' + name); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d; };
 const ARM = String(arg('arm', AI_ARM_DEFAULT));
+// 莱塔尼亚线: --focus lethaniaShip (default) = the bot's plan focus is forced to 莱塔尼亚; --focus auto = the old legacy heuristic (non-莱塔尼亚)
+const FOCUS = normalizeFocus(arg('focus', AI_FOCUS_DEFAULT));
+const STRATEGY = FOCUS ? (FOCUS === AI_FOCUS_DEFAULT ? AI_STRATEGY_DEFAULT : FOCUS) : 'auto';
+const POLICY = aiPolicyLabel(ARM, FOCUS);
 const TOP = Math.max(1, Math.trunc(Number(arg('top', 20))) || 20);
 const PER_SEED = Math.max(0, Math.trunc(Number(arg('per-seed', 2))) || 0);
 const CATALOG = JSON.parse(fs.readFileSync(path.join(HERE, 'seeds-catalog.json'), 'utf8'));
@@ -67,7 +71,7 @@ function runSeed(seed) {
   const errors = [];
   const log = { ...AI_NOOP_LOG, error: (...a) => errors.push(a.map(String).join(' ')) };
   let summary = null;
-  const { strategy, stats } = buildAiOpponent(ARM);
+  const { strategy, stats } = buildAiOpponent(ARM, { focus: FOCUS });
   const m = new Match({
     roomCode: AI_ROOM, mode, difficulty, modeId, seats, seed, data, log, scheduler: sched,
     botStrategy: strategy, botStrategySeats: {},
@@ -81,7 +85,7 @@ function runSeed(seed) {
   const prepBoards = new Map();
   const origSetReady = ps.setReady.bind(ps);
   ps.setReady = function patchedSetReady(v) {
-    if (v === true && !prepBoards.has(m.round)) { try { prepBoards.set(m.round, { board: snapBoard(ps), funds: ps.funds, level: ps.shop.level, owned: ps.allChess().length, deploy: ps.deployCount, cap: ps.deployCap, lpBefore: ps.lp }); } catch { /* ignore */ } }
+    if (v === true && !prepBoards.has(m.round)) { try { prepBoards.set(m.round, { board: snapBoard(ps), funds: ps.funds, level: ps.shop.level, owned: ps.allChess().length, deploy: ps.deployCount, cap: ps.deployCap, lpBefore: ps.lp, lethania: focusStats(m, ps, AI_FOCUS_DEFAULT) }); } catch { /* ignore */ } }
     return origSetReady(v);
   };
   const capture = (why) => {
@@ -93,7 +97,7 @@ function runSeed(seed) {
     captured.add(key);
     const leaked = (r.leaked || []).filter((l) => l && l.counted !== false);
     const gains = r.layerGains && typeof r.layerGains === 'object' ? r.layerGains : {};
-    const prep = prepBoards.get(round) || { board: snapBoard(ps), funds: ps.funds, level: ps.shop.level, owned: ps.allChess().length, deploy: ps.deployCount, cap: ps.deployCap };
+    const prep = prepBoards.get(round) || { board: snapBoard(ps), funds: ps.funds, level: ps.shop.level, owned: ps.allChess().length, deploy: ps.deployCount, cap: ps.deployCap, lethania: null };
     rounds.push({
       round, phase: m.phase, why,
       leaks: leaked.length, killed: Number(r.killed) || 0, total: Number(r.total) || 0, perfect: !!r.perfect,
@@ -104,6 +108,9 @@ function runSeed(seed) {
       board: prep.board,
       lpBeforeRound: prep.lpBefore ?? null,
       boardAtSettle: snapBoard(ps),
+      // 莱塔尼亚 composition AT THE READY-TIME snapshot of this round (what the AI actually fielded; at settle a defeat
+      // has already cleared the board): plan focus, owned/deployed 莱塔尼亚 members, active tier / layers
+      lethania: prep.lethania || focusStats(m, ps, AI_FOCUS_DEFAULT),
     });
   };
   const origSettle = m.settle.bind(m);
@@ -122,8 +129,16 @@ function runSeed(seed) {
   // a final round that ends the match without settle() (final assault / result screen): take its result once
   try { capture('end'); } catch { /* ignore */ }
   const ms = Date.now() - t0;
+  const gd = ps.gd || m.gd;
+  const purchased = Array.isArray(stats.purchases) ? stats.purchases : [];
+  const boughtChess = purchased.filter((p) => p && p.kind === 'chess');
+  const boughtLeth = boughtChess.filter((p) => chessHasBond(gd, p.id, AI_FOCUS_DEFAULT)).length;
+  const boughtItems = purchased.filter((p) => p && p.kind === 'item').length;
+  let endStats = null; try { endStats = focusStats(m, ps, AI_FOCUS_DEFAULT); } catch { endStats = null; }
   const rec = {
-    seed, arm: ARM, botStrategyId: strategy.id ?? null, band: ps.bandId ?? null, victory: !!(summary && summary.victory),
+    seed, arm: ARM, focus: FOCUS, botStrategyId: strategy.id ?? null, band: ps.bandId ?? null, victory: !!(summary && summary.victory),
+    purchases: { total: purchased.length, chess: boughtChess.length, lethaniaChess: boughtLeth, items: boughtItems, lethaniaShare: boughtChess.length ? Math.round((boughtLeth / boughtChess.length) * 1000) / 1000 : null },
+    end: endStats,
     roundsPassed: summary ? summary.roundsPassed : (rounds.length ? Math.max(...rounds.map((x) => x.round)) : 0), ended: summary != null,
     errors: errors.length + m.errorCount, ms, rounds,
   };
@@ -131,7 +146,7 @@ function runSeed(seed) {
   return rec;
 }
 
-const dump = { schema: 'sp-ai-worst-queue-matches/1', version: toolVersion, generatedAt: new Date().toISOString(), source: 'ai', arm: ARM, policy: aiPolicyLabel(ARM), band: AI_BAND, matches: [] };
+const dump = { schema: 'sp-ai-worst-queue-matches/1', version: toolVersion, generatedAt: new Date().toISOString(), source: 'ai', arm: ARM, focus: FOCUS, strategy: STRATEGY, policy: POLICY, band: AI_BAND, matches: [] };
 const all = [];
 const perSeedLeaks = [];
 for (const seed of SEEDS) {
@@ -139,11 +154,37 @@ for (const seed of SEEDS) {
   dump.matches.push(rec);
   const total = rec.rounds.reduce((s, r) => s + r.leaks, 0);
   perSeedLeaks.push({ seed, rounds: rec.rounds.length, totalLeaks: total, maxLeaks: rec.rounds.reduce((a, r) => Math.max(a, r.leaks), 0), victory: rec.victory, errors: rec.errors, ms: rec.ms });
-  console.log(`seed ${seed}: rounds ${rec.rounds.length}, leaks total ${total}, max ${perSeedLeaks[perSeedLeaks.length - 1].maxLeaks}, ${rec.victory ? 'win' : 'loss'} R${rec.roundsPassed}, errors ${rec.errors}, ${rec.ms} ms`);
+  const e = rec.end || {};
+  const focusSeen = [...new Set(rec.rounds.map((r) => r.lethania?.focus).filter(Boolean))].join('/');
+  console.log(`seed ${seed}: rounds ${rec.rounds.length}, leaks total ${total}, max ${perSeedLeaks[perSeedLeaks.length - 1].maxLeaks}, ${rec.victory ? 'win' : 'loss'} R${rec.roundsPassed}, errors ${rec.errors}, ${rec.ms} ms | focus=${focusSeen || '-'} | 莱塔尼亚: end owned ${e.lethaniaOwned ?? '?'}/${e.ownedChess ?? '?'}, bought ${rec.purchases.lethaniaChess}/${rec.purchases.chess} chess (+${rec.purchases.items} items), tier ${e.lethaniaTier ?? '?'}${e.lethaniaActive ? ' active' : ''}`);
   for (const r of rec.rounds) all.push({ seed, ...r });
   fs.mkdirSync(path.dirname(DUMP), { recursive: true });
   fs.writeFileSync(DUMP, JSON.stringify(dump));
 }
+
+// ---- 莱塔尼亚 (focus) evidence over all rounds / matches -----------------------------------------------------
+const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+const r3 = (v) => (v == null ? null : Math.round(v * 1000) / 1000);
+const ownedSh = all.filter((r) => r.lethania && r.lethania.ownedChess > 0).map((r) => r.lethania.lethaniaOwned / r.lethania.ownedChess);
+const deploySh = all.filter((r) => r.lethania && r.lethania.deployChess > 0).map((r) => r.lethania.lethaniaDeploy / r.lethania.deployChess);
+const boughtChessAll = dump.matches.reduce((s, m) => s + (m.purchases?.chess || 0), 0);
+const boughtLethAll = dump.matches.reduce((s, m) => s + (m.purchases?.lethaniaChess || 0), 0);
+const boughtItemsAll = dump.matches.reduce((s, m) => s + (m.purchases?.items || 0), 0);
+const lethaniaStats = {
+  targetBond: AI_FOCUS_DEFAULT, focus: FOCUS,
+  rounds: all.length,
+  roundsWithFocusLethania: all.filter((r) => r.lethania && r.lethania.focus === AI_FOCUS_DEFAULT).length,
+  roundsWithLethaniaActive: all.filter((r) => r.lethania && r.lethania.lethaniaActive).length,
+  roundsWithLethaniaTierAtLeast2: all.filter((r) => r.lethania && r.lethania.lethaniaTier >= 2).length,
+  avgLethaniaOwnedShare: r3(mean(ownedSh)), avgLethaniaDeployShare: r3(mean(deploySh)),
+  avgLethaniaOwned: r3(mean(all.map((r) => r.lethania?.lethaniaOwned ?? 0))),
+  avgLethaniaDeploy: r3(mean(all.map((r) => r.lethania?.lethaniaDeploy ?? 0))),
+  avgLethaniaBases: r3(mean(all.map((r) => r.lethania?.lethaniaBases ?? 0))),
+  avgLethaniaLayers: r3(mean(all.map((r) => r.lethania?.lethaniaLayers ?? 0))),
+  purchases: { chess: boughtChessAll, lethaniaChess: boughtLethAll, items: boughtItemsAll, lethaniaShareOfChess: boughtChessAll ? r3(boughtLethAll / boughtChessAll) : null },
+  matches: dump.matches.map((m) => ({ seed: m.seed, victory: m.victory, rounds: m.rounds.length, roundsPassed: m.roundsPassed, focus: [...new Set(m.rounds.map((r) => r.lethania?.focus).filter(Boolean))],
+    endOwned: [m.end?.lethaniaOwned ?? null, m.end?.ownedChess ?? null], endTier: m.end?.lethaniaTier ?? null, bought: [m.purchases?.lethaniaChess ?? 0, m.purchases?.chess ?? 0, m.purchases?.items ?? 0] })),
+};
 
 // ranking: AI leaks DESC → seed ASC → round ASC
 all.sort((a, b) => (b.leaks - a.leaks) || (a.seed - b.seed) || (a.round - b.round));
@@ -158,18 +199,20 @@ for (const r of all) {
 }
 const entries = picked.map((r, i) => ({
   id: `a${String(i + 1).padStart(2, '0')}`,
-  rank: i + 1, seed: r.seed, round: r.round, source: 'ai', arm: ARM, policy: aiPolicyLabel(ARM),
+  rank: i + 1, seed: r.seed, round: r.round, source: 'ai', arm: ARM, focus: FOCUS, strategy: STRATEGY, policy: POLICY,
   aiLeaks: r.leaks,
-  why: `AI（unit-score 臂 ${ARM} + legacy 布阵）这回合漏了 ${r.leaks} 个`,
+  why: `AI（${FOCUS === AI_FOCUS_DEFAULT ? '莱塔尼亚线 · ' : ''}unit-score 臂 ${ARM}${FOCUS ? ' · focus ' + FOCUS : ''} + legacy 布阵）这回合漏了 ${r.leaks} 个`,
   aiFight: { leaks: r.leaks, killed: r.killed, total: r.total, perfect: r.perfect, layerGains: r.layerGains, layerGainSum: r.layerGainSum, damageDealt: r.damageDealt, coins: r.coins },
-  ai: { lpAfter: r.lpAfter, funds: r.funds, level: r.level, owned: r.owned, deploy: r.deploy, cap: r.cap, bandId: r.bandId, board: r.board },
+  ai: { lpAfter: r.lpAfter, funds: r.funds, level: r.level, owned: r.owned, deploy: r.deploy, cap: r.cap, bandId: r.bandId, board: r.board,
+    focus: r.lethania?.focus ?? null, lethania: r.lethania ?? null },
 }));
 const out = {
   schema: 'sp-layout-worst-queue-ai/1', source: 'ai', version: toolVersion, generatedAt: new Date().toISOString(),
-  arm: ARM, policy: aiPolicyLabel(ARM), band: AI_BAND, catalog: 'tools/ai/rl/seeds-catalog.json',
+  arm: ARM, focus: FOCUS, strategy: STRATEGY, policy: POLICY, band: AI_BAND, catalog: 'tools/ai/rl/seeds-catalog.json',
   seedsRun: SEEDS.length, seeds: SEEDS, roundsTotal: all.length, ranking: 'aiLeaks (AI 每回合漏怪数) desc → seed asc → round asc',
   top: TOP, perSeedCap: PER_SEED, selected: entries.length,
   matchDump: path.relative(ROOT, DUMP).replace(/\\/g, '/'),
+  lethaniaStats,
   entries,
 };
 fs.writeFileSync(OUT, JSON.stringify(out, null, 1) + '\n');
@@ -182,3 +225,9 @@ console.log('|---|---|---|---|---|---|---|---|---|');
 for (const e of entries) console.log(`| ${e.rank} | ${e.id} | ${e.seed} | ${e.round} | **${e.aiLeaks}** | ${e.aiFight.killed}/${e.aiFight.total} | ${e.aiFight.layerGainSum} | ${e.aiFight.damageDealt} | ${e.ai.deploy} |`);
 const rest = all.slice(0, 40).filter((r) => !picked.includes(r)).slice(0, 6);
 console.log('next candidates (not queued): ' + rest.map((r) => `${r.seed} R${r.round}:${r.leaks}`).join(', '));
+const wins = dump.matches.filter((m) => m.victory).length;
+const ls = lethaniaStats;
+console.log(`\nrecord: ${wins} wins / ${SEEDS.length} games (${SEEDS.length - wins} losses)`);
+console.log(`focus=${FOCUS ?? 'auto'} strategy=${STRATEGY} · 莱塔尼亚 evidence over ${all.length} rounds: plan focus = lethaniaShip in ${ls.roundsWithFocusLethania}/${ls.rounds}; owned 莱塔尼亚 share avg ${ls.avgLethaniaOwnedShare} (avg ${ls.avgLethaniaOwned} chess, ${ls.avgLethaniaBases} distinct bases); deployed share avg ${ls.avgLethaniaDeployShare}; active ${ls.roundsWithLethaniaActive}/${ls.rounds} rounds, tier≥2 ${ls.roundsWithLethaniaTierAtLeast2}/${ls.rounds}; layers avg ${ls.avgLethaniaLayers}`);
+console.log(`purchases: ${ls.purchases.lethaniaChess}/${ls.purchases.chess} bought chess are 莱塔尼亚 (${Math.round((ls.purchases.lethaniaShareOfChess ?? 0) * 100)}%), items ${ls.purchases.items}`);
+

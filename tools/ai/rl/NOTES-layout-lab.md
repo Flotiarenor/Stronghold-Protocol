@@ -490,6 +490,8 @@ node tools/ai/rl/layout-lab.mjs --queue tools/ai/rl/layout-worst-queue.json --ho
 
 ## 9. 「AI（新策略）最漏局面队列」模式（`--ai-queue`，默认/新用法）：让玩家改 **AI 自己漏得最多** 的回合
 
+> **2026 更新（先看 §10）**：§9.1–§9.7 记录的是**首版**队列（`--arm chess`，focus 还是 legacy `selfPlan` 的启发式 → 萨尔贡/乌萨斯等，**不是莱塔尼亚**）。玩家试玩后指出这份状态没有意义 → 现在的默认是 **§10 的莱塔尼亚线**（`--focus lethaniaShip`，`layout-worst-queue-ai.json` 已重生成：a01 = seed 1030 R12、38 漏）；§9 的旧队列另存为 `layout-worst-queue-ai-nonlethania.json`（`--focus auto` 可重建）。§9 的代码说明（`_openEntry`、cs/opts、固定虚拟时钟、`setDeadline(0)`、`labAccept/labRearrange` …）仍然有效，只是数值/队列内容以 §10 为准。
+
 玩家最终口径：「为什么不用**新的策略**下，**AI 漏得最多的几局**让我来尝试会漏多少呢？」——人类漏怪有偏（漏多了就主动回档），
 legacy/人类录制队列都不再是主用法。§9 用 **AI 自对弈** 的逐回合结果选局面：AI = 本实验室默认的新策略臂。
 
@@ -687,3 +689,123 @@ node tools/ai/rl/layout-lab-ai-queue.selftest.mjs               # → out/layout
 node tools/ai/rl/layout-lab.mjs --ai-queue                      # 主用法（= --queue tools/ai/rl/layout-worst-queue-ai.json）
 node tools/ai/rl/layout-lab.mjs --queue tools/ai/rl/layout-worst-queue.json   # §8 人类录制队列（保留）；--host :: 远程
 ```
+
+## 10. 莱塔尼亚线（`--focus lethaniaShip`，默认）：让 AI 的 **plan focus = 莱塔尼亚**，再选「AI 最漏」的回合
+
+玩家反馈（2026-xx / 真浏览器试玩 a01=47 漏之后）：那个 a01「完全没有任何办法」——**AI 根本没用莱塔尼亚**。unit-score 臂只换了
+**购买**：focus 仍是 legacy `selfPlan` 的 `botIntent.focus`；复奏 `band_bonus` 的 `bandBondIds` 为空 → 走 `focusBond` 启发式
+（owned counts）→ 选了萨尔贡/乌萨斯等。AI 既不玩莱塔尼亚、抓的干员也和玩家不同，拿这些状态让玩家摆没有意义。
+→ §10 改成**莱塔尼亚线**并重跑最漏队列；§9 的旧（非莱塔尼亚）生成能力/文件保留。
+
+### 10.1 怎么强制 focus（tools 侧；未改 `server/**`）
+
+- `tools/ai/rl/lab/ai-arm.mjs`：`AI_FOCUS_DEFAULT='lethaniaShip'`、`AI_STRATEGY_DEFAULT='lethania'`、`normalizeFocus(v)`
+  （`auto/none/off/'' → null`）、`forcePrepFocus(ps, focus, round)`、`focusStats(m, ps, focus)`、`chessHasBond(gd, id, bond)`。
+- `buildAiOpponent(arm = 'chess', { focus = 'lethaniaShip' } = {})`：`createUnitScoreBot({ id:'unit-score-'+arm, band:'band_bonus',
+  rerank:arm, base:'legacy' })` 照旧；若 `focus` 非空，用 `defineBotStrategy({ id: base.id + '-' + focus 小写, base, prepBegin })`
+  包一层：`prepBegin(m, ps, options) { forcePrepFocus(ps, forced, m.round); return base.prepBegin(m, ps, options); }`
+  （其余钩子 `pickBand` 等仍继承 base → band_bonus 不变；`stats` 同一个）。`focus:null` = 旧行为（不拦截）。
+- `forcePrepFocus`：在该 `PlayerState` 实例上把 `ps._botSelf` 换成属性访问器（`Object.defineProperty`，可枚举/configurable，
+  删掉类字段后自建；只改这个实例，不动原型、不改 server）。`botPrepBeginSteps` 里 `selfPlan(m, ps)` 会先 `ps._botSelf = null`，
+  再（若启发式 focus 非 null）`ps._botSelf = { round, plan: { bonds: [{ id: focus, priority: 5 }] } }`——**R1–R2 启发式 focus 是 null
+  （还没拥有任何核心盟约成员），旧 bot 一开始根本没有 plan**。访问器的 setter 把 `selfPlan` 的每一次赋值（null 或 plan 对象）都
+  改写成这一回合的强制 plan：`{ round: 本回合(由 prepBegin 传入的 m.round), plan: { bonds: [{ id: 'lethaniaShip', priority: 5 }] } }`。
+  引擎里只有 `selfPlan` 写 `_botSelf`（bot.js:776/779），所以拦截是彻底的、幂等的；`aiPlan.planOf → advisorPlan(m,ps)` 直接返回
+  `ps._botSelf.plan`（round 匹配时）→ `planMain` 的 primary core bond = lethaniaShip（core ✓、mode 未禁 ✓、种子目录保证三核心不被 ban）
+  → `bot.js bondPlan`：`main = planMain ?? bandMain`、`if (main) focus = main` → focus / second / commit 都按莱塔尼亚；
+  `planUnitWeight`（plan bonds priority×6 → 买 +30 / 阵容 +7.5）、`planBuyTarget/planCopyUseful`、unit-score `buyScoreOf`、
+  legacy 购买循环/refresh/freeze/sell/升星/布阵/rehearsal/层数全部读同一个 plan。**不是** autoplay、不是手改 `_botFocus`；`--focus auto`
+  时完全不装访问器（走旧 `focusBond` 启发式）。
+- `--focus` CLI：`ai-worst-queue.mjs --focus lethaniaShip`（默认）| `--focus auto`（= 旧 non-lethania 线）；`--arm` 仍 `chess`。
+
+### 10.2 重跑结果（默认 `--arm chess --focus lethaniaShip`，act3autochess@V3_1_1、coop1:ABYSS、复奏 band_bonus）
+
+命令：`node tools/ai/rl/ai-worst-queue.mjs --seeds 20 --top 20 --per-seed 2`（脚本自己补 `--version act3autochess@V3_1_1`；~91 s）。
+种子目录前 20 个 seed（同 §9.1）。**20 局 → 217 回合（1 胜 19 负；0 errors；唯一胜局 seed 1316 / R14）**；全 217 回合 leaks 合计
+**588**（旧非莱塔尼亚线：20 局 226 回合 3 胜 17 负、496 漏）；有漏回合 71 个。**强制的莱塔尼亚线明显更弱**（1 胜 vs 3 胜、多漏 92 个）。
+逐回合 dump：`out/ai-worst-queue/matches.json`（旧线的 dump 另存 `out/ai-worst-queue/matches-nonlethania.json`，均 gitignore）。
+
+**新队列** `tools/ai/rl/layout-worst-queue-ai.json`（`sp-layout-worst-queue-ai/1`，`source:'ai'`，`arm:'chess'`，**`focus:'lethaniaShip'`，
+`strategy:'lethania'`**，`policy` 含「强制 plan focus = lethaniaShip（莱塔尼亚线）」+ `lethaniaStats` 汇总；每条新增
+`focus:'lethaniaShip'`, `strategy:'lethania'`, `why` 以「AI（莱塔尼亚线 · …）」开头，`ai.focus` 与 `ai.lethania`
+（ready 时快照：`focus, ownedChess, lethaniaOwned, deployChess, lethaniaDeploy, lethaniaBases, lethaniaLayers, lethaniaTier, lethaniaActive`））。
+**AI（莱塔尼亚线）最漏 top 10**（seed / 回合 / AI leaks / killed-total / layerGains / damage / deploy；ready-time 的莱塔尼亚占部署/n）：
+
+| rank | id | seed | round | AI leaks | killed/total | layerGains | damage | 莱塔尼亚 deployed/owned (tier) |
+|---|---|---|---|---|---|---|---|---|
+| 1 | a01 | 1030 | 12 | **38** | 17/55 | 11 | 905440 | 6/8 部署 · 7/14 拥有 (tier 2 active) |
+| 2 | a02 | 1196 | 12 | **34** | 21/55 | 19 | 1410823 | 6/9 部署 · 8/15 拥有 (tier 2 active) |
+| 3 | a03 | 1100 | 11 | **29** | 28/19 | 10 | 468672 | 6/8 部署 · 8/15 拥有 (tier 2 active) |
+| 4 | a04 | 1399 | 12 | **28** | 63/34 | 16 | 1612842 | 6/8 部署 · 10/14 拥有 (tier 2 active) |
+| 5 | a05 | 1326 | 13 | **26** | 8/34 | 30 | 1704802 | 6/8 部署 · 8/15 拥有 (tier 2 active) |
+| 6 | a06 | 1472 | 9 | **23** | 13/15 | 8 | 546185 | 4/8 部署 · 4/15 拥有 (tier 1 active) |
+| 7 | a07 | 1326 | 7 | **21** | 4/25 | 8 | 114454 | 5/8 部署 · 5/11 拥有 (tier 1 active) |
+| 8 | a08 | 1399 | 13 | **19** | 27/46 | 30 | 3163515 | 7/8 部署 · 9/15 拥有 (tier 2 active) |
+| 9 | a09 | 1492 | 12 | **18** | 7/25 | 37 | 850871 | 6/8 部署 · 7/16 拥有 (tier 2 active) |
+| 10 | a10 | 1389 | 8 | **17** | 12/29 | 14 | 268064 | 2/8 部署 · 2/10 拥有 (tier 0) |
+
+- 读法：a01 = **seed 1030 R12，AI 漏 38**（killed 17/55、layerGains 11、damage 905440、deploy 8；ready 盘 6/8 部署 + 7/14 拥有 是莱塔尼亚，
+  5 个不同 base、tier 2 active、layers 21、lp 5）；a02 = 1196 R12 漏 34（6/9 部署、8/15 拥有、tier 2）；a03 = 1100 R11 漏 29；
+  a04 = 1399 R12 漏 28；a05 = 1326 R13 漏 26；a06 = 1472 R9 漏 23；a07 = 1326 R7 漏 21；a08 = 1399 R13 漏 19；a09 = 1492 R12 漏 18；
+  a10 = 1389 R8 漏 17；a11 1303 R12 15；a12 1435 R10 15；a13 1284 R7 14；a14 1371 R7 14；a15 1030 R11 13；a16 1264 R11 13；
+  a17 1196 R11 12；a18 1420 R8 12；a19 1338 R9 11；a20 1420 R7 10。20 条覆盖 15 个 seed。很多 top 条目的 `lpAfter=0` 是「被淘汰的那一回合」
+  （handover 仍停在它摆好盘、未 Ready 的时刻，盘还在）。
+
+### 10.3 核对：AI 确实在买/用莱塔尼亚干员（ready-time 快照，217 回合 / 20 局）
+
+- `focus`：**217/217 回合** `ps._botSelf.plan.bonds[0].id === 'lethaniaShip'`（旧线：启发式，日志里是 `sargonShip` 等）。
+- 拥有（owned chess）中莱塔尼亚占比：**平均 22.5%**（平均 2.61 个、2.25 个不同 base；tier≥1 active 78/217 回合，tier≥2 34/217 回合，
+  层数平均 20.5）。分回合 owned 占比：R1 7% → R3 9% → R5 16% → R7 24% → R9 30% → R11 44% → R12 50% → R13 58% → R14 71%。
+- 部署（ready 盘上的 chess）中莱塔尼亚占比：**平均 30.7%**（合并 514/1518 = **33.9%**；R1 7% → R5 20% → R8 37% → R11 65% → R12 72% →
+  R13 75%）。对照：**旧的启发式（非莱塔尼亚）线** 合并部署莱塔尼亚 293/1593 = **18.4%**（且 R1–R8 更少）；数据里 156 个 chess base 中
+  莱塔尼亚 10 个 = 6.4%（随机基线）。→ 强制后莱塔尼亚在部署里约为旧线的 1.8 倍、基线的 5.3 倍，且随回合上升。
+- **买进的干员**：全 20 局 `purchases.chess = 448`，其中 **莱塔尼亚 120 个 = 26.8%**（items 仅 5 个）；逐局见 `lethaniaStats.matches`
+  （`bought: [莱塔尼亚, chess 总, items]`、`endOwned: [莱塔尼亚, owned]`）。赢/撑到后期的局 end 盘：seed 1316 胜 R14 end owned 6/10（tier 2）、
+  seed 1466 end 9/11（tier 2 active）。
+- 结论：`--focus lethaniaShip` 生效且是实质性的（focus、购买、部署、tier/层数都沿莱塔尼亚走），不是只改了一个标签。但这条线比启发式线弱：
+  1 胜 19 负；top 漏数仍高（38 / 34 / 29…）。
+
+### 10.4 保留旧队列 / 启动
+
+- 旧非莱塔尼亚队列：`tools/ai/rl/layout-worst-queue-ai-nonlethania.json`（前一版的 `layout-worst-queue-ai.json` 原样保存：`arm chess`、
+  无 `focus/strategy` 字段；a01 = seed 1100 R11、47 漏，20 条）。host 读 `entry.focus ?? queue.focus ?? null` → null → `buildAiOpponent(arm, {focus:null})`
+  → 不装拦截（旧启发式）→ 重放仍是旧结果。用 `node tools/ai/rl/layout-lab.mjs --ai-queue tools/ai/rl/layout-worst-queue-ai-nonlethania.json`
+  或 `--queue tools/ai/rl/layout-worst-queue-ai-nonlethania.json`（自动识别 `source:'ai'`）。
+- 重新生成旧线：`node tools/ai/rl/ai-worst-queue.mjs --focus auto --out tools/ai/rl/layout-worst-queue-ai-nonlethania.json`
+  （实测 `--focus auto --seeds 1` 的 seed 1492 与旧 dump 全等：14 回合、0,0,…,1,2,2,0 漏、胜；日志 focus 显示 `sargonShip`）。
+- **默认 `--ai-queue` = 新的莱塔尼亚队列** `tools/ai/rl/layout-worst-queue-ai.json`（launcher `AI_QUEUE_DEFAULT` 不变，文件已换成莱塔尼亚版；
+  启动时打印 `策略臂: chess · 莱塔尼亚线（focus lethaniaShip）· strategy lethania`）。dock：AI 行变成
+  「为什么是这题：a01 · 排名 1/20 · **莱塔尼亚线 · AI 当时漏了 38 个**（策略臂 chess · focus lethaniaShip · seed 1030 · R12）」；
+  等待行「最漏局面 1/20 · seed 1030 · 第 12 回合：莱塔尼亚线 · AI 当时买好并摆好的局面，棋盘已按 AI 原盘预置（8 个棋子）…」
+  （`Q.focus === 'lethaniaShip'` → 「莱塔尼亚线 · 」；`Q.focus` 其它值 → `focus X · `；null/缺 → 不显示，旧线文案不变）。
+  `labInfo` 新增 `focus` / `strategy`，`queue.{focus,strategy}`，handover 行 `replay.{focus,botStrategyId}`（如 `unit-score-chess-lethaniash`）。
+- `--help` 已列出非莱塔尼亚旧队列路径。
+
+### 10.5 验证
+
+- `node tools/ai/rl/layout-lab-ai-queue.selftest.mjs` → **ALL OK（47.4 s）**（默认队列 = 莱塔尼亚）：
+  `[1] AI queue … 20 entries · arm chess · 20 AI games / 217 rounds; first a01 seed 1030 R12 AI leaks 38`
+  `line: focus=lethaniaShip strategy=lethania arm=chess · record 1/20 wins · 莱塔尼亚 evidence: plan focus 217/217 rounds, owned share avg 0.225, deployed share avg 0.307, bought 120/448 chess (27%), active 78 rounds, tier>=2 34`
+  `[2] a01 handover: live board: 6/8 deployed chess are 莱塔尼亚 (5 distinct ids); record: owned 7/14, tier 2, layers 21`；`awaiting=true round=12 board=8 pieces (== AI board) funds=3 level=5 lp=5 band=band_bonus test=true queue.aiLeaks=38 arm=chess`；
+  内容身份断言照旧过（`cs=ad731026… == opts.cs == room.content.cs; version=act3autochess@V3_1_1 == opts.version; requireCs=true`；`b.start.spec.cs/version`、`b.result.cs` 同上）。
+  `[3] 不改盘 Ready → 结果 == AI 记录：leaks=38 killed=17/55 layerGains=11 damage=905440`（AI 记录同）。
+  `[4] accept → a02 seed 1196 R12 AI leaks 34, board 9`。
+  `[5] move uid 55 → (12,5) UP → Ready → leaks=35 killed=20/55 layerGains=16 damage=1244981`（AI 记录 34 / 21/55 / 1410823 → 变了）→ `rearrange ok: digestOk=true ms=5216 round=12; awaiting=true attempts=2 board restored (9 pieces)`。
+  `[6] entry 3 a03 seed 1100 R11 board 8 queue.aiLeaks=29`；`[7] JSONL queue-open=1 handover=4 ready=3 result=3 decision=3 attempt=3 rearrange=1 next=2`（accepted [true,false,true]）；
+  `[8] mini 2 条队列跑完 → advanced=false exhausted=true ended=true position 2/2 awaiting=false; leaks=34 == AI record`。
+  selftest 新增断言：`queue.focus==='lethaniaShip'`、`queue.strategy==='lethania'`、每条 `focus==='lethaniaShip'`、每条 `ai.lethania.focus==='lethaniaShip'`
+  且 `ai.lethania.lethaniaDeploy>=1`、a01 `lethaniaDeploy>=3 && lethaniaTier>=1`、`lethaniaStats` 里 focus 全回合 + 购买占比 ≥ 0.2；
+  `labInfo.focus/strategy`、`labInfo.queue.focus/strategy`；handover 的 live 棋盘里带 lethaniaShip 的 chess 数 == `entry.ai.lethania.lethaniaDeploy` 且 ≥3；
+  `handover.replay.focus==='lethaniaShip'`、`replay.botStrategyId` 含 `lethania`、`attempt.queue.focus==='lethaniaShip'`。
+- `node tools/ai/rl/layout-lab-queue.selftest.mjs`（人类录制队列）与 `layout-lab.selftest.mjs --seed 1011` 仍应 ALL OK（本轮只改了 AI 线）。
+- 生成器回归：`--focus auto --seeds 1` 的 seed 1492 与旧 dump 逐回合相等（14 回合、胜、leaks `0,0,0,0,0,0,0,0,0,0,1,2,2,0`）；`focus`/`strategy` 头为 `null`/`auto`。
+- `node --check`：ai-arm.mjs / ai-worst-queue.mjs / layout-lab-ai-queue-match.mjs / layout-lab.mjs / aiLabDock.js 全过。
+
+### 10.6 限制 / 备注
+
+- 莱塔尼亚线弱（1 胜 19 负、588 漏）是这条线的实测战绩：强制 focus 换来的不是强度而是「像玩家的莱塔尼亚阵容」。若要更强，可另调
+  购买/刷新策略或 plan 的其它字段（`buy/keep/economy` 等），本轮只做了 focus（`bonds:[{id:'lethaniaShip',priority:5}]`）。
+- 逐回合的 `lethania` 指标是 **ready 时快照**（`ps.setReady(true)` 之前），不是 settle 后（战败清算会清空棋盘）；`ai.lethania` 同。`ai.board` 仍是
+  ready 盘。逐局 `end` 是比赛结束时（多数是战败后 0/0）；看 `endOwned` 只对活到最后的局有意义。
+- `--focus` 与 `--arm` 只在生成时决定；队列文件带 `focus/strategy`，host 按条目重放（旧文件无字段 → 旧线）。两队列表的 `botStrategyId` 不同
+  （`unit-score-chess` vs `unit-score-chess-lethaniash`），所以不要把两个队列的 benchmark 互相当成同一条线。

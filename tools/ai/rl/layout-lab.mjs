@@ -101,9 +101,10 @@ export async function startLayoutLab(opts = {}) {
     }
     process.env.SP_LAB_QUEUE = qp;
     queue = { file: qp, rel: path.relative(ROOT, qp).replace(/\\/g, '/'), schema: q.schema ?? null, ranking: q.ranking ?? null, total: entries.length, ai: isAi,
-      arm: q.arm ?? (isAi ? 'chess' : null), policy: q.policy ?? null, seedsRun: q.seedsRun ?? null, roundsTotal: q.roundsTotal ?? null,
+      arm: q.arm ?? (isAi ? 'chess' : null), focus: q.focus ?? null, strategy: q.strategy ?? null, policy: q.policy ?? null,
+      seedsRun: q.seedsRun ?? null, roundsTotal: q.roundsTotal ?? null,
       entries: isAi
-        ? entries.map((e) => ({ id: e.id ?? null, rank: e.rank ?? null, seed: Number(e.seed), round: Number(e.round), aiLeaks: e.aiLeaks ?? null, arm: e.arm ?? q.arm ?? null }))
+        ? entries.map((e) => ({ id: e.id ?? null, rank: e.rank ?? null, seed: Number(e.seed), round: Number(e.round), aiLeaks: e.aiLeaks ?? null, arm: e.arm ?? q.arm ?? null, focus: e.focus !== undefined ? e.focus : (q.focus ?? null) }))
         : entries.map((e) => ({ id: e.id ?? null, rank: e.rank ?? null, seed: Number(e.seed), round: Number(e.round), leaks: e.leaks ?? null })) };
   } else {
     delete process.env.SP_LAB_QUEUE;
@@ -217,7 +218,7 @@ export async function startLayoutLab(opts = {}) {
 
 async function main() {
   const o = parseArgs(process.argv.slice(2));
-  if (o.help) { console.log('用法: node tools/ai/rl/layout-lab.mjs [--port 3000] [--host 127.0.0.1] [--seeds 1011,1012,...] [--arm chess] [--queue tools/ai/rl/layout-worst-queue.json] [--out dir]'); return; }
+  if (o.help) { console.log('用法: node tools/ai/rl/layout-lab.mjs [--port 3000] [--host 127.0.0.1] [--seeds 1011,1012,...] [--arm chess] [--ai-queue [tools/ai/rl/layout-worst-queue-ai.json | tools/ai/rl/layout-worst-queue-ai-nonlethania.json]] [--queue file] [--out dir]'); console.log('  --ai-queue（默认）: 莱塔尼亚线的 AI 最漏局面队列（layout-worst-queue-ai.json）；--ai-queue tools/ai/rl/layout-worst-queue-ai-nonlethania.json = 旧的非莱塔尼亚（legacy heuristic focus）队列；--queue file 自动识别 AI/人类录制队列'); return; }
   if (!Number.isInteger(o.port) || o.port < 0 || o.port > 65535) { console.error('--port 必须是 0..65535'); process.exitCode = 2; return; }
   let lab = null;
   try { lab = await startLayoutLab(o); }
@@ -225,10 +226,12 @@ async function main() {
   if (lab.queue && lab.queue.ai) {
     console.log(`布局采集台 · AI（新策略）最漏局面队列（${TARGET_VERSION} · coop1:ABYSS · ${lab.queue.total} 个）`);
     console.log(`  队列文件          : ${lab.queue.rel}`);
-    console.log(`  策略臂            : ${lab.queue.arm} · ${lab.queue.policy || ''}`);
+    const line = lab.queue.focus ? (lab.queue.focus === 'lethaniaShip' ? '莱塔尼亚线（focus lethaniaShip）' : `focus ${lab.queue.focus}`) : 'legacy heuristic focus（非莱塔尼亚线）';
+    console.log(`  策略臂            : ${lab.queue.arm} · ${line} · strategy ${lab.queue.strategy || ''}`);
+    console.log(`  策略              : ${lab.queue.policy || ''}`);
     console.log(`  来源              : ${lab.queue.seedsRun ?? '?'} 局 AI 对局 × 逐回合（共 ${lab.queue.roundsTotal ?? '?'} 回合）`);
     console.log(`  排序              : ${lab.queue.ranking || 'AI 每回合漏怪数 desc'}`);
-    for (const e of lab.queue.entries.slice(0, 8)) console.log(`  ${String(e.id).padEnd(4)} seed ${e.seed} · R${e.round} · AI 当时漏了 ${e.aiLeaks ?? '?'} 个（${e.arm} 臂）`);
+    for (const e of lab.queue.entries.slice(0, 8)) console.log(`  ${String(e.id).padEnd(4)} seed ${e.seed} · R${e.round} · AI 当时漏了 ${e.aiLeaks ?? '?'} 个（${e.focus === 'lethaniaShip' ? '莱塔尼亚线 · ' : ''}${e.arm} 臂）`);
     if (lab.queue.total > 8) console.log(`  … 其余 ${lab.queue.total - 8} 个在队列里`);
   } else if (lab.queue) {
     console.log(`布局采集台 · 最漏局面队列（${TARGET_VERSION} · coop1:ABYSS · ${lab.queue.total} 个）`);
