@@ -82,6 +82,13 @@ node tools/ai/rl/short4.mjs --seed 1011 --port 3000
   的种子。纯筛选逻辑在 `public/js/ui/aiLabSeedFilter.js`，可脱离 Preact 测试。
 - 新增 `tools/ai/rl/seeds.selftest.mjs`（catalog 解析、回退、bucket 推导）与 `tools/ai/rl/seed-filter.selftest.mjs`
   （模式/已打/bucket/stage 过滤、标签）。
+- **已打实时叠加**：`loadSeedCatalog()` 在 catalog 静态 `played` 上 OR 实时数据。short4 读 `out/short4/runs` 的
+  `stopped/ended` manifest；full 读 `out/browser-recorder/**/attempts`，要求未 discarded 且有进度（finished 看
+  manifest.counts，running 且无 counts 时看 JSONL 首个 accepted/checkpoint）。完成一局 short4 后下一次 status 就能
+  筛到「已打 short4」，无需重建 catalog。
+- **Dock 滚动**：`game.css` 的 `.testconsole__body` 增加 `pointer-events:auto; overscroll-behavior:contain;`；`aside`
+  仍为外围 `pointer-events:none`。打开时 body 的 `overflow:auto` + flex/min-height 约束（移动端 48vh）不变，默认
+  位置/尺寸和关键按钮避让未改。
 
 ## 1. 现状盘点
 

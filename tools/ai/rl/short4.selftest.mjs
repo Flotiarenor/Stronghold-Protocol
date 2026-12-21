@@ -239,6 +239,8 @@ async function main() {
   assert.equal(after.live.phase, 'SETTLE');
   assert.equal(after.completed.reason, 'round-limit');
   assert.notEqual(after.lastResult?.victory, true, 'no forged victory');
+  assert.equal(after.seeds.find((x) => x.seed === SEED)?.played?.short4, true,
+    'a completed short4 run is overlaid into played.short4 on the next status read');
 
   log('[7] RunJournal rows + stopped manifest');
   const file = after.outFile;

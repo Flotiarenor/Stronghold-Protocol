@@ -75,6 +75,9 @@
   border: 1px solid rgba(232, 184, 74, .7); color: var(--text-hi); font-size: calc(.15 * var(--t));
   max-height: calc(100vh - (var(--dock-hand-clear) + var(--dock-bond-bottom) + var(--dock-margin) * 2) * 1rem - .4rem);
   overflow: auto; box-sizing: border-box;
+  /* The DockFrame aside is click-through (pointer-events:none); the open body itself must receive wheel/touch
+     events across its whole width, not just on buttons/inputs, otherwise scrolling misses the left side. */
+  pointer-events: auto; overscroll-behavior: contain;
 }
 .testconsole.is-open .testconsole__body { flex: 1 1 auto; min-height: 0; max-height: none; }
 .testconsole__head, .testconsole__row, .testconsole__field, .testconsole__check { display: flex; flex-wrap: wrap; align-items: center; gap: .06rem; }

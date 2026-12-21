@@ -130,6 +130,67 @@ export function readShort4PlayedSeeds(outDir) {
   return [...set];
 }
 
+function readRowsProgress(file) {
+  try {
+    const lines = fs.readFileSync(file, 'utf8').split('\n');
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      let row;
+      try { row = JSON.parse(line); } catch { continue; }
+      if (!row) continue;
+      if (row.kind === 'checkpoint' || row.kind === 'roundFinal') return true;
+      if (row.kind === 'intent' && row.accepted === true) return true;
+      if (row.kind === 'rollback' && row.status === 'ok') return true;
+    }
+  } catch { /* no JSONL or being written */ }
+  return false;
+}
+
+/**
+ * Full-recording seeds with a real, non-discarded attempt that made progress.
+ * Scans every `<root>/**\/attempts/attempt-*.manifest.json` (seed-* and players/* layouts). A finished
+ * attempt uses manifest.counts; a running attempt (no counts yet) is checked for its first accepted
+ * intent/checkpoint row in the JSONL. Discarded attempts never count.
+ */
+export function readFullPlayedSeeds(outDir) {
+  const seeds = new Set();
+  if (!outDir) return [];
+  const attemptDirs = [];
+  const visit = (dir, depth) => {
+    if (depth > 4) return;
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const ent of entries) {
+      if (!ent.isDirectory()) continue;
+      const full = path.join(dir, ent.name);
+      if (ent.name === 'attempts') { attemptDirs.push(full); continue; }
+      visit(full, depth + 1);
+    }
+  };
+  visit(outDir, 0);
+  for (const dir of attemptDirs) {
+    let names;
+    try { names = fs.readdirSync(dir).filter((n) => /^attempt-\d+\.manifest\.json$/.test(n)); } catch { continue; }
+    for (const name of names) {
+      let j;
+      try { j = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')); } catch { continue; }
+      if (!j || j.discarded) continue;
+      const seed = Number(j.seed) >>> 0;
+      if (!seed) continue;
+      let progressed = false;
+      const c = j.counts;
+      if (c && typeof c === 'object') {
+        progressed = Number(c.accepted) > 0 || Number(c.retainedSteps) > 0
+          || Number(c.checkpoints) > 0 || Number(c.roundFinals) > 0;
+      } else {
+        progressed = readRowsProgress(path.join(dir, name.replace(/\.manifest\.json$/, '.jsonl')));
+      }
+      if (progressed) seeds.add(seed);
+    }
+  }
+  return [...seeds];
+}
+
 function withExtraSeeds(items, baseSeeds, extraSeeds) {
   const out = items.map((it) => ({ ...it, played: { ...it.played }, forced: { ...it.forced } }));
   const seen = new Set(out.map((it) => it.seed));
@@ -150,6 +211,14 @@ function withExtraSeeds(items, baseSeeds, extraSeeds) {
   return out;
 }
 
+function overlayLivePlayed(items, fullSeeds, short4Seeds) {
+  for (const it of items) {
+    if (fullSeeds.has(it.seed)) it.played.full = true;
+    if (short4Seeds.has(it.seed)) it.played.short4 = true;
+  }
+  return items;
+}
+
 /**
  * Read tools/ai/rl/seeds-catalog.json when present; otherwise fall back to the legacy
  * browser-recorder-seeds.json plus optional seeds-act3.md display metadata. Every returned item has the
@@ -158,8 +227,11 @@ function withExtraSeeds(items, baseSeeds, extraSeeds) {
  */
 export function loadSeedCatalog({
   catalogFile = CATALOG_FILE, fallbackFile = SEEDS_FILE, metaFile = SEED_META_FILE,
-  short4OutDir = path.join(RL_DIR, 'out', 'short4'), extraSeeds = [],
+  short4OutDir = path.join(RL_DIR, 'out', 'short4'), fullOutDir = path.join(RL_DIR, 'out', 'browser-recorder'),
+  extraSeeds = [],
 } = {}) {
+  const liveFull = new Set(readFullPlayedSeeds(fullOutDir));
+  const liveShort4 = new Set(readShort4PlayedSeeds(short4OutDir));
   try {
     const raw = JSON.parse(fs.readFileSync(catalogFile, 'utf8'));
     const entries = catalogEntries(raw);
@@ -175,7 +247,7 @@ export function loadSeedCatalog({
         const order = seedNumbers(rawOrder.map((x) => (x && typeof x === 'object' ? x.seed : x)));
         for (const s of bySeed.keys()) if (!order.includes(s)) order.push(s);
         const baseSeeds = order.filter((s) => bySeed.has(s));
-        const items = withExtraSeeds(baseSeeds.map((s) => bySeed.get(s)), baseSeeds, extraSeeds);
+        const items = overlayLivePlayed(withExtraSeeds(baseSeeds.map((s) => bySeed.get(s)), baseSeeds, extraSeeds), liveFull, liveShort4);
         return {
           source: 'catalog', catalogFile, fallbackFile, line: raw.line || raw.description || 'seed catalog',
           order: baseSeeds, baseSeeds, items,
@@ -187,19 +259,19 @@ export function loadSeedCatalog({
   const cfg = loadSeedConfig(fallbackFile);
   const meta = readSeedMetadata(metaFile);
   const playedFull = new Set(cfg.played);
-  const playedShort4 = new Set(readShort4PlayedSeeds(short4OutDir));
   const baseSeeds = [...cfg.order];
   const items = baseSeeds.map((seed) => {
     const md = meta.get(seed) || {};
     return normalizeSeedEntry({
       seed, stage: md.stageId ?? null, boss: md.bossId ?? null, coreThree: true,
       forcedResult: md.forcedResult, forcedRounds: md.forcedRounds, forcedLp: md.forcedLp,
-      played: { full: playedFull.has(seed), short4: playedShort4.has(seed) },
+      played: { full: playedFull.has(seed), short4: false },
     });
   }).filter(Boolean);
+  const withExtras = withExtraSeeds(items, baseSeeds, extraSeeds);
   return {
     source: 'fallback', catalogFile, fallbackFile, line: cfg.line,
-    order: baseSeeds, baseSeeds, items: withExtraSeeds(items, baseSeeds, extraSeeds),
+    order: baseSeeds, baseSeeds, items: overlayLivePlayed(withExtras, liveFull, liveShort4),
   };
 }
 
