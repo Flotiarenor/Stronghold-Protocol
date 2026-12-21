@@ -101,7 +101,7 @@ async function moveOne(c, { skip = 0 } = {}) {
 }
 
 const startLauncher = async () => {
-  child = spawn(process.execPath, [CLI, '--port', '0', '--host', '127.0.0.1', '--seeds', String(SEED), '--out', OUT, '--arm', 'all'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  child = spawn(process.execPath, [CLI, '--port', '0', '--host', '127.0.0.1', '--seeds', String(SEED), '--out', OUT, '--arm', 'chess'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   let stdout = ''; let stderr = '';
   child.stdout.on('data', (d) => { stdout += d.toString(); });
   child.stderr.on('data', (d) => { stderr += d.toString(); });
@@ -153,7 +153,7 @@ async function main() {
   const st1 = await waitFor(async () => { const s = await getStatus(srv.base); return s.live && s.live.awaiting ? s : null; }, 'lab awaiting at R1');
   assert.equal(st1.live.round, 1);
   assert.equal(st1.live.seed, SEED);
-  assert.equal(st1.live.arm, 'all');
+  assert.equal(st1.live.arm, 'chess', 'default layout-lab arm is chess (no items)');
   assert.equal(st1.live.band, 'band_bonus');
   // test room: m.public.test === true (the built-in 测试 dock is the host's), timers on (default), lab flag set
   assert.equal(pub1.test, true, 'm.public.test (test room → built-in test dock)');
@@ -202,24 +202,36 @@ async function main() {
   assert.equal(st3.live.attempts, 1, 'the first attempt stays recorded');
   log(`    after rearrange: board restored (${priv2.board.length} pieces), funds=${priv2.funds}, hand=${(priv2.hand || []).filter(Boolean).length}; awaiting=${st3.live.awaiting}`);
 
-  log('[6] move again → Ready → result → POST /__lab/accept');
+  log('[6] move again → Ready → 「跳过战斗」 (POST /__lab/skip, the server finishes the same battle) → result → accept');
   const mv2 = await moveOne(c);
   assert.ok(mv2, 'second g.move accepted');
   await sleep(60);
   await ok(c, { t: 'g.ready', ready: true }, 'g.ready #2');
-  const st4 = await waitFor(async () => { const s = await getStatus(srv.base); return s.live && s.live.pending && s.live.pending.hasResult ? s : null; }, 'round 1 result #2', 60000).catch(async (e) => {
-    const s = await getStatus(srv.base).catch(() => null);
-    console.error('DEBUG status:', JSON.stringify(s && s.live ? { round: s.live.round, phase: s.live.phase, ready: s.live.ready, awaiting: s.live.awaiting, pending: s.live.pending && { id: s.live.pending.id, hasResult: s.live.pending.hasResult }, auto: s.live.auto, lp: s.live.lp, board: s.live.board, diag: s.live.diag } : s).slice(0, 2500));
-    console.error('DEBUG client log tail:', c.log.slice(-14).map((m) => m.t + (m.code ? ':' + m.code : '') + (m.phase ? ':' + m.phase : '')).join(', '));
-    console.error('DEBUG b.start battleIds:', c.log.filter((m) => m.t === 'b.start').map((m) => m.battleId).join(', '));
-    console.error('DEBUG sim battles:', [...c.sim.battles.keys()].join(', '));
-    throw e;
-  });
+  // the battle of attempt #2 is the same layout as attempt #1 (same state after rearrange → same spec) and it runs
+  // in the browser (simClient is playing it). Skip it: the server takes the field over and runs its own headless
+  // copy of the SAME BattleSpec to the end, then settles at once. Do not wait for the sim result.
+  // wait until the battle is actually running on the client (b.start sent → labInfo.skip.available > 0), then skip
+  const stSkip0 = await waitFor(async () => { const s = await getStatus(srv.base); return s.live && s.live.skip && s.live.skip.available > 0 ? s : null; }, 'skip.available > 0 during the battle', 15000);
+  assert.equal(stSkip0.live.phase, 'COMBAT', 'the skip button is offered during COMBAT');
+  const skip = await post(srv.base, '/__lab/skip', {});
+  assert.equal(skip.ok, true, `skip failed: ${JSON.stringify(skip).slice(0, 400)}`);
+  assert.ok(skip.skipped >= 1, 'one field was skipped');
+  log(`    skip ok: skipped=${skip.skipped} ms=${skip.ms} fields=${JSON.stringify(skip.fields)}`);
+  const st4 = await waitFor(async () => { const s = await getStatus(srv.base); return s.live && s.live.pending && s.live.pending.hasResult ? s : null; }, 'round 1 result #2 (after skip)', 30000);
   const res2 = st4.live.pending.result;
   const attempt2Id = st4.live.pending.id;
   assert.notEqual(attempt2Id, attempt1Id, 'a new attempt id');
-  log(`    result attempt #${attempt2Id}: leaks=${res2.leaks} killed=${res2.killed}/${res2.total} layerGains=${res2.layerGainSum} damage=${res2.damageDealt}`);
-  const acc = await post(srv.base, '/__lab/accept', {});
+  // correctness of the skip: the server's own run of the same BattleSpec gives the same numbers as the browser run
+  // of attempt #1 (same round, same layout, deterministic battle)
+  for (const k of ['leaks', 'killed', 'total', 'layerGainSum', 'damageDealt']) {
+    // the client result went through compactResult (damageDealt rounded there); the lab rounds it for the server
+    // run too, so the labels compare as the same integers
+    assert.equal(Math.round(res2[k]), Math.round(res1[k]), `skip result equals the client-simulated result for ${k} (${JSON.stringify(res2[k])} vs ${JSON.stringify(res1[k])})`);
+  }
+  assert.deepEqual(res2.layerGains, res1.layerGains, 'layerGains equal');
+  const skips = readLines(st4.live.outFile).filter((l) => l.kind === 'skip');
+  assert.equal(skips.length, 1, 'JSONL records the skip');
+  log(`    result attempt #${attempt2Id} (skipped, server run): leaks=${res2.leaks} killed=${res2.killed}/${res2.total} layerGains=${res2.layerGainSum} damage=${res2.damageDealt} — equals attempt #1 (client run) ${JSON.stringify(res1.layerGains)}`);  const acc = await post(srv.base, '/__lab/accept', {});
   assert.equal(acc.ok, true);
   assert.equal(acc.accepted, true);
   log(`    accept ok: attempt #${acc.attempt} accepted=${acc.accepted}`);

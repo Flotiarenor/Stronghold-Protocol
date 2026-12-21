@@ -2,48 +2,62 @@
 
 一个本地服务：打开游戏页（正常 UI，**测试房间**）→ 机器人先用 unit-score 购买臂把这一回合买好 → 你在棋盘上**重新摆放**
 （g.move / g.equip 等正常布阵交互）→ 点 Ready → 这一场 Battle 正常打（浏览器侧 clientCombat）→ 服务端读出结果
-（leaks / layerGains / damageDealt / killed）→ 游戏页里的**「布局」悬浮 dock**（和内置「测试」dock 同一套样式/交互）上
-「**接受 → 下一回合**」或「**重新摆放（同一状态）**」。重摆由服务端用重放 + 给浏览器重发 m.public/m.private 完成（同
-browser-recorder 的 rollback/resume），**不需要重启、不需要刷新页面、不需要命令行**。质量标签就是 Battle 结果本身，
-没有人工打分；不做「微调」模式，只有「重摆」。
+（leaks / layerGains / damageDealt / killed）→ 游戏页里的**「布局」悬浮 dock**（和内置「测试」dock 同一套样式）上
+「**接受 → 下一回合**」或「**重新摆放（同一状态）**」。重摆由服务端用重放 + 给浏览器重发 m.public/m.private 完成，
+**不需要重启、不需要刷新页面、不需要命令行**。质量标签就是 Battle 结果本身，没有人工打分。看完战斗是默认；战斗进行中
+dock 上还有「**⏭ 跳过战斗**」，直接让这一场算完并结算（结果照常记录）。
 
-> v1 改动（本版）：界面不再用启动器注入的自绘浮层/单独页面，而是**复用测试模式**——服务以 `SP_TEST_MODE=1` 启动
-> （`lobby.testEnabled=true`），页面以 `?lab=1` 打开时大厅预勾「测试房间」→ `room.create { test: true }` →
-> `match.test` / `m.public.test === true` → **内置「测试」悬浮 dock 自动出现**（房主可见，`public/js/ui/testConsole.js`）；
-> 两个 lab 动作做成**测试 dock 风格的第二个悬浮 dock**：`LayoutLabDock`（同文件，同 `.testconsole` 的 CSS 类、
-> 同样的拖动/收起/Esc/位置记忆做法），只在 `m.public.lab === true`（lab 的 match host 给 publicView 加的标记）时出现，
-> 收起是一个琥珀色小按钮「布局」，展开显示 leaks/killed/layerGains/damageDealt + 两个按钮。没有 HTML 注入、没有
-> `/__lab/` 页面、没有 `/__lab/panel.js`；`/__lab/{status,accept,rearrange,shutdown}` 这几个 HTTP 控制接口保留（dock 在用）。
+**v2 改动（本版）**
+- **默认 `--arm` 从 `all` 改为 `chess`**：unit-score 模型只在可负担的 **chess 槽位**里选（legacy 自己挑道具时也会被换成
+  最好的 chess 槽），从源头止损「R1 买道具 → 只买到 1 个干员」的问题。模型权重/特征没改。
+- **不硬编码 R1 定式**：玩家先后给过 R1 定式（买 2 个 chess、重复优先、剩余钱/买不起 → 冻结），`layout-opening.mjs`
+  曾接上跑通过（seed 1001：R1 买 2 人），但玩家后来明确「不要用硬规则定式限制，要模型学」→ 该模块**保留但已不接**
+  （`layout-lab-match.mjs` 不再 import 它；`labInfo` 里没有 opening 字段）。替代方向见 §7 的回合条件对照实验。
+- **「布局」dock 改为可穿透 + 可拖动 + 可复位**（见 §1）；**新增「跳过战斗」**（见 §2.2）。
+- `labInfo` 增加了 `level / owned / upgradePrice / deployCap / skip` 这些诊断字段（记录格式不变，只加了 `skip` 这一种新行）。
 
 ## 1. 启动 / 玩家步骤
 
 ```powershell
 node tools/ai/rl/layout-lab.mjs                         # http://127.0.0.1:3000/?lab=1
-node tools/ai/rl/layout-lab.mjs --port 3010 --seeds 1011,1012,1018,1025,1035,1036,1037,1080 --arm all
+node tools/ai/rl/layout-lab.mjs --port 3010 --seeds 1011,1012,1018,1025,1035,1036,1037,1080 --arm chess
 ```
 
 参数：`--port`（0 = 随机）/ `--host`（**必须是回环 127.0.0.1**，测试房间的闸门 `server/testMode.js` 对回环/私有监听才放行
 `SP_TEST_MODE=1`；给了公网/LAN 地址时 testEnabled=false，启动器会打印警告，此时房间不是 test 房、内置「测试」dock 不出现，
-但布局 dock 仍显示）/ `--seeds`（每开一局取下一个 seed，默认上面 8 个莱塔尼亚线种子）/ `--arm`（unit-score 购买臂：`all`
-（默认）/ `chess` / `same-kind` / `off`）/ `--band`（默认 `band_bonus`=复奏）/ `--out`（数据目录，默认
-`tools/ai/rl/out/layout-lab`）。版本固定 `act3autochess@V3_1_1`、`coop1:ABYSS`（`mode_multi_abyss`、1 个座位无 AI 队友）。
+但布局 dock 仍显示）/ `--seeds`（每开一局取下一个 seed，默认 1011,1012,1018,1025,1035,1036,1037,1080）/
+`--arm`：**`chess`（默认）** 只重排 chess 槽位；`all` 同旧版（chess+道具）；`same-kind` 跟 legacy 的槽位同类型；`off`
+不重排（仪表对照）/ `--band`（默认 `band_bonus`=复奏）/ `--out`（数据目录，默认 `tools/ai/rl/out/layout-lab`）。
+版本固定 `act3autochess@V3_1_1`、`coop1:ABYSS`（`mode_multi_abyss`、1 个座位无 AI 队友）。
 
 玩家：
 1. 打开启动器打印的 `http://127.0.0.1:<port>/?lab=1`。`?lab=1` 只做一件事：大厅的「测试房间」勾选框默认勾上
-   （`public/js/screens/lobby.js` 的 `asTest` 初值；勾选框本身还是测试模式那个，可以手动取消）。没有 `?lab=1` 时行为不变。
+   （`public/js/screens/lobby.js` 的 `asTest` 初值；勾选框还是测试模式那个，可手动取消）。没有 `?lab=1` 时行为不变。
 2. **创建房间：同盟 → 终极（ABYSS）→ 开始**。测试模式开着 → `welcome.testMode=true` → 大厅出现「测试房间」勾选项（已预勾）
    → 客户端 `room.create` 带 `test: true`。机器人自动答完 INFO_CHECK / 策略选择（复奏）/ 自选编队（不带）/ 机变选牌，
    并替你买好这一回合的东西；中间那些界面会一闪而过（不用点）。
-3. 到第 1 回合 PREP，棋盘/手牌/商店是你的。游戏页右下/左侧出现**两个测试风格的悬浮 dock**：
+3. 到第 1 回合 PREP，棋盘/手牌/商店是你的。游戏页里出现**两个测试风格的悬浮 dock**：
    - 内置**「测试」**dock（`public/js/ui/testConsole.js` 的 `TestConsole` / `testSidebar/panel.js`，`m.public.test===true` 且房主时出现）：
      状态（LP/队伍生命/无限资金/跳到回合…）、干员、装备、盟约、敌人、木桩；反引号键开关、拖动；
-   - **「布局」**dock（同一个 `testConsole.js` 里的 `LayoutLabDock`，`m.public.lab===true` 时出现）：收起时是一个琥珀色小
-     按钮「布局」（和「测试」按钮同一套 `.testconsole__tab` 样式，默认停靠在测试 dock 右侧，可拖到任意位置，
-     位置和开合状态存在 localStorage `sp.layoutLabPos` / `sp.layoutLabOpen`，Escape 收起）。点开后显示：
-     当前状态行（如「第 R 回合：机器人已买好（资金 X，手牌 Y）→ 在棋盘上摆好阵容，点游戏里的「准备」」）、
-     结算后的 `leaks / killed / layerGains / damageDealt` 四个数、两个按钮：「**接受 → 下一回合**」「**重新摆放（同一状态）**」。
-4. 摆阵（拖拽/朝向/装备都是游戏本身的布阵交互），点游戏里的「准备 / Ready」。战斗在浏览器里照常打（可看完；中途不想看
-   就直接点布局 dock 的「重新摆放」，会丢弃这一场回到同一状态）。
+   - **「布局」**dock（同一个 `testConsole.js` 里的 `LayoutLabDock`，`m.public.lab===true` 时才渲染）：
+     - **可点击穿透**：dock 容器（`<aside>`）始终 `pointer-events: none` —— 展开的深色面板正文、面板周围的空处都**不吃点击**，
+       点下去落到下层的游戏界面（棋盘格子、准备/开始对局、手牌、商店…）。只有 dock 自己的按钮带 `pointer-events: auto`：
+       收起的「布局」小按钮、展开后的「↺ 复位」「接受 → 下一回合」「重新摆放（同一状态）」「⏭ 跳过战斗」。
+     - **默认位置**：不在右下角（玩家指出右下角是「开始对局 / 准备」按钮那一带），而是在**测试 dock 默认位置的右侧**
+       （`dockHome()` 的 `x + width + gap`，同一行：顶栏下方、手牌/商店上方 —— 战场左上的空区）。几何核对过
+       `dockObstacles()` 的 HUD 盒（topBar / team / bonds / ready / hand / shop / funds）：1280×720、1366×768、1920×1080
+       下默认的「布局」小按钮与它们**零重叠**（ready 按钮在右上，手牌/商店在底部，dock 不碰）。
+     - 收起时是一个琥珀色小按钮「布局」（与「测试」按钮同一套 `.testconsole__tab` 样式）。
+     - **可拖动**：收起的小按钮本身就能拖（按住拖 > 4px 移动；不移动就是点击=开/合）；展开后拖头部空白处也可以。
+       位置存在 localStorage `sp.layoutLabPos`（`{x,y}` 视口 px），开合状态存 `sp.layoutLabOpen`。
+     - **复位**：展开后头部的小按钮「↺ 复位」；或**右键**「布局」小按钮（收着也能右键）→ 删掉 `sp.layoutLabPos` 回到默认位置
+       （旧版本可能存过挡按钮的位置，用这个一键清掉）。没有存位置时用的是默认 home，不受旧坐标影响。
+     - **Escape** 收起（展开时）；反引号键仍归「测试」dock。
+     - 展开后显示：状态行（如「第 R 回合：机器人已买好（资金 X，手牌 Y）→ 在棋盘上摆好阵容，点游戏里的「准备」」）、
+       结算后的 `leaks / killed / layerGains / damageDealt` 四个数、按钮「**接受 → 下一回合**」「**重新摆放（同一状态）**」；
+       **战斗中**（COMBAT，等结果时）显示状态「战斗中：等它打完，或点「跳过战斗」…」+ 按钮「**⏭ 跳过战斗**」。
+4. 摆阵（拖拽/朝向/装备都是游戏本身的布阵交互），点游戏里的「准备 / Ready」。战斗在浏览器里照常打（看完是默认；
+   中途不想看就点「⏭ 跳过战斗」→ 立刻结算；或点「重新摆放」丢弃这一场回到同一状态）。
 5. 战斗结算后（SETTLE 起 `m.lastResults` 有结果），布局 dock 显示结果 + 两个按钮：
    - 接受：这一尝试记为 accepted=true；对局继续，**下一回合**（机器人重新买东西）的状态自动出现。
    - 重新摆放：这一尝试记为 accepted=false；服务端把**同一回合摆阵前**的状态重建出来（见 §2）并推给浏览器，棋盘回到摆阵前
@@ -51,146 +65,273 @@ node tools/ai/rl/layout-lab.mjs --port 3010 --seeds 1011,1012,1018,1025,1035,103
 6. 对局打完 → dock 显示「本局结束」；在游戏界面再开一局（下一个 seed 由 `--seeds` 轮转）。
 
 控制接口（给 dock / 脚本）：`GET /__lab/status`（= 服务端 `labInfo()`）、`POST /__lab/accept`、
-`POST /__lab/rearrange {"round":R}`（R 可省：默认当前 pending / 最近一次结算的回合）、`POST /__lab/shutdown`。
+`POST /__lab/rearrange {"round":R}`（R 可省：默认当前 pending / 最近一次结算的回合）、`POST /__lab/skip`（跳过战斗）、
+`POST /__lab/shutdown`。
 
 ## 2. 样本从哪来 / 循环怎么转（`layout-lab-match.mjs`，match host 模块）
 
-match host 子进程里跑的是自定义的 `Match` 外观（像 `browser-recorder-match.mjs`），内部是真正的 `server/match/Match.js`
-+ 版本数据（host 已经 setData）。对局只有**一个人类座位**（浏览器的会话），`opts.test === true`（房间是测试房）。
-除了摆阵，一切都由服务端按 unit-score 购买臂（`bot-unit-score.mjs` + `createBotPrepSteps`）替玩家做：
+match host 子进程里跑的是自定义的 `Match` 外观，内部是真正的 `server/match/Match.js` + 版本数据（host 已经 setData）。
+对局只有**一个人类座位**（浏览器的会话），`opts.test === true`（测试房）。除了摆阵，一切都由服务端按购买臂
+（`--arm`，默认 `chess`；`bot-unit-score.mjs` + `createBotPrepSteps`）替玩家做：
 
 - **非 PREP 的等待**（INFO_CHECK / BAND_DRAFT / CUSTOM_CHECK / SP_DRAFT）由外观自动作答：
-  `g.infoReady`（带 setupRevision）、`g.band band_bonus`、`g.diyBring []`、机变 `g.choice { idx = legacy botPickCard(...) }`
-  ——与 botbench / run-unit-score-ab 的 coop1 臂会做的选择一致（复奏）。
-- **PREP 的购买**：外观钩住 `inner.enterPrep`，在引擎刚进入 PREP 时把 **bot 的 prep 生成器跑到「第一次 arrange 之前」**：
+  `g.infoReady`（带 setupRevision）、`g.band band_bonus`、`g.diyBring []`、机变 `g.choice { idx = legacy botPickCard(...) }`。
+- **PREP 的购买**：钩住 `inner.enterPrep`，把 bot 的 prep 生成器跑到「第一次 arrange 之前」：
   `createBotPrepSteps({ arrangeSteps = 停住的生成器, equipItems = noop }).prepBegin(...)`；依次执行
-  `takeOffers / sellJunk / buyLoopSteps(fillOnly) / levelUp / buyLoopSteps / levelUp(spare) / planSpendSteps / spendDown /
-  maybeFreeze`，然后骨架第一次调用 `arrangeSteps` 时生成器**挂起**、永不恢复（= bot 原本要开始摆阵的位置）。
-  跑之前：`ps.autoPickCommands()`、`botUseCommand(...)`、按 `bot.js selfPlan` 设 `ps._botSelf`（focus 主盟约）；
-  并用 `armUnitScoreBuyHook(m, ps, { rerank: arm })` 装上 unit-score 的 `ps.buy` 重排钩子；这期间把 `ps.isBot` 临时置 true
-  （bot 专用的道具/奖励规则与 bot 臂完全一致，同步恢复）。**equipItems 被跳过**（bot 的自动装备在它第一次 arrange 之后）——
-  **装备由玩家在浏览器里决定**；引擎的 `arrangeSteps` 一次也没跑，所以棋盘保持上一回合玩家摆的样子、新买的棋子在手里。
+  `takeOffers / sellJunk / buyLoopSteps(fillOnly) / levelUp / buyLoopSteps / takeOffers / levelUp(spare) / planSpendSteps /
+  spendDown / maybeFreeze`，骨架第一次调用 `arrangeSteps` 时生成器**挂起**。跑之前：`ps.autoPickCommands()`、
+  `botUseCommand(...)`、按 `botIntent` 设 `ps._botSelf`（focus 主盟约）；装上 `armUnitScoreBuyHook(m, ps, { rerank: arm })`；
+  这期间 `ps.isBot` 临时置 true（bot 专属规则与臂一致，同步恢复）。**equipItems 被跳过**——装备由玩家在浏览器里决定。
+  `arm='chess'` 时：legacy 想买 chess 槽 → 模型在该店**可负担的 chess 槽**里重排；legacy 想买道具 → 也被换成模型选的最好
+  chess 槽（`bot-unit-score.mjs` 的 `chess` 模式），所以**不会买道具**；但 **R1 买几个、买谁完全由模型 + legacy 的
+  buyLoop 决定**，没有任何硬规则。
 - 购买完成后 `markPublic/markPrivate/flush(true)` → 浏览器收到这一回合摆阵前的 m.public + m.private。此时 `awaiting=true`。
-- 玩家 `g.ready` → 引擎 endPrep → clientCombat 开战（b.start）→ 浏览器打 → b.result → SETTLE；外观钩住 `inner.settle`，
-  从 `m.lastResults.get(pid)` 取 `leaks`（counted）/ `killed` / `total` / `layerGains`(={bondId:n}, 另给 layerGainSum) /
-  `damageDealt` / `perfect` / `coins` → `lastResult` + 这次尝试的 result。
-- **接受**：只是记账（accepted=true）。对局本来就继续：SETTLE 之后下一回合的 enterPrep 又会跑上面那步（机器人买下一回合）。
-  如果玩家没点接受、直接在新回合里动了棋子，则上一回合的尝试在收到第一个 g.* 时自动记为 accepted（`by: auto-next`）。
+- 玩家 `g.ready` → 引擎 endPrep → clientCombat 开战（b.start）→ 浏览器打 → b.result → COMBAT 结束 → SETTLE；外观钩住
+  `inner.settle`，从 `m.lastResults.get(pid)` 取 `leaks`（counted）/ `killed` / `total` / `layerGains` / `damageDealt`
+  （**四舍五入到整数**，见 §3）/ `perfect` / `coins` → `lastResult` + 这次尝试的 result。**跳过战斗**走的是同一条
+  `settle` 路（见 §2.2）。
+- **接受**：只是记账（accepted=true）。对局本来就继续：SETTLE 之后下一回合的 enterPrep 又会跑购买。若玩家没点接受、
+  直接在新回合里动了棋子 → 上一回合的尝试在收到第一个 g.* 时自动记为 accepted（`by: auto-next`）。
 - **重新摆放**：`labRearrange(round)` → `_rebuildTo(round)`：新建一个真正的 `Match`，用 `PacedScheduler`（虚拟时钟、
-  `clientCombat:false`，战斗由服务端即时算完）从 LOBBY 重来：自动作答非 PREP 阶段 → 每个回合的 enterPrep 钩子再跑一遍
-  同一个 bot 购买生成器（确定性）→ 把**玩家在本回合之前已接受的 g.\* intent** 按记录顺序喂给引擎（`handle(pid, msg)`；
-  跳过 g.emote 等）；到「round R PREP 且 bot 购买已跑完」停下；`snapshotState()` 的 sha256 digest 必须等于当初摆阵前
-  记下的 digest（不同则放弃、保留旧实例）；一致才把调度器 `resume()` 成真实计时器、换掉旧实例、`_resync(ps)` 重发
-  m.public + m.private（= 浏览器回到同一状态，不用刷新）。实测该重建 **8–12 ms**（虚拟时间）。
-  重建后的新实例的 `_battleSeq` 被抬高（+1000×代数）：否则重打的这一回合会拿到**已经打过的同一个 battleId**，测试用
-  simClient（以及按 battleId 记住已结束战斗的客户端）会把它当重发而不回 b.result（页面 runner 在相位离开 COMBAT 时
-  会丢弃旧条目，所以真浏览器未必受影响；抬高 seq 后两者都没问题）。battleId 不进状态 digest。
-- 每次尝试（`ready` → `result` → `decision`）都落盘；`attempt` 行是它最终记录。`g.ready {ready:false}`（未开打就取消准备）
-  → 记 accepted=false、`discarded:true`。
-- **客户端标记**：外观在 `_hook` 里包了一层 `inner.publicView()`，给公共视图多加一个 `lab: true` 键（引擎自己的 test 字段
-  `test / testTimers / testLog / testActions` 原样保留）——`LayoutLabDock` 只在 `m.public.lab === true` 时渲染。
-
-> 说明：样本的对局不是「回放某个固定的 bot 对局」，而是**一局活的对局**：机器人在每回合替你买（同 unit-score 臂的规则），
-> 你摆阵，打出来的结果累积到后面的回合（LP / 层数 / 经济）。所以「样本从哪来」= 购买来自 unit-score 臂（`--arm`）、
-> 种子来自 `--seeds` 轮转、每回合的摆阵前状态由上面那条管线产生。
+  `clientCombat:false`）从 LOBBY 重来：自动作答非 PREP 阶段 → 每回合的 enterPrep 钩子再跑同一个购买生成器（确定性）→
+  把**玩家在本回合之前已接受的 g.\* intent** 按记录顺序喂给引擎 → 到「round R PREP 且购买已跑完」停下；
+  `snapshotState()` 的 sha256 digest 必须等于当初摆阵前记下的 digest（不同则放弃、保留旧实例）；一致才把调度器
+  `resume()` 成真实计时器、换掉旧实例、`_resync(ps)` 重发 m.public + m.private（= 浏览器回到同一状态，不用刷新）。
+  实测重建 **8–12 ms**。重建后的新实例 `_battleSeq` 被抬高（+1000×代数）：否则重打的这一回合会拿到已经打过的同一个
+  battleId，测试用 simClient（以及按 battleId 记住已结束战斗的客户端）会把它当重发而不回 b.result。battleId 不进 digest。
+- 每次尝试（`ready` → `result` → `decision`）都落盘；`attempt` 行是最终记录。
+- **客户端标记**：外观在 `_hook` 里包一层 `inner.publicView()`，给公共视图多加 `lab: true`（引擎自己的 test 字段原样保留）
+  —— `LayoutLabDock` 只在 `m.public.lab === true` 时渲染。
+- `g.test` 不进重放历史（`SKIP_TYPES` 含 `g.test`）：限流按调度器时间计，虚拟重放可能拒绝 live 接受过的命令；所以
+  **摆阵前用测试 dock 改过状态 → 之后「重新摆放」会在状态校验失败（`STATE_MISMATCH`，旧对局原样保留）**。只读查看不受影响。
 
 ### 2.1 测试模式对流程的影响（已核对，含最小处理）
 
 `room.create test:true` → `Match.test = true`；引擎里 `this.test` 的分支逐项看过：
-- **deadline / 计时**：`setDeadline` 在 test 下默认与普通局相同（`testTimers !== false`）；`phases.js startDraftTurn` 的
-  `if (this.test) this.setDeadline(0)` + `setDeadline(ms...)` 只影响**有计时的**策略/机变回合——我们是 coop1 单人
-  （`loneHuman` → `soloUntimed`），这些回合本来就没计时，行为一致。`prepDeadline / settle` 的推进计时在 test 下默认照常。
-  **唯一要处理的**：测试 dock 里的「关闭计时」（`g.test timers off`）会把 `setDeadline(秒, fn)` 的回调**挂起**
-  （`testTimers=false` → 钩子 `_testHeld`；SETTLE 的 `afterSettle` 也是这种 deadline）→ 打完这一场后回合不会推进、
-  「接受 → 下一回合」会卡住。**最小处理**：外观的 `settle` 钩子里若发现 `test===true && testTimers===false`，就通过引擎
-  自己的 `applyTestCommand(ps, {t:'g.test', cmd:'timers', args:{on:true}})` 把计时重新打开（= 测试 dock 的「开启计时」，
-  会记录一条 `test-timers-on` JSONL 行；默认 timers 是开的，这条分支实测从未触发）。测试 dock 的其它按钮（无限资金/加干员/
-  加装备/改盟约/跳回合/改敌人/木桩…）都只改对局状态。**`g.test` 不进重放历史**（`SKIP_TYPES` 里加了 `g.test`）：它的限流
-  按调度器时间计数，虚拟重放里可能拒绝 live 接受过的命令、重放会发散而不是对上；所以**在摆阵前用测试 dock 改过状态，
-  之后点「重新摆放」会在状态校验处失败（`STATE_MISMATCH`，旧对局原样保留、不换实例）**——要么别用测试 dock 改状态，
-  要么改了就在这一局继续打、不重摆。只读地看一下测试 dock 不受影响。
-- **journal / trace**：test 且 `opts.journal !== false` 时引擎会 `installTestTrace`（把 `m.sched` 换成带日志的包装、
-  把 `handle/start/...` 也包住，把每个 timer/input 写成 `[test-input]` 日志，上限 4096 行）。lab 的 match host 在构造
-  InnerMatch 时传 `journal: false` → 不装 trace（`m.sched` 保持同一个 PacedScheduler，重放/resume 路径不受影响，
-  也没有每回合几十行 `[test-input]` 日志）。`g.test` 指令的校验/审计、`m.testLog` / `m.testTimers` / `m.testActions` 都不依赖它。
-  `labInfo.test.journal` 恒为 false 可查。
-- **其它**：`prep.js endPrep` 的 `if (this.test) beginPractice(this)` 只在 `ps.practiceMode` 被 `g.test practice` 设过时才有
-  作用（默认没有）；`afterSettle` 的 `jumpPending`（`g.test round`）只有主动跳回合才会触发；`finish` 里 test 只多写
-  `result.test/testActions`。`m.public.test === true`、`m.public.testTimers === true`、`m.public.testLog` 会出现在公共视图里
-  （内置测试 dock 用）；`m.public.lab === true` 是 lab 的标记。
-- 结论：**test 模式下 `摆 → Ready → 打 → 重摆 → 接受 → 下一回合` 与之前一致**（selftest 在 test 房里整套跑通，见 §4）。
+- **deadline / 计时**：`setDeadline` 在 test 下默认与普通局相同（`testTimers !== false`）；`startDraftTurn` 的
+  `if (this.test) this.setDeadline(0)` 只影响**有计时的**策略/机变回合——coop1 单人（`loneHuman` → `soloUntimed`）本来就没计时。
+  **唯一要处理的**：测试 dock 的「关闭计时」（`g.test timers off`）会把 `setDeadline(秒, fn)` 的回调**挂起**（SETTLE 的
+  `afterSettle` 也是这种 deadline）→ 打完这一场后回合不推进。外观的 `settle` 钩子里若发现 `test===true && testTimers===false`，
+  就通过引擎自己的 `applyTestCommand(ps, {t:'g.test', cmd:'timers', args:{on:true}})` 重新打开计时（记一条 `test-timers-on`
+  JSONL 行；默认开着，实测从未触发）。
+- **journal / trace**：test 且 `opts.journal !== false` 时引擎会 `installTestTrace`（把 `m.sched` 换成带日志的包装、把
+  `handle/start/...` 也包住，每个 timer/input 写成 `[test-input]` 日志，上限 4096 行）。lab 构造 InnerMatch 时传
+  `journal: false` → 不装 trace（`m.sched` 保持同一个 PacedScheduler，重放/resume 路径不受影响，也没有日志刷屏）。
+  `g.test` 指令的校验/审计、`m.testLog` / `m.testTimers` / `m.testActions` 都不依赖它（`labInfo.test.journal` 恒为 false）。
+- **其它**：`endPrep` 的 `if (this.test) beginPractice(this)` 只在 `ps.practiceMode` 被 `g.test practice` 设过时才有作用；
+  `afterSettle` 的 `jumpPending` 只在主动 `g.test round` 跳回合时触发；`finish` 里 test 只多写 `result.test/testActions`。
+  `m.public.test === true`、`m.public.testTimers === true`、`m.public.testLog` 出现在公共视图（内置测试 dock 用）。
+- 结论：**test 模式下 `摆 → Ready → 打（或跳过）→ 重摆 → 接受 → 下一回合` 与之前一致**（selftest 在 test 房里整套跑通，§4）。
+
+### 2.2 「跳过战斗」怎么实现的（`labSkip()`，`POST /__lab/skip`；无 server 改动）
+
+流程回顾：玩家 Ready → 引擎 `startCombat()` 为人类座位建 `_ccField({kind:'normal', …})` 并把 `b.start` 发给浏览器
+（`f.mode='client'`、`f.authority=pid`、`f.result=null`）；浏览器用 `createBattleFromSpec(spec, ds, …)` 跑完再发 `b.result`；
+服务端 `_onResult` 校验后 `f.result=v.result → _fieldDone(f) → _maybeFieldsDone() → _finishCombat()`（把每人的
+`lastResults` 记好）→ `DELAYS.COMBAT_END` → `_afterCombat()` → `settle()`（lab 的外观在这里抓结果）→ … → 下一回合。
+另外引擎自带「权威者沉默/掉线 → 服务端接管」的路径 `_runOnServer(f, reason)`：用**同一份 `f.spec`**建服务端战斗
+（`_specBattle(f.spec)` → `HeadlessJob`，正常战斗一次算完）→ `f.result = run.result`，并给原权威发
+`b.end {reason:'takeover'}`；它本来会在「战场时钟走到这场战斗自然结束」时才 `_fieldDone`（`_armRelease`）。
+
+`labSkip()` 只做三件事（tools 侧，调用引擎自己的方法）：
+1. 找 `inner.fields` 里我方仍在跑的 client 场（`f.cc && !f.done && f.mode==='client' && f.authority===pid`）；只支持
+   `kind==='normal'`（回合普通战斗）。没有可跳的 → `WRONG_PHASE`；遇到 boss/hidden/联防场 → `UNSUPPORTED`（dock 的
+   `skip.available` 只数 normal 场，其它情况不显示按钮）。
+2. 临时 `inner.headlessSliceMs = Infinity`（引擎自己 `_runOnServer` 里就有一条 `!Number.isFinite(this.headlessSliceMs)` 的
+   同步跑完分支）→ `inner._runOnServer(f, 'lab-skip')`：`HeadlessJob.run(Infinity)` 在**同一次调用里**把这场战斗算到结束
+   （同一份 BattleSpec、同一个 `BattleClass`/`ds`、确定性 sim），`f.result`/`f.resultSource='server'`/`f.endGt` 就位；
+   恢复 `headlessSliceMs`。
+3. 立即 `inner._fieldDone(f)`（取消 `_armRelease` 的 doneTimer）→ `_maybeFieldsDone()` → `_finishCombat()` →
+   `lastResults` → 照常 `_afterCombat → settle()`。所以结果是**这场战斗真实的 sim 结果**，不是 forceEnd/假结果；记的
+   attempt 与打完看完全一样（`_afterSettle` 抓 `pending.result`）。浏览器那边收到 `b.end {reason:'takeover'}` 后自己的
+   runner 收尾；它此后发来的 `b.result` 因为 `f.mode!=='client'` 被 `_onResult` 忽略。
+
+验证（selftest §4 步骤 [6]）：R1 同一摆法打了两次——attempt#1 由浏览器（simClient）跑完回报；rearrange 回到同一状态后再摆
+同一子 → Ready → **POST /__lab/skip** → `{ok:true, skipped:1, ms≈38, fields:[{kind:'normal', resultSource:'server',
+endGt:36.83, elapsedMs:2}]}` → 立刻拿到结果，且五个数 **leaks / killed / total / layerGains / damageDealt 与 attempt#1 完全相同**
+（4 / 0 / 4 / 0 / 696）；`/__lab/accept` 后照常到 R2。JSONL 多一行 `kind:'skip'`。注意点：接管的 doneTimer 被取消是瞬时
+结算的原因；`verify` 模式下接管与正常接管同一条路；boss/hidden 场有共享血池的限额计账（`_creditBoss` 预算）不适合瞬时跳过，
+所以没做。
 
 ## 3. 数据格式与落盘（`--out`，默认 `tools/ai/rl/out/layout-lab/`）
 
-每局一个 JSONL：`lab-<seed>-<startedAt>.jsonl`（status 里的 `outFile`；`startedAt` = 本进程时钟毫秒）。一行一个事件（追加写）：
+每局一个 JSONL：`lab-<seed>-<startedAt>.jsonl`（status 的 `outFile`；`startedAt` = 本进程时钟毫秒）。一行一个事件（追加写）：
 
 | kind | 字段 | 含义 |
 |---|---|---|
 | `handover` | `round, digest, ts` | 摆阵前状态交给玩家（bot 已买好）；digest = `snapshotState` 的 sha256 |
 | `ready` | `attempt, sampleId, round, ts, layout` | 玩家按 Ready：**布局标签** `layout = {board:[{key,uid,kind,id,golden,row,col,dir,items[]}], deploy, cap, tiers, activeBonds, layers, funds, level, hand[], temp[]}`（board 含 chess+token，排序按 uid） |
-| `result` | `attempt, round, ts, result` | **战斗标签** `{leaks, killed, total, perfect, layerGains:{bondId:n}, layerGainSum, damageDealt, coins, lpAfter}`（leaks = counted，来自 `m.lastResults`） |
+| `result` | `attempt, round, ts, result` | **战斗标签** `{leaks, killed, total, perfect, layerGains:{bondId:n}, layerGainSum, damageDealt, coins, lpAfter}`（leaks = counted，来自 `m.lastResults`；**`damageDealt` 取整**——浏览器结果经 `compactResult` 本就取整，服务端跳过战斗的结果是原始浮点，取整后两种来源的标签一致） |
 | `decision` | `attempt, accepted:true|false, by: button|auto-next|unready, result` | 接受 / 重新摆放 / 取消准备 |
 | `attempt` | `id, sampleId, seed, round, arm, ts, layout, result, accepted, decidedBy, decidedAt` | 该尝试的最终记录（一局里 attempt 自增） |
 | `rearrange` | `round, ok, digestOk, ms, detail` | 一次重建（含丢弃后重摆、以及退回更早回合） |
+| `skip` | `round, ts, ok, skipped, ms, fields:[{field, kind, resultSource, endGt, elapsedMs}]` | 一次「跳过战斗」（服务端接管瞬时结算） |
 | `test-timers-on` | `round, ok, ts` | 仅当测试 dock 关过计时并被 lab 在 settle 处重新打开时才有（实测未出现） |
 
-`sampleId = "<seed>:R<round>"`（不是全局唯一：同一回合多次尝试用 attempt id 区分）；meta（arm / band / 版本 / test）在 status 里。
-记录格式与 v0 相同（未改）。
+`sampleId = "<seed>:R<round>"`（同一回合多次尝试用 attempt id 区分）；meta（arm / band / 版本 / test）在 status 里。
+本次只**新增** `skip` 行与 `damageDealt` 取整，原有各行的字段没变。
 
-## 4. 验证（无头 ws + 共享 sim 当「浏览器」）
+## 4. 验证
 
-`node tools/ai/rl/layout-lab.selftest.mjs --seed 1011`（27 s，含子进程启动）——脚本起 `layout-lab.mjs` 子进程（`--port 0 --seeds 1011 --out tools/ai/rl/out/layout-lab-selftest --arm all`），
-用 `test/helpers/wsClient.js` 的 `TestClient` + `test/match/simClient.js` 的 `attachWsSimClient`（与浏览器一样按 b.start 模拟
-战斗并回报 b.result）：
+### 4.1 selftest（无头 ws + 共享 sim 当「浏览器」）
 
-1. `GET /__lab/status`：`testEnabled: true`（启动器设了 `SP_TEST_MODE=1`），无对局时 live=null；游戏页 HTML **不被改动**
-   （不含 `__lab` 字样 → 没有注入），`GET /__lab/` 返回 404（没有单独页面）；
-2. ws：`room.create coop/ABYSS/act3` **带 `test: true`** → `room.contentReady` → `room.start` → **自己到达第 1 回合 PREP**
-   （INFO_CHECK / BAND_DRAFT / CUSTOM_CHECK 全是服务端答的：auto.infoReady=1、auto.band=1、auto.diy=1、auto.economy=1；
-   m.private: bandId=band_bonus、lp=18、hand=1、funds=0 → bot 买了东西）；`labInfo.awaiting=true`、`handoverRound=1`；
-   **m.public 帧：`test === true`（内置「测试」dock 的条件）、`lab === true`（布局 dock 的条件）、`testTimers === true`**；
-   `labInfo.test = {on:true, timers:true, journal:false}`；
-3. `g.move` 把手里那个 chess 放到 (12,5) UP（ok）→ `g.ready` → 战斗（simClient 秒回）→ `pending.hasResult=true`：
-   **attempt #1 结果：leaks=4 killed=0/4 layerGains=0 damage=1696**；
-4. `POST /__lab/rearrange {round:1}` → `{ok:true, digestOk:true, round:1, ms:8–12}`（重放状态 == 当初摆阵前快照）；
-   浏览器收到新的 m.public(R1 PREP) 与 m.private，**棋盘/手牌/资金与摆阵前逐项相同**（摆放被丢弃），`awaiting=true`、`pending=null`；
-5. 再摆（g.move ok）→ `g.ready` → 结果（attempt #2）→ `POST /__lab/accept` → `accepted:true`；对局继续 →
-   **第 2 回合 awaiting**（bot 又买了：funds=0 board=1）；
-6. 已进入第 2 回合后再 `POST /__lab/rearrange {round:1}`（迟到的重摆）→ `digestOk:true`、ms≈10，回到第 1 回合 awaiting，
-   已记录的 attempt 仍是 2；
-7. JSONL：`ready=2 result=2 decision=2 attempt=2 rearrange=2`；attempt#1 `accepted:false`、attempt#2 `accepted:true`，
-   各自带 layout 与 result；`rearrange` 行 `ok:true digestOk:true`；
-8. 继续：R1 第三次 Ready+接受 → R2 Ready+接受 → **R3 awaiting**（`auto.card=1`：R3 是机变回合，g.choice 也是服务端按
-   legacy pickCard 答的）；最终 4 条 attempt 的 accepted = [false,true,true,true]；
-9. 测试房里的内置测试指令可用：ws 发 `g.test funds {amount:9999}` → ok，`m.public.testLog` 出现一条 `funds/ok`，
-   `m.public.testActions` 变 1、m.private.funds 变 9999（放在最后一步，不影响前面的重摆）。
+`node tools/ai/rl/layout-lab.selftest.mjs --seed 1011`（26 s；子进程 launcher `--port 0 --arm chess --seeds 1011`，
+`TestClient` + `attachWsSimClient`）：
 
-同一进程、同一对局、matchNo 不变（没有重启、没有重新建房）。`node --check` 过了改过的三个 `public/js` 文件，
-`node tools/i18n.mjs check --all --strict` 仍 0 missing（新 dock 的文案是写死的开发工具文字，不走 `t()`，i18n-ignore）。
+1. `GET /__lab/status`：`testEnabled:true`、live=null；游戏页 HTML 不含 `__lab`（无注入），`GET /__lab/` 404；
+2. ws：`room.create coop/ABYSS/act3` **带 `test: true`** → `contentReady` → `room.start` → 不点确认到达 R1 PREP
+   （auto: infoReady=1 band=1 diy=1 economy=1；private: band_bonus lp=18 **hand=2、funds=0** → chess 臂下 R1 买了 2 个干员、0 道具）；
+   m.public 帧断言 `test===true`、`lab===true`、`testTimers===true`；`labInfo.test={on:true,timers:true,journal:false}`、
+   `arm==='chess'`；
+3. move → Ready → simClient 打完回报 → attempt#1：leaks=4 killed=0/4 layerGains=0 damage=696；
+4. `POST /__lab/rearrange {round:1}` → `{ok:true, digestOk:true, ms:8–12}`；棋盘/手牌/资金回到摆阵前 → awaiting；
+5. 再摆 → Ready → **跳过战斗**（§2.2）→ skipped=1、ms≈38 → 结果与 attempt#1 五个数全等（4 / 0 / 4 / 0 / 696）→
+   `POST /__lab/accept` → accepted=true → **R2 awaiting**（funds=0 board=1）；
+6. 进 R2 后再 `rearrange {round:1}`（迟到的重摆）→ digestOk=true、ms≈12 → 回 R1 awaiting、attempts 仍 2；
+7. JSONL：ready=2 result=2 decision=2 attempt=2 rearrange=2，另有 skip=1；attempt#1 accepted=false、#2 accepted=true；
+8. 继续 R1→R2→**R3 awaiting**（R3 机变：auto.card=1）→ 4 条 attempt accepted=[false,true,true,true]；
+   末尾 `g.test funds {amount:9999}` → ok、`m.public.testLog` 出现 `funds/ok`、`testActions=1`、private.funds=9999。
 
-## 5. 限制 / 没做的（v1）
+### 4.2 干跑 `layout-lab-dryrun.mjs`：默认 chess 臂的购买/升级节奏（seed 1001，**无 R1 硬规则**）
 
-- 没有用真浏览器自动化验证 dock 的渲染/拖动（无头验证到 `m.public.test/lab` 帧与服务器循环；`LayoutLabDock` 只做了
-  语法检查 + 按 `CommandEditor`/`TestPanel` 的同一套写法与 CSS 类实现）。`--host` 不是回环时测试闸门会关，内置「测试」
-  dock 不出现（启动器会提示），布局 dock 仍会显示、循环仍可跑。
-- 兼容的是单人类座位 coop1:ABYSS + act3autochess@V3_1_1；solo、多座位、其它版本没做。
-- 购买由 bot 做、**装备（g.equip）与摆位由玩家做**；bot 的自动装备（equipItems）被跳过。测试 dock 的「关闭计时」会被 lab
-  在 settle 处自动重新打开（见 §2.1）；摆阵前用测试 dock 改过状态的话，之后「重新摆放」会失败在状态校验（`STATE_MISMATCH`，旧对局保留）。
-- 「接受」只是记账；对局在 SETTLE 之后就自动进入下一回合的购买（布局 dock 会在你还没点接受时就看到下一回合的 awaiting）。
-  在新回合里动棋子会把上一回合的尝试自动记为 accepted。重摆总是回到**指定回合的摆阵前**（默认 pending / 最近结算的回合），
-  即使对局已经走到后面——后面的购买/摆放全部丢弃。
-- 一局打完 → 房间回大厅；要下一局在游戏界面重新开始（seed 按 `--seeds` 轮转）。没有自动开下一局。
-- 结果只取玩家自己的 `lastResults` 那几项（leaks counted / killed / total / layerGains / damageDealt / perfect / coins）；
-  没有存每单位伤害、obs、整局汇总；进程重启后不能恢复对局（记录文件是全量落盘的）。
+`node tools/ai/rl/layout-lab-dryrun.mjs --seed 1001 --rounds 5`（无头：每回合等 handover → 把手牌摆上盘 → Ready → 等结果 →
+accept；只用来量购买与升级）。默认 `--arm chess`、`--out tools/ai/rl/out/layout-lab-dryrun/`。
+
+| round | handover 资金 | 店等级 level | 下一级价 upgradePrice | 拥有 chess (owned) | deployCap | 摆前手牌（买到的） | 本回合 leaks |
+|---|---|---|---|---|---|---|---|
+| R1 | 0 | **1** | 5 | **2** | 8 | 2 个干员（chess_char_1_08_a、chess_char_1_02_a），0 道具 | 0 |
+| R2 | 0 | **1** | 4 | 4 | 8 | 3 个干员 | 0 |
+| R3 | 0 | **1** | 3 | 7 | 8 | 6 个干员 | 8 |
+| R4 | 0 | **2** | 8 | 9 | 8 | 8 个干员 | 3 |
+| R5 | 0 | **3** | 11 | 9 | 8 | 8 个干员 | 7 |
+
+读法：R1 收入 4 → 买 2 个 2 费干员 → 资金 0；R2 收入 5 → 买 2；R3 收入 6 → 买 3（此时 owned 7 < deployCap 8 →
+legacy `levelUp()` 的 `boardReady` 不成立，R3 仍 L1）；R4 收入 7，先买若干 → owned ≥ 8 → `levelUp()` 触发，**R4 到 L2**；
+R5 到 L3。也就是：**默认 `--arm chess`（不硬编码定式）下 seed 1001 已经是 R1 买 2 个干员，R1–R4 的店等级 = 1 / 1 / 1 / 2**，
+R4 触发升级；R2/R3 没升（人类 8 局里 5/8 在 R3 到 L2，这一项默认臂还没学到/没对上）。玩家要求的「R1 2 人 + R3/R4 levelUp」
+里：2 人与 R4 升级达成，R3 提前升级未达成（见 §7：部署中的 linear 只吃候选特征、看不到 round；换用带上下文/回合特征的模型
+可以学到「R1 不买道具」，但升级/刷新时机不在 buy 打分器的决策范围内——它只重排 legacy 的 buyLoop 槽位选择；要学 R2/R3
+的「升级优先于第三买」需要让模型也控制 levelUp/refresh，这是下一步，不是这版）。
+（定式接上时同一干跑是 R1 owned 2 → R2 4 → R3 7 → R4 L2 → R5 L3，与默认 chess 臂完全相同；所以 R1 的「2 人」不是定式带来的，
+是 `--arm chess` + legacy buyLoop 本来就买 2 个。）
+
+### 4.3 dock 的静态核对
+
+- `node --check public/js/ui/testConsole.js`、`screens/game.js`、`screens/lobby.js` 通过；
+  `node tools/i18n.mjs check --all --strict` 仍 0 missing（新 dock 文案是写死的开发工具文字，不走 `t()`，i18n-ignore）。
+- 几何核对（`testDock.js` 纯函数）：默认 home = 测试 dock 的 home 右侧；1280×720、1366×768、1920×1080 下，默认的
+  「布局」小按钮 (70×26 px 估) 与 `dockObstacles()` 的 ready / hand / shop / funds / topBar / team / bonds **零重叠**；
+  容器 `pointer-events:none` 所以展开的面板正文也不吃点击。没有真浏览器自动化（见 §5）。
+
+## 5. 限制 / 没做的
+
+- 没有用真浏览器自动化验证 dock 的渲染/拖动/穿透/跳过按钮点击（无头验证到 `m.public.test/lab`、`labInfo.skip.available`、
+  `POST /__lab/skip` 的结算结果；`LayoutLabDock` 只做了语法检查 + 几何纯函数核对 + 按 `CommandEditor`/`TestPanel` 同类写法）。
+  `--host` 不是回环时测试闸门关，内置「测试」dock 不出现（启动器会提示），布局 dock 仍显示、循环仍可跑。
+- 跳过战斗只支持 `kind==='normal'` 的回合战斗（boss / hidden / 联防场不支持：`UNSUPPORTED`，dock 在那些场不显示按钮）。
+  跳过由服务端用同一份 spec 跑完再瞬时结算（`resultSource:'server'`）；浏览器侧战斗被 takeover 结束。它是瞬时完成——
+  以后若把 `_armRelease`/共享血池的节奏改了就需重看 §2.2。
+- 只支持单人类座位 coop1:ABYSS + act3autochess@V3_1_1；装备与摆位由玩家；bot 自动装备被跳过；测试 dock 的「关闭计时」会被
+  lab 在 settle 处自动重新打开；用测试 dock 改过状态后「重新摆放」会 `STATE_MISMATCH`（旧对局保留）。
+- 「接受」只是记账；对局在 SETTLE 后自动进下一回合的购买；在新回合里动棋子会把上一回合的尝试自动记为 accepted。
+- 一局打完 → 回大厅；下一局在游戏界面重新开（seed 按 `--seeds` 轮转）。没有整局汇总/断点续存。
+- **没有硬规则定式**：R1/R2 买什么、买几个、冻结/刷新/升级时机全部来自 legacy buyLoop + unit-score 槽位重排；`--arm chess`
+  只是「不选道具」的约束，不是回合脚本。R1 买 2 人是模型+legacy 在当前 seed 上的结果，不保证每个 seed/每次都对。
 
 ## 6. 文件
 
 - `tools/ai/rl/layout-lab.mjs` — 启动器：`SP_TEST_MODE=1`、`startServer` + `matchHost.matchModule = layout-lab-match.mjs`、
-  只加 `/__lab/{status,accept,rearrange,shutdown}` 四个 HTTP 路由；不再注入/提供任何页面。打印 `/?lab=1` 的地址。
-- `tools/ai/rl/layout-lab-match.mjs` — match host 模块（`Match` 外观）：`journal:false`；给 `publicView` 加 `lab:true`；
-  自动作答非 PREP 阶段；PREP 跑 bot 购买到 arrange 之前；结果读取；`labInfo/labAccept/labRearrange`；虚拟重放重建 + resync；
-  settle 处 timers 兜底；JSONL 落盘。用的 `armUnitScoreBuyHook` 是 `bot-unit-score.mjs` 的新导出。
-- `tools/ai/rl/layout-lab.selftest.mjs` — 上面的验证（test 房）。
-- `public/js/ui/testConsole.js` — 新增导出 `LayoutLabDock`（和 `TestConsole` 同一文件、同一套 `.testconsole` 类/拖动/位置记忆）；
-  `public/js/screens/game.js` 在 `<TestConsole/>` 旁渲染 `<LayoutLabDock/>`；`public/js/screens/lobby.js` 的 `asTest` 初值读 `?lab=1`。
-- 复跑：`node tools/ai/rl/layout-lab.selftest.mjs --seed 1011`（out 目录 `tools/ai/rl/out/layout-lab-selftest/` 每次重建）。
+  `/__lab/{status,accept,rearrange,skip,shutdown}` 五个 HTTP 路由；无注入/无页面。默认 `--arm chess`；打印 `/?lab=1`。
+- `tools/ai/rl/layout-lab-match.mjs` — match host 外观：`journal:false`、`publicView` 加 `lab:true`、自动作答、购买臂、
+  结果读取（`damageDealt` 取整）、`labInfo/labAccept/labRearrange/labSkip`、重放重建+resync、timers 兜底、JSONL。
+- `tools/ai/rl/layout-lab.selftest.mjs` — §4.1 的验证（test 房、chess 臂、含跳过战斗）。
+- `tools/ai/rl/layout-lab-dryrun.mjs` — **新**：无头干跑，量每回合购买/等级（§4.2）。
+- `tools/ai/rl/layout-opening.mjs` — **保留但不启用**（PARKED）：R1 定式硬规则（曾接上跑通，玩家改主意后不再 import）。
+- `tools/ai/rl/py/unit_score_round_exp.py` — **新**：§7 的回合条件对照实验（8 局、LOTO、变体 base/round/split/big/linear/linear76）。
+- `tools/ai/rl/py/unit_score_v0.py` — 只加了 1018/1037 两个 seed 到 `SEED_FILES` / `SEED_ORDER`（默认数据变 8 局 388 个 buy）。
+- `public/js/ui/testConsole.js` — `LayoutLabDock`（穿透容器、只按钮 auto、默认在测试 dock 右侧、小按钮可拖、右键/「↺ 复位」复位、
+  战斗中「⏭ 跳过战斗」）；`public/js/screens/game.js` 渲染它；`public/js/screens/lobby.js` 的 `asTest` 初值读 `?lab=1`。
+- 复跑：`node tools/ai/rl/layout-lab.selftest.mjs --seed 1011`（out `tools/ai/rl/out/layout-lab-selftest/` 每次重建）；
+  `node tools/ai/rl/layout-lab-dryrun.mjs --seed 1001 --rounds 5`；实验 `python tools/ai/rl/py/unit_score_round_exp.py`
+  （产物 `out/unit-score-round/`）。
+
+## 7. 「回合条件怎么学」对照实验（`py/unit_score_round_exp.py`，结果 `out/unit-score-round/round-exp.json`）
+
+### 7.1 数据与「上下文里到底有没有 round」
+
+- 8 局莱塔尼亚线录制（1080 / 1012 / 1035 / 1011 / 1025 / 1036 / **1018 / 1037**；后两局是这次加进 `unit_score_v0.SEED_FILES`
+  的）：**388 个 g.buy 买点、1946 条候选**（`--arm all` 时的 buy 数；前一版 6 局是 288 个 → 领队说的 288 是 6 局数）。
+  按回合：R1 16、R2 20、R3 18、R4 24、R5–8 100、R9+ 210。**R1 的 16 个 = 8 局 × 2 次买，全是干员；前 4 回合人类 0 道具。**
+- obs 的全局向量（`obs.mjs GLOBALS`，48 维）**确实有回合**：`[0] round`（/15 归一）、`[1] lastRound`、`[8] funds`、
+  `[11] shopLevel`、`[16] shopFrozen`、`[39..42] roundRefreshes / roundBuys / roundSells / roundSpent` 等；
+  `us.context_features` 的 54 维 ctx = globals 48 + 6 个派生量（已激活盟约数、拥有单位数、不同 base、候选数、资金/10…）。
+- **但线上部署的 unit-score 是「只吃 76 维候选特征」的 linear ranker，没有上下文**：
+  `out/unit-score-integration/model.json` → `model: linear`、`feature_names` 76 个（is_chess, is_item, tier, price, …,
+  owned_base, owned_id, funds_after …）、`trained_on {seeds: [6 局], decisions: 288}`、`oof_top1_loto 0.726`。
+  它**看不到 round** —— 这才是 R1 买道具、只买到 1 个干员的根因；不是「模型学不会回合」，是它从来没见过回合。
+
+### 7.2 对照实验（`py/unit_score_round_exp.py`，8 折按 seed 留一 LOTO，388 个买点；recipe 同 notes：200 epoch、
+batch 16、lr 3e-3、wd 0.05、dropout 0.2、3 个初始化种子取均值；标准化只用训练折）
+
+| 变体 | 输入 | 候选特征 | 整体 top-1（388） | Wilson 95% | R1 top-1（16） | R1 选中 chess | R1 选中 item | **R1 两次都是 chess 的局** | R1 第一买是 chess | R1 平均 chess 数 /2 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **linear76（部署口径）** | linear | 76 候选 only，**无 ctx** | 0.760 | [0.715, 0.800] | 8/16 = .500 | **10/16 = .625** | **6/16 = .375** | **3/8** | 7/8 | 1.25 |
+| (a) base：MLP 64 | MLP | 76 候选 ‖ **ctx 54**（含 round） | 0.768 | [0.724, 0.807] | 16/16 | 16/16 | 0/16 | **8/8** | 8/8 | 2.00 |
+| (b) round：MLP 64 | MLP | 76+10 交互 ‖ 54+13 round 特征 | 0.755 | [0.710, 0.795] | 14/16 | 16/16 | 0/16 | 8/8 | 8/8 | 2.00 |
+| (c) split：前 4 回合单独模型 | 2×MLP 64 | 早（R1–4，78 条）一个、晚（R5+，310 条）一个，base 输入 | 0.745 | [0.699, 0.786] | 13/16 | 16/16 | 0/16 | 8/8 | 8/8 | 2.00 |
+| (d) big：MLP 128×128 | MLP | (a) 的输入 | 0.781 | [0.737, 0.819] | 15/16 | 16/16 | 0/16 | 8/8 | 8/8 | 2.00 |
+| (e) linear + 回合交互 | linear | 76+**10 候选×回合交互**（ctx 对 linear 无效，等于没用） | 0.765 | [0.721, 0.805] | 13/16 | 16/16 | 0/16 | **8/8** | 8/8 | 2.00 |
+
+（R1 的「选中 kind」指 top-1 的候选是干员还是道具；「两次都是 chess」= 该局 R1 两个记录的买点 top-1 都是干员 —— 对两个记录的 R1 状态做离线 rollout。）
+
+各变体按回合的 top-1 与 R1–R4 的道具误选数（「chess率/item picks」）：
+
+| 变体 | R1 acc | R2 acc | R3 acc | R4 acc | R5–8 | R9+ | R2 chess率/道具 | R3 chess率/道具 | R4 chess率/道具 |
+|---|---|---|---|---|---|---|---|---|---|
+| linear76 | .500 | .750 | .500 | .875 | .680 | .829 | .60 / 8 | .56 / 8 | .75 / 6 |
+| base | 1.000 | .550 | .833 | .875 | .640 | .814 | .65 / 7 | .83 / 3 | .75 / 6 |
+| round | .875 | .750 | .944 | .833 | .590 | .800 | .55 / 9 | .89 / 2 | .83 / 4 |
+| split | .812 | .750 | .778 | .708 | .590 | .814 | .65 / 7 | .78 / 4 | .79 / 5 |
+| big | .938 | .700 | .889 | .833 | .650 | .824 | .75 / 5 | .89 / 2 | .75 / 6 |
+| linear | .812 | .700 | .556 | .875 | .670 | .819 | .60 / 8 | .94 / 1 | .83 / 4 |
+
+（R1 人类选的全是 chess：R1 的「选中 chess」即该读法下的正确 kind。）
+
+**怎么读这些数**
+
+1. **先用对指标再下结论**：整体 top-1 六个变体都在 0.745–0.781，配对自助法（3000 次）对 linear76 的差都是 95% CI 跨 0
+   （base +0.8pp [−3.4, +4.9]；big +2.1pp [−1.8, +6.2]；round −0.5pp；split −1.5pp；linear +0.5pp）→ **整体准确率分不出高下**。
+   分回合看才看得见问题：**部署的 linear76 在 R1 只有 8/16，6/16 次 top-1 选的是道具**（每局 R1 两次买，平均只拿到 1.25 个干员，
+   只有 3/8 局两个都选干员）—— 和 layout-lab 里观察到的「R1 只买 1 个干员 + 1 个道具」一致。它 R2/R3 的道具误选各 8 个，
+   R2–R4 都不如带回合信息的模型。
+2. **round 给到模型就能学到「R1 不买道具」**：ctx-MLP（base）没加任何新特征（ctx 的 globals 里本就有 round/funds/shopLevel），
+   R1 **16/16 都是干员、8/8 局两次都选干员**，R1 top-1 16/16；整体 0.768 与 linear76 无显著差。单加 10 列「候选×回合交互」的
+   **linear**（e）同样把 R1 变成 16/16 干员、8/8 两买干员、0 道具，整体 0.765 也没掉 —— **这是最便宜的修法**（保留 linear，
+   加交互列；它连 ctx 都没吃，靠的全是这 10 列）。更大的 MLP（d）点估计最高（0.781）但不显著、R1 15/16（kind 16/16 干员）。
+3. **「round==1 × is_item 一列就够」不成立**：linear 的单列/小组消融（`lin_early_item`、`lin_r1_item`、`lin_item_r2/r3/r4/late/rnorm`、
+   `lin_r1_four`=is_item×r1+completes_merge×r1+owned_base×r1+price×r1、`lin_r1to4_item`=is_item×r1..r4）**8 个消融的 OOF 与 linear76
+   逐条完全相同**（0.760 左右、R1 10/16 干员、3/8 两买干员）→ 起作用的是那 10 列**成块**（更像优化/正则的效应，不是干净的单开关）；
+   所以别只加一列 `is_item×r1` 就以为修好了。（消融见 `out/unit-score-round-ablate*.log`、JSON 的 `lin_*` 变体；脚本 `LIN_ABL`。）
+4. **前 4 回合单独模型（c）不划算**：早段总共只有 78 条（每折训练 ~68 条），整体 0.745（最低），R1 top-1 13/16（但仍 16/16 选干员、
+   8/8 两买干员）。共享模型 + 回合感知输入已经够；没有证据支持为早段单独一套权重（「早/晚两头共享编码器」没跑，按 c 的结果预期与
+   round 变体同量级）。
+5. **只学到 R1 的边界，没学到整个早期节奏**：所有带回合的变体在 **R2–R4 仍会选道具**（base：R2 7/20、R3 3/18、R4 6/24 次选道具；
+   人类前 4 回合 0 次买道具）。R2/R3/R4 的「买几个、买谁」也各有高下（e.g. round 的 R3 0.944 最好、R2 0.750；base 的 R2 只有 0.550）。
+   而且**这个打分器只重排 legacy buyLoop 的商店槽位**：升级（levelUp）、刷新（refresh）、冻结（freeze）、何时停手仍是 legacy 的
+   `boardReady` 等规则说了算（R2/R3 没升到 L2 是 `allChess().length >= deployCap(8)` 判不够 8 个，不是买错人）。
+   要真正学「R1 不买道具 → R2 买 3 个 → R3 到 L2 → R4 6–8 人」这一串节奏，需要把**动作空间**扩到 legacy 的决策点
+   （买哪个槽 / 升级 / 刷新 / 冻结 / 结束购买），用人类 trace 的同类 intent 做标签；或直接上 RL 头。
+6. **需要多少数据**：8 局 388 个买点 / 1946 行候选里，**R1 只有 16 个标签、前 4 回合只有 78 个**；整体 top-1 的折间跨度 0.69–0.89，
+   所以 <3pp 的整体差不值得解读。结论：学会「R1 不买道具」**不需要更多数据**（16 个 R1 标签 + 回合输入就学到了，6 局旧集里本来也有
+   12 个 R1 标签）；要学会 R2–R4 的具体节奏/升级时机，按每回合 2–3 个买点算，至少再来几十局的早期数据（把前 4 回合的标签做到
+   ~300–500 条，≈ 30–50 局）或合成早期 rollout；同时要记录/预测升级/刷新/冻结这些非 buy 动作（现有 8 局里这些 intent 没被抽成标签）。
+
+### 7.3 下一步建议
+
+1. **马上做（止损已做，修根因）**：重训并部署带回合的 ranker —— 二选一：(i) 用现有 ctx-MLP（base，R1 16/16）；或 (ii) 保留 linear，
+   把 10 列候选×回合交互加进 `unit_score_export.py` 与 JS 的 `unit-score-v0.mjs`（要保持 feature-parity 自检）。用 8 局重训后跑
+   `layout-lab-dryrun`（R1 买几人、R1–R4 level）看实机是否复现「R1 不买道具」。默认 `--arm chess` 继续保留（纯止损，不是定式）。
+2. 中期：把 action 扩到 legacy 的「买 / 升级 / 刷新 / 冻结 / 停」并用人类 trace 训（现有 43 个 g.* intent 只抽了 buy/reward）；
+   再采 30–50 局补早期标签。
+3. 别做的：硬规则 R1 定式（已撤）、只加 `is_item×r1` 一列、为前 4 回合单独训一个模型（数据不够、没收益）。
+

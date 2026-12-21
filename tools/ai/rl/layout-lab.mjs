@@ -2,7 +2,7 @@
 // tools/ai/rl/layout-lab.mjs — 「布局采集台」v0 launcher.
 //
 //   node tools/ai/rl/layout-lab.mjs [--port 3000] [--host 127.0.0.1] [--seeds 1011,1012,1018,1025,1035,1036,1037,1080]
-//        [--arm all|chess|same-kind|off] [--band band_bonus] [--out tools/ai/rl/out/layout-lab]
+//        [--arm chess|all|same-kind|off] [--band band_bonus] [--out tools/ai/rl/out/layout-lab]
 //
 // Starts the real game server (the browser's normal UI at http://<host>:<port>/?lab=1) with a custom match host
 // (layout-lab-match.mjs) and TEST ROOMS ENABLED: SP_TEST_MODE=1 → lobby.testEnabled (loopback --host required);
@@ -27,6 +27,8 @@
 // Control routes (plain HTTP; used by the dock and by scripts):
 //   GET  /__lab/status      → { live: labInfo() } (round, phase, awaiting, pending, lastResult, ... test ...)
 //   POST /__lab/accept      → mark the pending attempt accepted
+//   POST /__lab/skip        → 「跳过战斗」: the server finishes the running normal battle (its own headless run of the
+//                             same BattleSpec) and settles now; result recorded as usual
 //   POST /__lab/rearrange   → body {round?} → rebuild to that round's pre-arrange state
 //   POST /__lab/shutdown    → close the server
 //
@@ -50,7 +52,7 @@ export const TARGET_VERSION = 'act3autochess@V3_1_1';
 const MATCH_MODULE = path.join(HERE, 'layout-lab-match.mjs');
 
 function parseArgs(argv) {
-  const o = { port: 3000, host: '127.0.0.1', seeds: '1011,1012,1018,1025,1035,1036,1037,1080', arm: 'all', band: 'band_bonus',
+  const o = { port: 3000, host: '127.0.0.1', seeds: '1011,1012,1018,1025,1035,1036,1037,1080', arm: 'chess', band: 'band_bonus',
     out: null, quiet: false, help: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -80,7 +82,7 @@ export async function startLayoutLab(opts = {}) {
   const port = opts.port ?? (Number(process.env.PORT) || 3000);
   const seeds = String(opts.seeds ?? '1011,1012,1018,1025,1035,1036,1037,1080').split(',').map((s) => Math.trunc(Number(s)) >>> 0).filter((n) => n > 0);
   if (!seeds.length) throw new Error('layout-lab: --seeds needs at least one seed');
-  const arm = String(opts.arm ?? 'all');
+  const arm = String(opts.arm ?? 'chess');
   if (!['all', 'chess', 'same-kind', 'off'].includes(arm)) throw new Error(`layout-lab: --arm must be all|chess|same-kind|off (got ${arm})`);
   const outDir = path.resolve(opts.out ?? path.join(ROOT, 'tools', 'ai', 'rl', 'out', 'layout-lab'));
   fs.mkdirSync(outDir, { recursive: true });
@@ -136,6 +138,11 @@ export async function startLayoutLab(opts = {}) {
           if (pathname === '/__lab/status' && req.method === 'GET') { sendJson(res, 200, await status()); return; }
           if (pathname === '/__lab/accept' && req.method === 'POST') {
             sendJson(res, 200, await callMatch('labAccept', []));
+            return;
+          }
+          if (pathname === '/__lab/skip' && req.method === 'POST') {
+            // 「跳过战斗」: the server finishes the running battle (its own run of the same BattleSpec) → settle
+            sendJson(res, 200, await callMatch('labSkip', []));
             return;
           }
           if (pathname === '/__lab/rearrange' && req.method === 'POST') {

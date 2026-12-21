@@ -43,7 +43,7 @@ import { PacedScheduler, snapshotState, canonicalView, stableStringify } from '.
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LAB_DIR = process.env.SP_LAB_OUT || path.join(HERE, 'out', 'layout-lab');
-const ARM = process.env.SP_LAB_ARM || 'all';
+const ARM = process.env.SP_LAB_ARM || 'chess';
 const BAND = process.env.SP_LAB_BAND || 'band_bonus';
 // g.test (the test dock's commands) is NOT part of the replayed history: its rate limit counts scheduler time, so a
 // virtual replay can refuse what the live match accepted — the replay would diverge instead of matching. If the
@@ -94,7 +94,9 @@ function summarizeResult(pp) {
     perfect: !!pp.perfect,
     layerGains: gains,
     layerGainSum: Object.values(gains).reduce((s, v) => s + (Number(v) || 0), 0),
-    damageDealt: Number(pp.damageDealt) || 0,
+    // both sources feed this: the browser result comes through compactResult (damageDealt rounded), the server's
+    // headless run (「跳过战斗」) keeps the raw float — round here so a skipped battle and a played one give the same label
+    damageDealt: Math.round(Number(pp.damageDealt) || 0),
     coins: Number(pp.coins) || 0,
   };
 }
@@ -217,7 +219,7 @@ export class Match {
       let guard = 0;
       while (!stopped && !r.done && guard++ < 200000) r = prep.next();
       this._lab.auto.economy++;
-      this._lab.economy = { round: inner.round, stopped, buys: armed.stats.buyCalls, changed: armed.stats.changed, bought: armed.stats.bought };
+      this._lab.economy = { round: inner.round, stopped, buys: armed.stats.buyCalls, changed: armed.stats.changed, bought: armed.stats.bought, arm: ARM };
     } finally {
       try { if (armed) armed.restore(); } catch { /* ignore */ }
       ps.isBot = wasBot;
@@ -347,6 +349,56 @@ export class Match {
   labAccept() {
     const r = this._decide('accept', 'button');
     return { ...r, info: this.labInfo() };
+  }
+
+  /**
+   * 「跳过战斗」: finish the running battle now instead of waiting for the browser to play it out. Nothing is
+   * abandoned: the server hands the field to its own headless run of the SAME BattleSpec (engine's takeover path
+   * `_runOnServer` → HeadlessJob → the deterministic battle result) and releases that result at once
+   * (`_fieldDone`), so the ordinary flow continues: _finishCombat → lastResults → settle() → the lab's settle hook
+   * records the attempt's result exactly as for a client-reported battle. The browser got `b.end {reason:'takeover'}`
+   * from the engine and stops its own copy. Only 'normal' fields (the round battles) are handled here; boss / hidden
+   * / 联防 fields keep their own pooled timing and the dock hides the button when there is nothing skippable.
+   */
+  labSkip() {
+    const inner = this._inner;
+    if (!inner || inner.ended || inner.disposed) return { ok: false, error: 'WRONG_PHASE', detail: 'no running match' };
+    const pid = this._pid;
+    const fields = (inner.fields || []).filter((f) => f && f.cc && !f.done && f.mode === 'client' && f.authority === pid);
+    if (!fields.length) return { ok: false, error: 'WRONG_PHASE', detail: 'no battle to skip (the battle is over or already reported)' };
+    const other = fields.filter((f) => f.kind !== 'normal');
+    if (other.length) return { ok: false, error: 'UNSUPPORTED', detail: `skip covers normal fields only (this battle: ${other.map((f) => f.kind).join(',')})` };
+    const t0 = now();
+    const savedSlice = inner.headlessSliceMs;
+    const results = [];
+    let skipped = 0;
+    try {
+      // run the headless job to its end synchronously (the engine's own `!Number.isFinite(headlessSliceMs)` branch),
+      // then release the field immediately instead of waiting for the battle's natural end on the field clock
+      inner.headlessSliceMs = Infinity;
+      for (const f of fields) {
+        const elapsed = Math.max(0, (inner._clockNow ? inner._clockNow() : inner.sched.now()) - f.startAt);
+        inner._runOnServer(f, 'lab-skip');
+        if (f.job || !f.result) continue;          // not completed synchronously → the engine's normal release applies
+        if (!f.done) inner._fieldDone(f);           // cancels the release timer → _finishCombat → … → settle()
+        if (f.done) {
+          skipped++;
+          results.push({ field: f.fieldId, kind: f.kind, resultSource: f.resultSource, endGt: f.endGt ?? null, elapsedMs: elapsed });
+        }
+      }
+    } catch (e) {
+      this._lab.auto.errors.push(`skip: ${String((e && e.message) || e)}`);
+      return { ok: false, error: 'INTERNAL', detail: String((e && e.message) || e).slice(0, 400) };
+    } finally {
+      inner.headlessSliceMs = savedSlice;
+    }
+    const out = { ok: skipped > 0, skipped, ms: now() - t0, round: inner.round, phase: inner.phase, fields: results };
+    if (skipped > 0) {
+      this._lab.skips = (this._lab.skips || 0) + 1;
+      this._appendLine({ kind: 'skip', round: inner.round, ts: now(), ok: true, skipped, ms: out.ms, fields: results });
+    }
+    if (!out.ok) out.detail = 'the headless run did not complete';
+    return { ...out, info: this.labInfo() };
   }
 
   labRearrange(roundArg) {
@@ -521,6 +573,8 @@ export class Match {
       ok: true, schema: this._lab.schema, seed: this._lab.seed, arm: ARM, band: BAND,
       round: inner ? inner.round : 0, phase: inner ? inner.phase : null, ended: inner ? !!inner.ended : false,
       ready: !!ps?.ready, alive: !!ps?.alive, lp: ps ? ps.lp : null, funds: ps ? ps.funds : null,
+      level: ps ? ps.shop.level : null, owned: ps ? ps.allChess().length : null,
+      upgradePrice: ps ? ps.shop.upgradePrice : null, deployCap: ps ? ps.deployCap : null,
       board: ps ? ps.deployCount : null, hand: ps ? ps.hand.filter(Boolean).length : null,
       awaiting, economyRound: inner ? (inner.__labEconomyRound ?? null) : null,
       pending: p ? { id: p.id, sampleId: p.sampleId, round: p.round, hasResult: !!p.result, result: p.result || null, layout: p.layout } : null,
@@ -528,6 +582,13 @@ export class Match {
       handoverRound: this._lab.handoverRound, historyCount: this._history.length,
       auto: this._lab.auto, outFile: this._labFile,
       test: inner ? { on: inner.test === true, timers: inner.testTimers !== false, actions: inner.testActions | 0, journal: false } : null,
+      // 「跳过战斗」 is offered while a normal battle of ours is running client-authoritatively (after g.ready, before
+      // the browser reports b.result). The dock shows the button when available > 0; POST /__lab/skip → labSkip().
+      skip: inner ? {
+        available: (inner.fields || []).filter((f) => f && f.cc && !f.done && f.mode === 'client' && f.authority === this._pid && f.kind === 'normal').length,
+        other: (inner.fields || []).filter((f) => f && f.cc && !f.done && f.kind !== 'normal').map((f) => f.kind),
+        done: this._lab.skips || 0,
+      } : null,
       diag: inner ? { errorCount: inner.errorCount ?? 0, errors: (inner.errors || []).slice(-3).map((e) => String((e && e.label) || (e && e.message) || e).slice(0, 200)),
         simErrors: inner.simErrors ?? 0, fields: Array.isArray(inner.fields) ? inner.fields.length : null,
         battleSeq: inner._battleSeq ?? null, battlePrefix: inner.battlePrefix ?? null, _pubTimer: !!inner._pubTimer } : null,

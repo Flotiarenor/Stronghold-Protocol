@@ -395,10 +395,15 @@ export function LayoutLabDock({ api = '' } = {}) {
   const [busy, setBusy] = useState(false);
   const dock = useRef(null);
   const [sheet, setSheet] = useState(false);
-  const [box, setBox] = useState(null);
-  const boxRef = useRef(null);
-  boxRef.current = box;
+  // null = the default home: anchored to the viewport's bottom-right (right/bottom CSS), above the hand strip and
+  // the shop bar, below the ready button (dockHome / dockObstacles in testDock.js give the HUD boxes and rems).
+  // {x, y} = a dragged position (top-left in px), remembered in sp.layoutLabPos; 「复位」 clears it.
+  const [pos, setPos] = useState(null);
+  const posRef = useRef(null);
+  posRef.current = pos;
+  const [anchor, setAnchor] = useState(null);   // {x, y, width} in px for the default home (no stored/dragged position)
   const dragRef = useRef(null);
+  const suppressClickRef = useRef(false);
   const openRef = useRef(open);
   openRef.current = open;
   const setOpen = (next) => {
@@ -413,7 +418,7 @@ export function LayoutLabDock({ api = '' } = {}) {
     const place = () => {
       const vw = window.innerWidth || 0;
       const vh = window.innerHeight || 0;
-      if (vw <= 720) { setSheet(true); setBox(null); return; }
+      if (vw <= 720) { setSheet(true); setAnchor(null); return; }
       let metrics = DOCK_REM;
       try {
         const host = document.querySelector('.gm') || dock.current;
@@ -422,22 +427,37 @@ export function LayoutLabDock({ api = '' } = {}) {
       let rem;
       try { rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 0; } catch { rem = 0; }
       const home = dockHome({ width: vw, height: vh, rem }, metrics);
-      if (home.sheet) { setSheet(true); setBox(null); return; }
+      if (home.sheet) { setSheet(true); setAnchor(null); return; }
       setSheet(false);
-      let stored = null;
-      try {
-        const raw = labStorage(LAB_POS_KEY);
-        if (raw) { const p = JSON.parse(raw); if (Number.isFinite(Number(p?.x)) && Number.isFinite(Number(p?.y))) stored = { x: Number(p.x), y: Number(p.y) }; }
-      } catch { stored = null; }
+      const root = home.rem || rem || 40;
+      // default home: right of the test dock's home (the same row on the field, below the top bar, above the hand) —
+      // the left-top strip the classic 测试 console leaves free. NOT the bottom-right: the player reported that the
+      // bottom-right is where 「开始对局 / 准备」 sits. The dock is click-through anyway (see the aside style below):
+      // only its own buttons take pointer events, everything else falls through to the game underneath.
+      const gap = Math.max(metrics.margin, 0.12) * root;
       const width = Math.min(home.width, vw * 0.28);
-      // default: right of the test dock's home (the same row), so both tabs are reachable without dragging
-      const x0 = Math.min(home.x + home.width + (home.rem || rem || 40) * 0.12, Math.max(0, vw - width));
-      const pos = clampDock(stored || { x: x0, y: home.y }, { width: vw, height: vh }, { width, height: home.height });
-      setBox({ x: pos.x, y: pos.y, width, height: home.height });
+      const x0 = Math.min(home.x + home.width + gap, Math.max(0, vw - width));
+      setAnchor({ x: x0, y: home.y, width });
+      // a remembered position (or a drag in progress) wins; keep it on screen when the window shrinks
+      const cur = posRef.current;
+      if (cur) {
+        const p = clampDock(cur, { width: vw, height: vh }, { width: 0, height: 0 });
+        if (p.x !== cur.x || p.y !== cur.y) setPos(p);
+      }
     };
     place();
     window.addEventListener('resize', place);
     return () => window.removeEventListener('resize', place);
+  }, [allowed]);
+  // a remembered position from an earlier session (sp.layoutLabPos) — the old default was left of the field
+  useEffect(() => {
+    if (!allowed) return;
+    let stored = null;
+    try {
+      const raw = labStorage(LAB_POS_KEY);
+      if (raw) { const p = JSON.parse(raw); if (Number.isFinite(Number(p?.x)) && Number.isFinite(Number(p?.y))) stored = { x: Number(p.x), y: Number(p.y) }; }
+    } catch { stored = null; }
+    if (stored) setPos(stored);
   }, [allowed]);
   useEffect(() => {
     if (!allowed) return undefined;
@@ -473,51 +493,92 @@ export function LayoutLabDock({ api = '' } = {}) {
     } catch (e) { setMsg(`请求失败: ${e}`); }
     finally { setBusy(false); }
   };
-  const L = status?.live || null;
-  if (!allowed) return null;
-  const pendingResult = !!(L && !L.ended && L.pending && L.pending.hasResult && L.pending.result);
-  const style = !sheet && box ? { left: `${box.x}px`, top: `${box.y}px`, ...(open ? { width: `${box.width}px`, maxHeight: `${box.height}px` } : {}) } : undefined;
-  const onHeadDown = (e) => {
-    if (sheet || !boxRef.current || (e.button != null && e.button !== 0)) return;
-    const target = e.target;
-    if (target && typeof target.closest === 'function' && target.closest('button, a, input, select, textarea')) return;
+  // back to the default bottom-right home: forget the stored position (also clears an old one from before the move)
+  const resetPos = () => {
+    dragRef.current = null;
+    try { globalThis.localStorage?.removeItem(LAB_POS_KEY); } catch { /* private mode */ }
+    setPos(null);
+    setMsg('位置已复位');
+  };
+  const onTabContextMenu = (e) => {
+    e.preventDefault();
+    resetPos();
+  };
+  // drag by the header (open) or by the 「布局」 tab itself (closed or open); a click without movement still toggles
+  const beginDrag = (e) => {
+    if (sheet || (e.button != null && e.button !== 0)) return;
     const rect = dock.current?.getBoundingClientRect();
     if (!rect) return;
-    dragRef.current = { id: e.pointerId, dx: e.clientX - rect.left, dy: e.clientY - rect.top };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    suppressClickRef.current = false;
+    dragRef.current = { id: e.pointerId, dx: e.clientX - rect.left, dy: e.clientY - rect.top,
+      w: rect.width, h: rect.height, sx: e.clientX, sy: e.clientY, moved: false };
+  };
+  const onHeadDown = (e) => {
+    const target = e.target;
+    if (target && typeof target.closest === 'function' && target.closest('button, a, input, select, textarea')) return;
+    beginDrag(e);
     e.preventDefault();
   };
-  const onHeadMove = (e) => {
-    const d = dragRef.current;
-    const cur = boxRef.current;
-    if (!d || e.pointerId !== d.id || !cur) return;
-    const height = dock.current?.offsetHeight || cur.height;
-    const pos = clampDock({ x: e.clientX - d.dx, y: e.clientY - d.dy }, { width: window.innerWidth, height: window.innerHeight }, { width: cur.width, height });
-    setBox({ ...cur, x: pos.x, y: pos.y });
+  const onTabDown = (e) => {
+    beginDrag(e);
   };
-  const onHeadUp = (e) => {
+  const onDragMove = (e) => {
+    const d = dragRef.current;
+    if (!d || e.pointerId !== d.id) return;
+    if (!d.moved) {
+      if (Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) < 4) return;
+      d.moved = true;
+      try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
+    }
+    const p = clampDock({ x: e.clientX - d.dx, y: e.clientY - d.dy }, { width: window.innerWidth, height: window.innerHeight }, { width: d.w, height: d.h });
+    d.p = p;
+    setPos(p);
+  };
+  const onDragUp = (e) => {
     const d = dragRef.current;
     if (!d || e.pointerId !== d.id) return;
     dragRef.current = null;
-    const cur = boxRef.current;
-    if (cur) labStorage(LAB_POS_KEY, JSON.stringify({ x: cur.x, y: cur.y }));
+    if (!d.moved) return;
+    suppressClickRef.current = true;
+    if (d.p) labStorage(LAB_POS_KEY, JSON.stringify({ x: d.p.x, y: d.p.y }));
   };
+  const onTabClick = () => {
+    if (suppressClickRef.current) { suppressClickRef.current = false; return; }
+    setOpen(!open);
+  };
+  const L = status?.live || null;
+  if (!allowed) return null;
+  const pendingResult = !!(L && !L.ended && L.pending && L.pending.hasResult && L.pending.result);
+  // click-through: the dock container never takes pointer events — only its own buttons do (each button sets
+  // pointer-events:auto inline). So the dark body and the gaps around it pass clicks to the game underneath
+  // (棋盘 / 准备 / 开始对局 / 手牌). The collapsed 「布局」 tab is the one small button that is clickable.
+  const style = {
+    pointerEvents: 'none',
+    ...(sheet || !anchor ? {} : pos ? { left: `${pos.x}px`, top: `${pos.y}px` } : { left: `${anchor.x}px`, top: `${anchor.y}px` }),
+    ...(!sheet && anchor && open ? { width: `${anchor.width}px` } : {}),
+  };
+  const canSkip = !!(L && !L.ended && L.skip && L.skip.available > 0);
   // i18n-ignore: developer tool dock of tools/ai/rl/layout-lab.mjs (not a player-facing screen)
   const state = !L
     ? (status && status.error ? '控制接口不可用（layout-lab 启动器在运行吗？）' : '还没有对局：在大厅创建房间（同盟 → 终极，勾选「测试房间」）并开始。')
     : L.ended ? `本局结束：${L.summary?.victory ? '胜利' : '结束'}。可在游戏界面再开一局（下一个 seed）。`
       : pendingResult ? '这次摆放的结果：'
         : L.awaiting ? `第 ${L.round} 回合：机器人已买好（资金 ${L.funds}，手牌 ${L.hand}）→ 在棋盘上摆好阵容，点游戏里的「准备」。`
-          : `第 ${L.round} 回合 · ${L.phase}${L.ready ? ' · 已准备' : ''}`;
+          : canSkip ? `第 ${L.round} 回合 · ${L.phase} — 战斗中：等它打完（默认），或点「跳过战斗」由服务端把这一场算完并直接结算（结果照常记录）。`
+            : `第 ${L.round} 回合 · ${L.phase}${L.ready ? ' · 已准备' : ''}`;
   return html`<aside class=${cx('testconsole', open && 'is-open', sheet && 'is-sheet')} data-testid="layout-lab" ref=${dock} style=${style}>
-    <button type="button" class="testconsole__tab" aria-expanded=${open ? 'true' : 'false'} title="布局采集台（接受 / 重新摆放同一状态）" onClick=${() => setOpen(!open)}>
+    <button type="button" class="testconsole__tab" style="pointer-events:auto" aria-expanded=${open ? 'true' : 'false'}
+      title="布局采集台（接受 / 重新摆放 / 跳过战斗）· 可拖动 · 右键复位"
+      onPointerDown=${onTabDown} onPointerMove=${onDragMove} onPointerUp=${onDragUp} onPointerCancel=${onDragUp}
+      onContextMenu=${onTabContextMenu} onClick=${onTabClick}>
       ${open ? '收起' : '布局'}
     </button>
     ${open ? html`<div class="testconsole__body">
-      <header class="testconsole__head" onPointerDown=${onHeadDown} onPointerMove=${onHeadMove} onPointerUp=${onHeadUp} onPointerCancel=${onHeadUp}>
+      <header class="testconsole__head" onPointerDown=${onHeadDown} onPointerMove=${onDragMove} onPointerUp=${onDragUp} onPointerCancel=${onDragUp}>
         <${TestMark} />
         <b>布局采集台</b>
         <span class="t-dim">${L ? `seed ${L.seed} · R${L.round} · ${L.phase} · 已尝试 ${L.attempts}` : ''}</span>
+        <button type="button" style="pointer-events:auto" onClick=${resetPos} title="复位到默认位置（也可右键「布局」按钮）">↺ 复位</button>
       </header>
       <div class="testconsole__row">${state}</div>
       ${pendingResult ? html`<div class="testconsole__row">
@@ -527,8 +588,13 @@ export function LayoutLabDock({ api = '' } = {}) {
         <span>damageDealt: <b>${L.pending.result.damageDealt}</b></span>
       </div>
       <div class="testconsole__row">
-        <button type="button" disabled=${busy} onClick=${() => post('/__lab/accept')}>接受 → 下一回合</button>
-        <button type="button" disabled=${busy} onClick=${() => post('/__lab/rearrange')}>重新摆放（同一状态）</button>
+        <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => post('/__lab/accept')}>接受 → 下一回合</button>
+        <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => post('/__lab/rearrange')}>重新摆放（同一状态）</button>
+      </div>` : null}
+      ${canSkip ? html`<div class="testconsole__row">
+        <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => post('/__lab/skip')}
+          title="由服务端把当前这场战斗（同一份 BattleSpec）算到结束，结果照常记录">⏭ 跳过战斗</button>
+        <span class="t-dim">看完仍是默认</span>
       </div>` : null}
       ${msg ? html`<span class="t-dim">${msg}</span>` : null}
     </div>` : null}
