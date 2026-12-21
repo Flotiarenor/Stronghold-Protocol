@@ -420,6 +420,9 @@ function LayoutPanel({ open, api }) {
   // 「最漏局面队列」 mode (layout-lab.mjs --queue): live.queue carries the current entry { id, rank, seed, round,
   // leaks:{legacy,human}, position, total, why, boardPreset, exhausted }. Normal bot-economy sessions have no queue.
   const Q = L && L.queue && L.queue.id ? L.queue : null;
+  // AI-worst queue entries (layout-lab-ai-queue-match.mjs): source 'ai' / aiLeaks — 「AI 当时漏了 N 个」 is the reason;
+  // the human-recorded queue entries carry leaks {human, legacy} instead.
+  const AQ = !!(Q && (Q.source === 'ai' || Q.aiLeaks != null));
   const pendingResult = !!(L && !L.ended && L.pending && L.pending.hasResult && L.pending.result);
   const canSkip = !!(L && !L.ended && L.skip && L.skip.available > 0);
   const state = !L
@@ -427,12 +430,14 @@ function LayoutPanel({ open, api }) {
     : Q && L.queue.exhausted ? `最漏局面队列已跑完（${L.queue.position}/${L.queue.total}）。可在游戏界面再开一局。`
       : L.ended ? `本局结束：${L.summary?.victory ? '胜利' : '结束'}。可在游戏界面再开一局（下一个 seed）。`
         : pendingResult ? (Q ? `这次摆放的结果（${Q.id}）：` : '这次摆放的结果：')
-          : Q && L.awaiting ? `最漏局面 ${Q.position}/${Q.total} · seed ${Q.seed} · 第 ${Q.round} 回合：人类当时买好的局面，棋盘已按人类原盘预置（${Q.boardPreset?.pieces ?? '?'} 个棋子）→ 直接在棋盘上改，改完点游戏里的「准备」。`
+          : Q && L.awaiting ? `最漏局面 ${Q.position}/${Q.total} · seed ${Q.seed} · 第 ${Q.round} 回合：${AQ ? 'AI 当时买好并摆好的局面，棋盘已按 AI 原盘预置' : '人类当时买好的局面，棋盘已按人类原盘预置'}（${Q.boardPreset?.pieces ?? '?'} 个棋子）→ 直接在棋盘上改，改完点游戏里的「准备」。`
             : L.awaiting ? `第 ${L.round} 回合：机器人已买好（资金 ${L.funds}，手牌 ${L.hand}）→ 在棋盘上摆好阵容，点游戏里的「准备」。`
               : canSkip ? `第 ${L.round} 回合 · ${L.phase} — 战斗中：等它打完（默认），或点「跳过战斗」由服务端把这一场算完并直接结算（结果照常记录）。`
                 : `第 ${L.round} 回合 · ${L.phase}${L.ready ? ' · 已准备' : ''}`;
   return html`${Q ? html`<div class="testconsole__row">
-      <span class="t-dim">为什么是这题：${Q.id} · 排名 ${Q.position}/${Q.total} · <b>人类当时漏了 ${Q.leaks?.human ?? '?'} 个</b>（legacy 当时漏 ${Q.leaks?.legacy ?? '?'}）· seed ${Q.seed} · R${Q.round}${Q.source ? ' · ' + Q.source : ''}</span>
+      <span class="t-dim">${AQ
+        ? html`为什么是这题：${Q.id} · 排名 ${Q.position}/${Q.total} · <b>AI 当时漏了 ${Q.aiLeaks ?? '?'} 个</b>（策略臂 ${Q.arm ?? '?'}${Q.policy ? ' · ' + Q.policy : ''} · seed ${Q.seed} · R${Q.round}）`
+        : html`为什么是这题：${Q.id} · 排名 ${Q.position}/${Q.total} · <b>人类当时漏了 ${Q.leaks?.human ?? '?'} 个</b>（legacy 当时漏 ${Q.leaks?.legacy ?? '?'}）· seed ${Q.seed} · R${Q.round}${Q.source ? ' · ' + Q.source : ''}`}</span>
     </div>` : null}
     <div class="testconsole__row">${state}</div>
     ${pendingResult ? html`<div class="testconsole__row">

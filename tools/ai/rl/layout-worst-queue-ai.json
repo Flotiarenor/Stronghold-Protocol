@@ -1,0 +1,2638 @@
+{
+ "schema": "sp-layout-worst-queue-ai/1",
+ "source": "ai",
+ "version": "act3autochess@V3_1_1",
+ "generatedAt": "2026-12-21T09:26:47.277Z",
+ "arm": "chess",
+ "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+ "band": "band_bonus",
+ "catalog": "tools/ai/rl/seeds-catalog.json",
+ "seedsRun": 20,
+ "seeds": [
+  1492,
+  1466,
+  1483,
+  1196,
+  1338,
+  1030,
+  1472,
+  1381,
+  1264,
+  1100,
+  1435,
+  1401,
+  1371,
+  1399,
+  1284,
+  1303,
+  1316,
+  1326,
+  1389,
+  1420
+ ],
+ "roundsTotal": 226,
+ "ranking": "aiLeaks (AI 每回合漏怪数) desc → seed asc → round asc",
+ "top": 20,
+ "perSeedCap": 2,
+ "selected": 20,
+ "matchDump": "tools/ai/rl/out/ai-worst-queue/matches.json",
+ "entries": [
+  {
+   "id": "a01",
+   "rank": 1,
+   "seed": 1100,
+   "round": 11,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 47,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 47 个",
+   "aiFight": {
+    "leaks": 47,
+    "killed": 17,
+    "total": 19,
+    "perfect": false,
+    "layerGains": {
+     "kjeragShip": 12
+    },
+    "layerGainSum": 12,
+    "damageDealt": 360816,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 1,
+    "funds": 0,
+    "level": 5,
+    "owned": 14,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "9,3",
+      "uid": 11,
+      "kind": "chess",
+      "id": "chess_char_1_18_b",
+      "golden": true,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,5",
+      "uid": 16,
+      "kind": "chess",
+      "id": "chess_char_1_20_b",
+      "golden": true,
+      "row": 9,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 20,
+      "kind": "chess",
+      "id": "chess_char_3_09_b",
+      "golden": true,
+      "row": 10,
+      "col": 5,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_4_10_e_b"
+      ]
+     },
+     {
+      "key": "10,3",
+      "uid": 21,
+      "kind": "chess",
+      "id": "chess_char_4_05_a",
+      "golden": false,
+      "row": 10,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,7",
+      "uid": 24,
+      "kind": "chess",
+      "id": "chess_char_3_08_a",
+      "golden": false,
+      "row": 10,
+      "col": 7,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "9,6",
+      "uid": 30,
+      "kind": "chess",
+      "id": "chess_char_1_06_b",
+      "golden": true,
+      "row": 9,
+      "col": 6,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 31,
+      "kind": "chess",
+      "id": "chess_char_4_09_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,4",
+      "uid": 33,
+      "kind": "chess",
+      "id": "chess_char_3_26_a",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "12,5",
+      "uid": 47,
+      "kind": "token",
+      "id": "token_10009_weedy_cannon",
+      "golden": false,
+      "row": 12,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a02",
+   "rank": 2,
+   "seed": 1030,
+   "round": 12,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 28,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 28 个",
+   "aiFight": {
+    "leaks": 28,
+    "killed": 27,
+    "total": 55,
+    "perfect": false,
+    "layerGains": {},
+    "layerGainSum": 0,
+    "damageDealt": 1386838,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 0,
+    "level": 5,
+    "owned": 14,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "9,3",
+      "uid": 17,
+      "kind": "chess",
+      "id": "chess_char_1_10_b",
+      "golden": true,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 41,
+      "kind": "chess",
+      "id": "chess_char_5_11_a",
+      "golden": false,
+      "row": 10,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 48,
+      "kind": "chess",
+      "id": "chess_char_4_02_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 49,
+      "kind": "chess",
+      "id": "chess_char_3_02_a",
+      "golden": false,
+      "row": 11,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,3",
+      "uid": 51,
+      "kind": "chess",
+      "id": "chess_char_2_07_a",
+      "golden": false,
+      "row": 11,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 54,
+      "kind": "chess",
+      "id": "chess_char_2_01_b",
+      "golden": true,
+      "row": 10,
+      "col": 5,
+      "dir": "LEFT",
+      "items": [
+       "chess_item_4_09_e_b"
+      ]
+     },
+     {
+      "key": "11,4",
+      "uid": 58,
+      "kind": "chess",
+      "id": "chess_char_6_08_a",
+      "golden": false,
+      "row": 11,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,6",
+      "uid": 59,
+      "kind": "chess",
+      "id": "chess_char_3_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 6,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a03",
+   "rank": 3,
+   "seed": 1100,
+   "round": 12,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 26,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 26 个",
+   "aiFight": {
+    "leaks": 26,
+    "killed": 9,
+    "total": 35,
+    "perfect": false,
+    "layerGains": {
+     "kjeragShip": 32
+    },
+    "layerGainSum": 32,
+    "damageDealt": 752683,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 0,
+    "level": 5,
+    "owned": 16,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "9,3",
+      "uid": 11,
+      "kind": "chess",
+      "id": "chess_char_1_18_b",
+      "golden": true,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "12,5",
+      "uid": 14,
+      "kind": "chess",
+      "id": "chess_char_2_10_a",
+      "golden": false,
+      "row": 12,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 20,
+      "kind": "chess",
+      "id": "chess_char_3_09_b",
+      "golden": true,
+      "row": 10,
+      "col": 5,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_4_10_e_b"
+      ]
+     },
+     {
+      "key": "10,3",
+      "uid": 24,
+      "kind": "chess",
+      "id": "chess_char_3_08_a",
+      "golden": false,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,5",
+      "uid": 30,
+      "kind": "chess",
+      "id": "chess_char_1_06_b",
+      "golden": true,
+      "row": 9,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 31,
+      "kind": "chess",
+      "id": "chess_char_4_09_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,4",
+      "uid": 33,
+      "kind": "chess",
+      "id": "chess_char_3_26_a",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "11,7",
+      "uid": 34,
+      "kind": "chess",
+      "id": "chess_char_2_10_a",
+      "golden": false,
+      "row": 11,
+      "col": 7,
+      "dir": "LEFT",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a04",
+   "rank": 4,
+   "seed": 1326,
+   "round": 13,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 26,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 26 个",
+   "aiFight": {
+    "leaks": 26,
+    "killed": 8,
+    "total": 34,
+    "perfect": false,
+    "layerGains": {
+     "lethaniaShip": 30
+    },
+    "layerGainSum": 30,
+    "damageDealt": 1704802,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 1,
+    "level": 5,
+    "owned": 15,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "10,8",
+      "uid": 17,
+      "kind": "chess",
+      "id": "chess_char_1_19_b",
+      "golden": true,
+      "row": 10,
+      "col": 8,
+      "dir": "LEFT",
+      "items": [
+       "chess_item_3_04_e_a"
+      ]
+     },
+     {
+      "key": "11,6",
+      "uid": 19,
+      "kind": "chess",
+      "id": "chess_char_5_01_a",
+      "golden": false,
+      "row": 11,
+      "col": 6,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 25,
+      "kind": "chess",
+      "id": "chess_char_1_09_b",
+      "golden": true,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,3",
+      "uid": 26,
+      "kind": "chess",
+      "id": "chess_char_6_20_a",
+      "golden": false,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 34,
+      "kind": "chess",
+      "id": "chess_char_4_02_a",
+      "golden": false,
+      "row": 10,
+      "col": 5,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 37,
+      "kind": "chess",
+      "id": "chess_char_2_01_b",
+      "golden": true,
+      "row": 10,
+      "col": 4,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_3_12_e_a",
+       "chess_item_4_09_e_b"
+      ]
+     },
+     {
+      "key": "9,4",
+      "uid": 39,
+      "kind": "chess",
+      "id": "chess_char_6_14_a",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "10,6",
+      "uid": 47,
+      "kind": "chess",
+      "id": "chess_char_2_07_a",
+      "golden": false,
+      "row": 10,
+      "col": 6,
+      "dir": "LEFT",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a05",
+   "rank": 5,
+   "seed": 1326,
+   "round": 7,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 21,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 21 个",
+   "aiFight": {
+    "leaks": 21,
+    "killed": 4,
+    "total": 25,
+    "perfect": false,
+    "layerGains": {
+     "swiftShip": 2,
+     "skillfulShip": 2,
+     "lethaniaShip": 4
+    },
+    "layerGainSum": 8,
+    "damageDealt": 114454,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 5,
+    "funds": 0,
+    "level": 4,
+    "owned": 11,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "11,8",
+      "uid": 1,
+      "kind": "chess",
+      "id": "chess_char_1_09_a",
+      "golden": false,
+      "row": 11,
+      "col": 8,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,5",
+      "uid": 3,
+      "kind": "chess",
+      "id": "chess_char_1_20_a",
+      "golden": false,
+      "row": 9,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 4,
+      "kind": "chess",
+      "id": "chess_char_1_17_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_3_04_e_a"
+      ]
+     },
+     {
+      "key": "11,5",
+      "uid": 9,
+      "kind": "chess",
+      "id": "chess_char_1_19_a",
+      "golden": false,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,6",
+      "uid": 10,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 11,
+      "col": 6,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,8",
+      "uid": 11,
+      "kind": "chess",
+      "id": "chess_char_1_19_a",
+      "golden": false,
+      "row": 10,
+      "col": 8,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 12,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,6",
+      "uid": 13,
+      "kind": "chess",
+      "id": "chess_char_3_02_a",
+      "golden": false,
+      "row": 10,
+      "col": 6,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a06",
+   "rank": 6,
+   "seed": 1472,
+   "round": 9,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 21,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 21 个",
+   "aiFight": {
+    "leaks": 21,
+    "killed": 11,
+    "total": 15,
+    "perfect": false,
+    "layerGains": {
+     "kjeragShip": 6,
+     "lethaniaShip": 8
+    },
+    "layerGainSum": 14,
+    "damageDealt": 517430,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 0,
+    "level": 4,
+    "owned": 16,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "11,4",
+      "uid": 11,
+      "kind": "chess",
+      "id": "chess_char_1_19_b",
+      "golden": true,
+      "row": 11,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "12,4",
+      "uid": 13,
+      "kind": "chess",
+      "id": "chess_char_3_09_a",
+      "golden": false,
+      "row": 12,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_4_09_e_a"
+      ]
+     },
+     {
+      "key": "11,5",
+      "uid": 27,
+      "kind": "chess",
+      "id": "chess_char_3_01_a",
+      "golden": false,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,6",
+      "uid": 38,
+      "kind": "chess",
+      "id": "chess_char_4_02_a",
+      "golden": false,
+      "row": 11,
+      "col": 6,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "12,5",
+      "uid": 49,
+      "kind": "chess",
+      "id": "chess_char_3_07_b",
+      "golden": true,
+      "row": 12,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,7",
+      "uid": 50,
+      "kind": "chess",
+      "id": "chess_char_5_diy2_a",
+      "golden": false,
+      "row": 11,
+      "col": 7,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 57,
+      "kind": "chess",
+      "id": "chess_char_1_06_b",
+      "golden": true,
+      "row": 10,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 59,
+      "kind": "chess",
+      "id": "chess_char_5_07_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,7",
+      "uid": 60,
+      "kind": "token",
+      "id": "token_10002_kalts_mon3tr",
+      "golden": false,
+      "row": 10,
+      "col": 7,
+      "dir": "UP",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a07",
+   "rank": 7,
+   "seed": 1303,
+   "round": 11,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 16,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 16 个",
+   "aiFight": {
+    "leaks": 16,
+    "killed": 1,
+    "total": 17,
+    "perfect": false,
+    "layerGains": {
+     "siracusaShip": 4,
+     "preciShip": 4
+    },
+    "layerGainSum": 8,
+    "damageDealt": 133419,
+    "coins": 1
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 0,
+    "level": 5,
+    "owned": 14,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "10,4",
+      "uid": 7,
+      "kind": "chess",
+      "id": "chess_char_1_19_b",
+      "golden": true,
+      "row": 10,
+      "col": 4,
+      "dir": "UP",
+      "items": []
+     },
+     {
+      "key": "10,6",
+      "uid": 18,
+      "kind": "chess",
+      "id": "chess_char_4_20_a",
+      "golden": false,
+      "row": 10,
+      "col": 6,
+      "dir": "UP",
+      "items": []
+     },
+     {
+      "key": "11,4",
+      "uid": 28,
+      "kind": "chess",
+      "id": "chess_char_3_14_b",
+      "golden": true,
+      "row": 11,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_2_10_e_a"
+      ]
+     },
+     {
+      "key": "11,7",
+      "uid": 29,
+      "kind": "token",
+      "id": "token_10028_vigil_wolf",
+      "golden": false,
+      "row": 11,
+      "col": 7,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,5",
+      "uid": 30,
+      "kind": "chess",
+      "id": "chess_char_6_15_a",
+      "golden": false,
+      "row": 9,
+      "col": 5,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "9,3",
+      "uid": 31,
+      "kind": "chess",
+      "id": "chess_char_6_20_a",
+      "golden": false,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 32,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 5,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "11,6",
+      "uid": 34,
+      "kind": "token",
+      "id": "token_10069_mcnist_mcgraf",
+      "golden": false,
+      "row": 11,
+      "col": 6,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 37,
+      "kind": "chess",
+      "id": "chess_char_4_25_a",
+      "golden": false,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,4",
+      "uid": 38,
+      "kind": "chess",
+      "id": "chess_char_5_diy1_a",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "LEFT",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a08",
+   "rank": 8,
+   "seed": 1264,
+   "round": 11,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 13,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 13 个",
+   "aiFight": {
+    "leaks": 13,
+    "killed": 3,
+    "total": 13,
+    "perfect": false,
+    "layerGains": {
+     "swiftShip": 4,
+     "skillfulShip": 4,
+     "sargonShip": 9
+    },
+    "layerGainSum": 17,
+    "damageDealt": 219677,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 2,
+    "level": 5,
+    "owned": 13,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "9,4",
+      "uid": 7,
+      "kind": "chess",
+      "id": "chess_char_1_02_b",
+      "golden": true,
+      "row": 9,
+      "col": 4,
+      "dir": "UP",
+      "items": [
+       "chess_item_1_01_e_a",
+       "chess_item_3_04_e_b"
+      ]
+     },
+     {
+      "key": "11,6",
+      "uid": 11,
+      "kind": "chess",
+      "id": "chess_char_2_04_a",
+      "golden": false,
+      "row": 11,
+      "col": 6,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "9,8",
+      "uid": 13,
+      "kind": "chess",
+      "id": "chess_char_1_17_b",
+      "golden": true,
+      "row": 9,
+      "col": 8,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 15,
+      "kind": "chess",
+      "id": "chess_char_1_02_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 16,
+      "kind": "chess",
+      "id": "chess_char_2_14_a",
+      "golden": false,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 37,
+      "kind": "chess",
+      "id": "chess_char_3_16_b",
+      "golden": true,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_3_02_e_a"
+      ]
+     },
+     {
+      "key": "11,3",
+      "uid": 38,
+      "kind": "chess",
+      "id": "chess_char_6_18_a",
+      "golden": false,
+      "row": 11,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,4",
+      "uid": 42,
+      "kind": "chess",
+      "id": "chess_char_3_02_a",
+      "golden": false,
+      "row": 11,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a09",
+   "rank": 9,
+   "seed": 1284,
+   "round": 7,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 13,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 13 个",
+   "aiFight": {
+    "leaks": 13,
+    "killed": 11,
+    "total": 24,
+    "perfect": false,
+    "layerGains": {
+     "skillfulShip": 2
+    },
+    "layerGainSum": 2,
+    "damageDealt": 311460,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 0,
+    "level": 4,
+    "owned": 13,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "9,7",
+      "uid": 6,
+      "kind": "chess",
+      "id": "chess_char_1_09_a",
+      "golden": false,
+      "row": 9,
+      "col": 7,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "12,3",
+      "uid": 7,
+      "kind": "chess",
+      "id": "chess_char_1_08_a",
+      "golden": false,
+      "row": 12,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,3",
+      "uid": 8,
+      "kind": "chess",
+      "id": "chess_char_1_14_a",
+      "golden": false,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 9,
+      "kind": "chess",
+      "id": "chess_char_1_17_a",
+      "golden": false,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 13,
+      "kind": "chess",
+      "id": "chess_char_3_15_a",
+      "golden": false,
+      "row": 10,
+      "col": 5,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "11,3",
+      "uid": 14,
+      "kind": "chess",
+      "id": "chess_char_2_09_a",
+      "golden": false,
+      "row": 11,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 15,
+      "kind": "chess",
+      "id": "chess_char_2_09_a",
+      "golden": false,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,4",
+      "uid": 16,
+      "kind": "chess",
+      "id": "chess_char_1_10_a",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "LEFT",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a10",
+   "rank": 10,
+   "seed": 1196,
+   "round": 13,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 12,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 12 个",
+   "aiFight": {
+    "leaks": 12,
+    "killed": 34,
+    "total": 46,
+    "perfect": false,
+    "layerGains": {
+     "ursusShip": 8,
+     "swiftShip": 4,
+     "skillfulShip": 4
+    },
+    "layerGainSum": 16,
+    "damageDealt": 2749200,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 1,
+    "funds": 0,
+    "level": 5,
+    "owned": 14,
+    "deploy": 9,
+    "cap": 9,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "9,5",
+      "uid": 10,
+      "kind": "chess",
+      "id": "chess_char_1_01_b",
+      "golden": true,
+      "row": 9,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "12,3",
+      "uid": 17,
+      "kind": "chess",
+      "id": "chess_char_3_03_a",
+      "golden": false,
+      "row": 12,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,7",
+      "uid": 21,
+      "kind": "chess",
+      "id": "chess_char_1_17_b",
+      "golden": true,
+      "row": 9,
+      "col": 7,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 30,
+      "kind": "chess",
+      "id": "chess_char_3_01_b",
+      "golden": true,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "12,4",
+      "uid": 34,
+      "kind": "chess",
+      "id": "chess_char_4_04_a",
+      "golden": false,
+      "row": 12,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,3",
+      "uid": 49,
+      "kind": "chess",
+      "id": "chess_char_4_03_b",
+      "golden": true,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_4_09_e_b",
+       "chess_item_3_12_e_b"
+      ]
+     },
+     {
+      "key": "9,4",
+      "uid": 51,
+      "kind": "chess",
+      "id": "chess_char_5_02_a",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "LEFT",
+      "items": [
+       "chess_item_4_09_e_b"
+      ]
+     },
+     {
+      "key": "11,4",
+      "uid": 53,
+      "kind": "chess",
+      "id": "chess_char_3_25_a",
+      "golden": false,
+      "row": 11,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 60,
+      "kind": "chess",
+      "id": "chess_char_2_13_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a11",
+   "rank": 11,
+   "seed": 1420,
+   "round": 8,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 11,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 11 个",
+   "aiFight": {
+    "leaks": 11,
+    "killed": 9,
+    "total": 20,
+    "perfect": false,
+    "layerGains": {
+     "skillfulShip": 2
+    },
+    "layerGainSum": 2,
+    "damageDealt": 143948,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 0,
+    "level": 5,
+    "owned": 10,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "10,6",
+      "uid": 1,
+      "kind": "chess",
+      "id": "chess_char_1_11_a",
+      "golden": false,
+      "row": 10,
+      "col": 6,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,6",
+      "uid": 4,
+      "kind": "chess",
+      "id": "chess_char_1_05_a",
+      "golden": false,
+      "row": 9,
+      "col": 6,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,7",
+      "uid": 6,
+      "kind": "chess",
+      "id": "chess_char_1_20_a",
+      "golden": false,
+      "row": 9,
+      "col": 7,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,8",
+      "uid": 9,
+      "kind": "chess",
+      "id": "chess_char_1_19_a",
+      "golden": false,
+      "row": 10,
+      "col": 8,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "11,8",
+      "uid": 10,
+      "kind": "chess",
+      "id": "chess_char_1_09_a",
+      "golden": false,
+      "row": 11,
+      "col": 8,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 12,
+      "kind": "chess",
+      "id": "chess_char_1_17_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,6",
+      "uid": 14,
+      "kind": "chess",
+      "id": "chess_char_2_09_a",
+      "golden": false,
+      "row": 11,
+      "col": 6,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 15,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a12",
+   "rank": 12,
+   "seed": 1483,
+   "round": 7,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 11,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 11 个",
+   "aiFight": {
+    "leaks": 11,
+    "killed": 13,
+    "total": 24,
+    "perfect": false,
+    "layerGains": {},
+    "layerGainSum": 0,
+    "damageDealt": 331552,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 6,
+    "funds": 0,
+    "level": 4,
+    "owned": 12,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "9,3",
+      "uid": 4,
+      "kind": "chess",
+      "id": "chess_char_1_03_b",
+      "golden": true,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_3_02_e_a"
+      ]
+     },
+     {
+      "key": "9,7",
+      "uid": 6,
+      "kind": "chess",
+      "id": "chess_char_2_14_a",
+      "golden": false,
+      "row": 9,
+      "col": 7,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 8,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,4",
+      "uid": 18,
+      "kind": "chess",
+      "id": "chess_char_1_03_b",
+      "golden": true,
+      "row": 9,
+      "col": 4,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 19,
+      "kind": "chess",
+      "id": "chess_char_3_11_a",
+      "golden": false,
+      "row": 10,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,6",
+      "uid": 20,
+      "kind": "chess",
+      "id": "chess_char_3_19_a",
+      "golden": false,
+      "row": 9,
+      "col": 6,
+      "dir": "UP",
+      "items": []
+     },
+     {
+      "key": "10,6",
+      "uid": 27,
+      "kind": "chess",
+      "id": "chess_char_1_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 6,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,6",
+      "uid": 28,
+      "kind": "chess",
+      "id": "chess_char_1_10_a",
+      "golden": false,
+      "row": 11,
+      "col": 6,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "12,3",
+      "uid": 37,
+      "kind": "token",
+      "id": "token_10018_robrta_mach",
+      "golden": false,
+      "row": 12,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,8",
+      "uid": 39,
+      "kind": "token",
+      "id": "token_10018_robrta_mach",
+      "golden": false,
+      "row": 11,
+      "col": 8,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,7",
+      "uid": 40,
+      "kind": "token",
+      "id": "token_10018_robrta_mach",
+      "golden": false,
+      "row": 11,
+      "col": 7,
+      "dir": "DOWN",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a13",
+   "rank": 13,
+   "seed": 1284,
+   "round": 5,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 10,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 10 个",
+   "aiFight": {
+    "leaks": 10,
+    "killed": 8,
+    "total": 18,
+    "perfect": false,
+    "layerGains": {
+     "skillfulShip": 2
+    },
+    "layerGainSum": 2,
+    "damageDealt": 147876,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 8,
+    "funds": 0,
+    "level": 3,
+    "owned": 11,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "11,5",
+      "uid": 1,
+      "kind": "chess",
+      "id": "chess_char_1_09_a",
+      "golden": false,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,4",
+      "uid": 4,
+      "kind": "chess",
+      "id": "chess_char_1_16_a",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "UP",
+      "items": []
+     },
+     {
+      "key": "9,7",
+      "uid": 6,
+      "kind": "chess",
+      "id": "chess_char_1_09_a",
+      "golden": false,
+      "row": 9,
+      "col": 7,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "10,7",
+      "uid": 7,
+      "kind": "chess",
+      "id": "chess_char_1_08_a",
+      "golden": false,
+      "row": 10,
+      "col": 7,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "9,5",
+      "uid": 8,
+      "kind": "chess",
+      "id": "chess_char_1_14_a",
+      "golden": false,
+      "row": 9,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 9,
+      "kind": "chess",
+      "id": "chess_char_1_17_a",
+      "golden": false,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,3",
+      "uid": 11,
+      "kind": "chess",
+      "id": "chess_char_1_10_a",
+      "golden": false,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 12,
+      "kind": "chess",
+      "id": "chess_char_1_19_a",
+      "golden": false,
+      "row": 10,
+      "col": 5,
+      "dir": "LEFT",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a14",
+   "rank": 14,
+   "seed": 1030,
+   "round": 11,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 9,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 9 个",
+   "aiFight": {
+    "leaks": 9,
+    "killed": 23,
+    "total": 28,
+    "perfect": false,
+    "layerGains": {
+     "skillfulShip": 12,
+     "miraShip": 12
+    },
+    "layerGainSum": 24,
+    "damageDealt": 1004217,
+    "coins": 1
+   },
+   "ai": {
+    "lpAfter": 1,
+    "funds": 0,
+    "level": 5,
+    "owned": 15,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "10,3",
+      "uid": 1,
+      "kind": "chess",
+      "id": "chess_char_1_09_a",
+      "golden": false,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,3",
+      "uid": 21,
+      "kind": "chess",
+      "id": "chess_char_2_11_b",
+      "golden": true,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_3_04_e_a"
+      ]
+     },
+     {
+      "key": "9,4",
+      "uid": 41,
+      "kind": "chess",
+      "id": "chess_char_5_11_a",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 48,
+      "kind": "chess",
+      "id": "chess_char_4_02_a",
+      "golden": false,
+      "row": 10,
+      "col": 5,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 49,
+      "kind": "chess",
+      "id": "chess_char_3_02_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 51,
+      "kind": "chess",
+      "id": "chess_char_2_07_a",
+      "golden": false,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,4",
+      "uid": 54,
+      "kind": "chess",
+      "id": "chess_char_2_01_b",
+      "golden": true,
+      "row": 11,
+      "col": 4,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_4_09_e_a"
+      ]
+     },
+     {
+      "key": "9,5",
+      "uid": 55,
+      "kind": "chess",
+      "id": "chess_char_3_01_a",
+      "golden": false,
+      "row": 9,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a15",
+   "rank": 15,
+   "seed": 1338,
+   "round": 11,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 9,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 9 个",
+   "aiFight": {
+    "leaks": 9,
+    "killed": 13,
+    "total": 22,
+    "perfect": false,
+    "layerGains": {
+     "lethaniaShip": 40,
+     "docShip": 20
+    },
+    "layerGainSum": 60,
+    "damageDealt": 791581,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 0,
+    "level": 5,
+    "owned": 15,
+    "deploy": 9,
+    "cap": 9,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "11,6",
+      "uid": 15,
+      "kind": "chess",
+      "id": "chess_char_3_03_a",
+      "golden": false,
+      "row": 11,
+      "col": 6,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "11,7",
+      "uid": 20,
+      "kind": "chess",
+      "id": "chess_char_5_01_a",
+      "golden": false,
+      "row": 11,
+      "col": 7,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "10,7",
+      "uid": 24,
+      "kind": "chess",
+      "id": "chess_char_1_01_b",
+      "golden": true,
+      "row": 10,
+      "col": 7,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,3",
+      "uid": 25,
+      "kind": "chess",
+      "id": "chess_char_6_08_a",
+      "golden": false,
+      "row": 11,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,8",
+      "uid": 26,
+      "kind": "chess",
+      "id": "chess_char_6_08_a",
+      "golden": false,
+      "row": 9,
+      "col": 8,
+      "dir": "UP",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 29,
+      "kind": "chess",
+      "id": "chess_char_1_16_b",
+      "golden": true,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,4",
+      "uid": 30,
+      "kind": "chess",
+      "id": "chess_char_6_14_a",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "UP",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 32,
+      "kind": "chess",
+      "id": "chess_char_1_19_a",
+      "golden": false,
+      "row": 11,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 36,
+      "kind": "chess",
+      "id": "chess_char_4_04_a",
+      "golden": false,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a16",
+   "rank": 16,
+   "seed": 1371,
+   "round": 7,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 9,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 9 个",
+   "aiFight": {
+    "leaks": 9,
+    "killed": 15,
+    "total": 24,
+    "perfect": false,
+    "layerGains": {
+     "swiftShip": 2,
+     "skillfulShip": 2
+    },
+    "layerGainSum": 4,
+    "damageDealt": 310208,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 5,
+    "funds": 0,
+    "level": 4,
+    "owned": 12,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "9,4",
+      "uid": 1,
+      "kind": "chess",
+      "id": "chess_char_1_02_a",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "LEFT",
+      "items": [
+       "chess_item_3_02_e_a"
+      ]
+     },
+     {
+      "key": "9,3",
+      "uid": 2,
+      "kind": "chess",
+      "id": "chess_char_1_10_a",
+      "golden": false,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,4",
+      "uid": 8,
+      "kind": "chess",
+      "id": "chess_char_1_17_a",
+      "golden": false,
+      "row": 11,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 11,
+      "kind": "chess",
+      "id": "chess_char_1_20_b",
+      "golden": true,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,8",
+      "uid": 13,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 9,
+      "col": 8,
+      "dir": "UP",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 14,
+      "kind": "chess",
+      "id": "chess_char_2_04_a",
+      "golden": false,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 18,
+      "kind": "chess",
+      "id": "chess_char_3_26_a",
+      "golden": false,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,3",
+      "uid": 19,
+      "kind": "chess",
+      "id": "chess_char_2_14_a",
+      "golden": false,
+      "row": 11,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a17",
+   "rank": 17,
+   "seed": 1420,
+   "round": 7,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 9,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 9 个",
+   "aiFight": {
+    "leaks": 9,
+    "killed": 17,
+    "total": 26,
+    "perfect": false,
+    "layerGains": {
+     "skillfulShip": 2
+    },
+    "layerGainSum": 2,
+    "damageDealt": 237876,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 5,
+    "funds": 0,
+    "level": 4,
+    "owned": 12,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "10,6",
+      "uid": 1,
+      "kind": "chess",
+      "id": "chess_char_1_11_a",
+      "golden": false,
+      "row": 10,
+      "col": 6,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,3",
+      "uid": 4,
+      "kind": "chess",
+      "id": "chess_char_1_05_a",
+      "golden": false,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,4",
+      "uid": 6,
+      "kind": "chess",
+      "id": "chess_char_1_20_a",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,8",
+      "uid": 9,
+      "kind": "chess",
+      "id": "chess_char_1_19_a",
+      "golden": false,
+      "row": 10,
+      "col": 8,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "11,6",
+      "uid": 10,
+      "kind": "chess",
+      "id": "chess_char_1_09_a",
+      "golden": false,
+      "row": 11,
+      "col": 6,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 12,
+      "kind": "chess",
+      "id": "chess_char_1_17_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 14,
+      "kind": "chess",
+      "id": "chess_char_2_09_a",
+      "golden": false,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 15,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 5,
+      "dir": "LEFT",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a18",
+   "rank": 18,
+   "seed": 1435,
+   "round": 10,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 9,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 9 个",
+   "aiFight": {
+    "leaks": 9,
+    "killed": 23,
+    "total": 32,
+    "perfect": false,
+    "layerGains": {
+     "arcaneShip": 4,
+     "preciShip": 4
+    },
+    "layerGainSum": 8,
+    "damageDealt": 337935,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 0,
+    "level": 5,
+    "owned": 13,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "11,7",
+      "uid": 6,
+      "kind": "chess",
+      "id": "chess_char_1_09_a",
+      "golden": false,
+      "row": 11,
+      "col": 7,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "10,7",
+      "uid": 7,
+      "kind": "chess",
+      "id": "chess_char_1_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 7,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 11,
+      "kind": "chess",
+      "id": "chess_char_3_16_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,4",
+      "uid": 13,
+      "kind": "chess",
+      "id": "chess_char_1_07_b",
+      "golden": true,
+      "row": 11,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "12,6",
+      "uid": 14,
+      "kind": "chess",
+      "id": "chess_char_4_18_a",
+      "golden": false,
+      "row": 12,
+      "col": 6,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,6",
+      "uid": 18,
+      "kind": "chess",
+      "id": "chess_char_3_15_a",
+      "golden": false,
+      "row": 11,
+      "col": 6,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "12,4",
+      "uid": 19,
+      "kind": "chess",
+      "id": "chess_char_4_04_a",
+      "golden": false,
+      "row": 12,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 22,
+      "kind": "chess",
+      "id": "chess_char_5_02_a",
+      "golden": false,
+      "row": 10,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a19",
+   "rank": 19,
+   "seed": 1264,
+   "round": 9,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 8,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 8 个",
+   "aiFight": {
+    "leaks": 8,
+    "killed": 11,
+    "total": 19,
+    "perfect": false,
+    "layerGains": {
+     "swiftShip": 4,
+     "skillfulShip": 4
+    },
+    "layerGainSum": 8,
+    "damageDealt": 264226,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 4,
+    "funds": 0,
+    "level": 5,
+    "owned": 10,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "9,4",
+      "uid": 7,
+      "kind": "chess",
+      "id": "chess_char_1_02_b",
+      "golden": true,
+      "row": 9,
+      "col": 4,
+      "dir": "UP",
+      "items": [
+       "chess_item_1_01_e_a"
+      ]
+     },
+     {
+      "key": "11,4",
+      "uid": 10,
+      "kind": "chess",
+      "id": "chess_char_2_13_a",
+      "golden": false,
+      "row": 11,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 11,
+      "kind": "chess",
+      "id": "chess_char_2_04_a",
+      "golden": false,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 13,
+      "kind": "chess",
+      "id": "chess_char_1_17_b",
+      "golden": true,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 15,
+      "kind": "chess",
+      "id": "chess_char_1_02_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,3",
+      "uid": 16,
+      "kind": "chess",
+      "id": "chess_char_2_14_a",
+      "golden": false,
+      "row": 11,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,8",
+      "uid": 20,
+      "kind": "chess",
+      "id": "chess_char_2_09_a",
+      "golden": false,
+      "row": 9,
+      "col": 8,
+      "dir": "UP",
+      "items": []
+     },
+     {
+      "key": "9,3",
+      "uid": 24,
+      "kind": "chess",
+      "id": "chess_char_1_02_a",
+      "golden": false,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a20",
+   "rank": 20,
+   "seed": 1303,
+   "round": 7,
+   "source": "ai",
+   "arm": "chess",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy）+ legacy 布阵/rehearsal",
+   "aiLeaks": 8,
+   "why": "AI（unit-score 臂 chess + legacy 布阵）这回合漏了 8 个",
+   "aiFight": {
+    "leaks": 8,
+    "killed": 11,
+    "total": 11,
+    "perfect": false,
+    "layerGains": {
+     "swiftShip": 2,
+     "preciShip": 4
+    },
+    "layerGainSum": 6,
+    "damageDealt": 214269,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 10,
+    "funds": 0,
+    "level": 4,
+    "owned": 12,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "10,3",
+      "uid": 2,
+      "kind": "chess",
+      "id": "chess_char_1_07_a",
+      "golden": false,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 4,
+      "kind": "chess",
+      "id": "chess_char_1_17_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 7,
+      "kind": "chess",
+      "id": "chess_char_1_19_b",
+      "golden": true,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,4",
+      "uid": 10,
+      "kind": "chess",
+      "id": "chess_char_2_22_a",
+      "golden": false,
+      "row": 11,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 15,
+      "kind": "chess",
+      "id": "chess_char_3_14_a",
+      "golden": false,
+      "row": 10,
+      "col": 5,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "9,3",
+      "uid": 17,
+      "kind": "chess",
+      "id": "chess_char_1_04_b",
+      "golden": true,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,3",
+      "uid": 18,
+      "kind": "chess",
+      "id": "chess_char_4_20_a",
+      "golden": false,
+      "row": 11,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,4",
+      "uid": 20,
+      "kind": "chess",
+      "id": "chess_char_3_13_a",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "9,5",
+      "uid": 21,
+      "kind": "token",
+      "id": "token_10028_vigil_wolf",
+      "golden": false,
+      "row": 9,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ]
+   }
+  }
+ ]
+}

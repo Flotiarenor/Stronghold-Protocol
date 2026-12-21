@@ -262,6 +262,12 @@ R4 触发升级；R2/R3 没升（人类 8 局里 5/8 在 R3 到 L2，这一项�
   `node tools/ai/rl/layout-lab-dryrun.mjs --seed 1001 --rounds 5`；实验 `python tools/ai/rl/py/unit_score_round_exp.py`
   （产物 `out/unit-score-round/`）。
 
+- `tools/ai/rl/ai-worst-queue.mjs` — **新**：AI（新策略）对局跑种子目录 → 逐回合 leaks/… → 按 AI leaks 排序 → `layout-worst-queue-ai.json`（§9）。
+- `tools/ai/rl/layout-worst-queue-ai.json` — **新（进仓库）**：AI 最漏局面队列，`sp-layout-worst-queue-ai/1`、`source:'ai'`、20 条（§9）。
+- `tools/ai/rl/lab/ai-arm.mjs` — **新**：AI 臂的共享设置（`createUnitScoreBot` chess / band_bonus / base legacy、`aiModeOf`、`snapBoard/boardKeys`），生成器与 AI 队列 host 共用。
+- `tools/ai/rl/layout-lab-ai-queue-match.mjs` — **新**：『AI 最漏局面队列』match host：重放 AI 对局到该回合 AI 摆好未 Ready（§9.4）。
+- `tools/ai/rl/layout-lab-ai-queue.selftest.mjs` — **新**：§9 的验证（无头 ws + simClient；47.7 s；ALL OK）。
+
 ## 7. 「回合条件怎么学」对照实验（`py/unit_score_round_exp.py`，结果 `out/unit-score-round/round-exp.json`）
 
 ### 7.1 数据与「上下文里到底有没有 round」
@@ -342,7 +348,9 @@ batch 16、lr 3e-3、wd 0.05、dropout 0.2、3 个初始化种子取均值；标
    再采 30–50 局补早期标签。
 3. 别做的：硬规则 R1 定式（已撤）、只加 `is_item×r1` 一列、为前 4 回合单独训一个模型（数据不够、没收益）。
 
-## 8. 「最漏局面队列」模式（`--queue`）：把**人类自己当时也漏了**的旧局面直接送题
+## 8. 人类录制队列（`--queue tools/ai/rl/layout-worst-queue.json`；保留，已被 §9 的 **AI 新策略最漏局面队列** 取代为主用法）
+
+> 口径再更正（见 §9）：玩家指出「人类漏怪排序也无意义」——他漏得多的局会主动回档，录像里的人类漏怪有偏。§8 的人类录制队列代码/文件仍保留可用，但默认/新的用法是 §9 的 `--ai-queue`。
 
 玩家要求「你直接选出来漏怪最多的那些局面，让他来亲手改」。数据用现成的 `out/human-vs-legacy-layout/result-8x12.json`
 （8 局 × R2–R13 = 96 个状态：每个状态是录制的整局重放到「人类按 Ready 之前」，`human.board` 是人类当时自己的最终棋盘，
@@ -478,4 +486,187 @@ node tools/ai/rl/layout-worst-queue.mjs                       # → tools/ai/rl/
 node tools/ai/rl/layout-lab-queue.selftest.mjs                # → out/layout-lab-queue-selftest/（每次重建；13.4 s；ALL OK）
 node tools/ai/rl/layout-lab.selftest.mjs --seed 1011          # 原模式回归（26 s；ALL OK）
 node tools/ai/rl/layout-lab.mjs --queue tools/ai/rl/layout-worst-queue.json --host 127.0.0.1 --port 3000
+```
+
+## 9. 「AI（新策略）最漏局面队列」模式（`--ai-queue`，默认/新用法）：让玩家改 **AI 自己漏得最多** 的回合
+
+玩家最终口径：「为什么不用**新的策略**下，**AI 漏得最多的几局**让我来尝试会漏多少呢？」——人类漏怪有偏（漏多了就主动回档），
+legacy/人类录制队列都不再是主用法。§9 用 **AI 自对弈** 的逐回合结果选局面：AI = 本实验室默认的新策略臂。
+
+### 9.1 策略臂 / 数据 / 跑了多少局
+
+- **策略臂**：`--arm chess` 的 unit-score 购买臂 = `bot-unit-score.mjs createUnitScoreBot({ rerank:'chess', band:'band_bonus',
+  base:'legacy' })`（与 `run-unit-score-ab.mjs` 的 `chess` 臂完全同一构造）：模型只在**可负担的 chess 槽位**里重排 legacy 购买
+  循环（不买道具）；其余（takeOffers / levelUp / refresh / freeze / sell / spendDown / 布阵 / rehearsal / equip / 战斗）是 legacy bot；
+  `botRehearsal` 不传 = 引擎默认。版本 `act3autochess@V3_1_1`、`coop1:ABYSS`、`modeId = officialModeId(config,'coop','ABYSS')`、
+  复奏 `band_bonus`（`band_bonus` 由策略的 `pickBand` 强制；实测 20 局全部 band_bonus）。共享设置放在 **`lab/ai-arm.mjs`**
+  （`AI_ARM_DEFAULT='chess'`、`buildAiOpponent(arm)`、`aiModeOf(data)`、`snapBoard/boardKeys`），生成器与队列 host 共用，避免漂移。
+- **对局方式**（`ai-worst-queue.mjs`，同 `run-unit-score-ab.mjs` 的 `runOne`）：无头 `Match`，`VirtualScheduler`，单个 bot 座位
+  `{seat:0, playerId:'ai_0', name:'AI-1', isBot:true}`，`botStrategy = buildAiOpponent(arm).strategy`，`send/broadcast` 空，
+  `m.start()` 后循环 `m.sched.runNext()` 到结束。纯确定性。
+- **版本坑（已修）**：`tools/versions/runtime.mjs` 在没给 `--version` 时用 `DEFAULT_VERSION = act2autochess` → 第一版生成器跑成了
+  act2 数据（band 变 `band_bldsk`、结果全错）。`ai-worst-queue.mjs` 现在在 import runtime 之前把 `--version act3autochess@V3_1_1`
+  补进 argv（显式给了 `--version` 就用给的）。
+- **跑了**：`tools/ai/rl/seeds-catalog.json` 的 `order` 前 **20 个 seed**：1492,1466,1483,1196,1338,1030,1472,1381,1264,1100,1435,
+  1401,1371,1399,1284,1303,1316,1326,1389,1420 → **20 局、226 个回合**（3 胜 17 负；0 errors；每局 1.5–10.6 s，总共 ~108 s）；
+  有漏的回合 75 个，全 226 回合 leaks 合计 496。`--seeds N`（默认 20；`--seeds 0` 或 ≥70 = 全部 70）、`--seed-list a,b,c`、
+  `--arm`、`--top`、`--per-seed` 可调。逐回合全量 dump：`out/ai-worst-queue/matches.json`（gitignore）。
+- **逐回合抓取**：包 `m.settle`：`m.lastResults.get('ai_0')` → `leaks`（counted；`leaked.filter(l=>l.counted!==false).length`）、`killed`、
+  `total`、`perfect`、`layerGains` 与 `layerGainSum`、`damageDealt`（取整，同 `lab/result.mjs`）、`coins`、`lpAfter`、`funds`、`level`、
+  `owned`、`deploy`、`cap`、`bandId`；棋盘 = `ps.setReady(true)` **被调用前**那一刻的 `snapBoard(ps)`（bot 实际摆好、按 Ready 的盘——
+  settle 时若已战败棋盘会被清空/funds 变化，不能用；`prepBoards` 按回合存 ready 时的 board/funds/level/owned/deploy/cap/lpBefore）。
+
+### 9.2 队列怎么排的（`ai-worst-queue.mjs` → `layout-worst-queue-ai.json`，进仓库）
+
+- 排序：**`aiLeaks`（AI 该回合漏怪数）降序 → seed 升序 → round 升序**；`--top 20`（默认），`--per-seed 2`（默认；每个 seed 最多 2 条，
+  让队列覆盖多个 seed；0 = 不限）；`--per-seed 0 --top 100` 等可调。**当选 20 条覆盖 13 个 seed**（1100/1030/1326/1303/1264/1284/1420 各 2 条，1472/1196/1483/1338/1371/1435 各 1 条）。
+- 文件 `tools/ai/rl/layout-worst-queue-ai.json`：`schema:'sp-layout-worst-queue-ai/1'`, `source:'ai'`, `version`, `arm:'chess'`,
+  `policy`（人读：unit-score 购买臂 chess … + legacy 布阵/rehearsal）, `band:'band_bonus'`, `catalog`, `seedsRun:20`, `seeds:[...]`,
+  `roundsTotal:226`, `ranking`, `top:20`, `perSeedCap:2`, `selected:20`, `matchDump`, `entries:[...]`；每条：
+  `{ id:'aNN', rank, seed, round, source:'ai', arm:'chess', policy, aiLeaks, why:'AI（unit-score 臂 chess + legacy 布阵）这回合漏了 N 个',
+  aiFight:{leaks,killed,total,perfect,layerGains,layerGainSum,damageDealt,coins}, ai:{lpAfter,funds,level,owned,deploy,cap,bandId,board:[...]} }`。
+  生成/重建：`node tools/ai/rl/ai-worst-queue.mjs [--seeds 20] [--top 20] [--per-seed 2] [--arm chess] [--out ...]`（~108 s；会打印逐局与表格）。
+- **AI 最漏 top 20**（seed / 回合 / AI leaks / killed-total / layerGains / damage / deploy / level / lpAfter）：
+
+| rank | id | seed | round | AI leaks | killed/total | layerGains | damage | deploy | level | lpAfter |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | a01 | 1100 | 11 | **47** | 17/19 | 12 | 360816 | 8 | 5 | 1 |
+| 2 | a02 | 1030 | 12 | **28** | 27/55 | 0 | 1386838 | 8 | 5 | 0 |
+| 3 | a03 | 1100 | 12 | **26** | 9/35 | 32 | 752683 | 8 | 5 | 0 |
+| 4 | a04 | 1326 | 13 | **26** | 8/34 | 30 | 1704802 | 8 | 5 | 0 |
+| 5 | a05 | 1326 | 7 | **21** | 4/25 | 8 | 114454 | 8 | 4 | 5 |
+| 6 | a06 | 1472 | 9 | **21** | 11/15 | 14 | 517430 | 8 | 4 | 0 |
+| 7 | a07 | 1303 | 11 | **16** | 1/17 | 8 | 133419 | 8 | 5 | 0 |
+| 8 | a08 | 1264 | 11 | **13** | 3/13 | 17 | 219677 | 8 | 5 | 0 |
+| 9 | a09 | 1284 | 7 | **13** | 11/24 | 2 | 311460 | 8 | 4 | 0 |
+| 10 | a10 | 1196 | 13 | **12** | 34/46 | 16 | 2749200 | 9 | 5 | 1 |
+| 11 | a11 | 1420 | 8 | **11** | 9/20 | 2 | 143948 | 8 | 5 | 0 |
+| 12 | a12 | 1483 | 7 | **11** | 13/24 | 0 | 331552 | 8 | 4 | 6 |
+| 13 | a13 | 1284 | 5 | **10** | 8/18 | 2 | 147876 | 8 | 3 | 8 |
+| 14 | a14 | 1030 | 11 | **9** | 23/28 | 24 | 1004217 | 8 | 5 | 1 |
+| 15 | a15 | 1338 | 11 | **9** | 13/22 | 60 | 791581 | 9 | 5 | 0 |
+| 16 | a16 | 1371 | 7 | **9** | 15/24 | 4 | 310208 | 8 | 4 | 5 |
+| 17 | a17 | 1420 | 7 | **9** | 17/26 | 2 | 237876 | 8 | 4 | 5 |
+| 18 | a18 | 1435 | 10 | **9** | 23/32 | 8 | 337935 | 8 | 5 | 0 |
+| 19 | a19 | 1264 | 9 | **8** | 11/19 | 8 | 264226 | 8 | 5 | 4 |
+| 20 | a20 | 1303 | 7 | **8** | 11/11 | 6 | 214269 | 8 | 4 | 10 |
+
+- 读法：a01 = seed 1100 R11，AI 这一回合漏了 **47** 个（killed 17/19、layerGains 12、damage 360816、deploy 8、lp 还剩 11 → 不是
+  终局「已灭」回合，是实打实的一回合崩盘）；a02 = 1030 R12 漏 28；a03 = 1100 R12 漏 26；a04 = 1326 R13 漏 26；a05 = 1326 R7 漏 21；
+  a06 = 1472 R9 漏 21；a07 = 1303 R11 漏 16；a08 = 1264 R11 漏 13；a09 = 1284 R7 漏 13；a10 = 1196 R13 漏 12；…
+  （头 20 里既有前期 R5–R9 的崩盘也有 R11–R13 的后段；有几条 ai.lpAfter = 0 是 AI 当回合被打到 0，handover 时它仍然活着、盘还在。）
+
+### 9.3 怎么启动 / 玩家流程
+
+```powershell
+node tools/ai/rl/ai-worst-queue.mjs                # 可选：重建 AI 最漏队列（~108 s；已提交的 layout-worst-queue-ai.json 是现成的）
+node tools/ai/rl/layout-lab.mjs --ai-queue         # = --queue tools/ai/rl/layout-worst-queue-ai.json → http://127.0.0.1:3000/?lab=1
+node tools/ai/rl/layout-lab.mjs --ai-queue tools/ai/rl/layout-worst-queue-ai.json --host :: --port 3000   # 远程/朋友：同源 fetch
+```
+
+- `--ai-queue [file]`（别名 `--bot-queue`）：不给文件 = `layout-worst-queue-ai.json`。`--queue <file>` 仍可用：启动器读文件，
+  `source==='ai'`/`schema==='sp-layout-worst-queue-ai/1'`/条目带 `aiLeaks` → **AI 队列 host**（`layout-lab-ai-queue-match.mjs`）；
+  否则走人类录制队列 host（§8，`layout-lab-queue-match.mjs`，`--queue tools/ai/rl/layout-worst-queue.json` 仍 ALL OK）。
+- 其余照旧：`SP_TEST_MODE=1`、`/?lab=1` 大厅预勾「测试房间」、`--host/--port/--out`、`/__lab/{status,accept,rearrange,skip,shutdown}`、`/__ai/*`。
+- 玩家：打开 `http://127.0.0.1:<port>/?lab=1` → 创建房间（同盟→终极，测试房间已预勾）→ 开始 → **直接就是第 1 题 a01（seed 1100 R11）**：
+  游戏界面是那一局那个回合、AI 当时买好并摆好的状态，**AI 自己的盘已预置在棋盘上**（9 个棋子，手牌/资金/等级同 AI 当时），可直接改。
+  「布局」dock 显示：**`为什么是这题：a01 · 排名 1/20 · AI 当时漏了 47 个（策略臂 chess · unit-score 购买臂 chess… · seed 1100 · R11）`**，
+  等待时提示「最漏局面 1/20 · seed 1100 · 第 11 回合：AI 当时买好并摆好的局面，棋盘已按 AI 原盘预置（9 个棋子）→ 直接在棋盘上改，改完点
+  游戏里的「准备」」。然后：改盘 → Ready → 战斗（浏览器 sim；或「⏭ 跳过战斗」= 服务端同 spec 算完即时结算）→ dock 显示
+  自己这盘的 `leaks / killed / layerGains / damageDealt`（对比「AI 当时漏了 N 个」）→「**接受 → 下一个最漏局面**」或
+  「**重新摆放（同一状态）**」。**不改盘直接 Ready → 结果与 AI 记录完全一致**（= AI 原盘分数）。最后一条接受后
+  `ended=true`/`queue.exhausted=true`，dock 显示「最漏局面队列已跑完（20/20）」；重开一局又从 a01 开始。`--host ::` 打印 `http://[::]:<port>/?lab=1`。
+
+### 9.4 实现（`layout-lab-ai-queue-match.mjs`，tools 侧；未改 server；不依赖人类录制）
+
+- 启动器把 `SP_LAB_QUEUE` 设为队列文件、`matchModule` 换成该模块（`--ai-queue` 或 `--queue` 自动识别）。外观与 §8 的队列 host 同构
+  （`labInfo/labAccept/labRearrange/labSkip/handle/_decide/_afterSettle/_onEnd/_appendLine/start/dispose` + `installFacade`），
+  `labInfo.mode='ai-queue'`、`arm`、`policy`、`band`、`queue:{id,rank,index,position,total,seed,round,source:'ai',arm,policy,aiLeaks,aiFight,exhausted,boardPreset}`；
+  `publicView` 补丁照旧 `lab:true + aiLab:{mode:'layout',actions:[accept,rearrange,skip]}`；内层 `test:true`/`journal:false`。
+- **`_openEntry(i, {rearrange})` = 重放 AI 对局到该回合的「AI 摆好、未 Ready」**（无录制、无人类 intent）：
+  1. `buildAiOpponent(entry.arm||q.arm)`（`createUnitScoreBot`，`aiData()`=host 已安装的 act3 数据、`aiModeOf`）→ 新建 `InnerMatch`
+     `{ roomCode:'AB-UNIT', mode:'coop', difficulty, modeId, seed:entry.seed, matchNo:1, seats:[{seat:0, playerId:this._pid, name:'AI-1', isBot:true,
+     connected:true}], spectators:[], hostId:this._pid, aiPicksLast:false, data, log, now:Date.now, scheduler, clientCombat:false, verify:'off',
+     journal:false, test:true, botStrategy:strategy, botStrategySeats:{}, send/broadcast 空, onEnd 闭包 }`；**`botRehearsal` 不传**（默认，同
+     A/B 臂）；座位 `playerId` 用本房间的浏览器座位（`this._pid`），所以 handover 后浏览器消息直接对上；harness 用
+     `PacedScheduler({ start: 1000000, instantCombat:true })`（**固定虚拟起点**：digest 覆盖 `deadline`，重放要同值；1000000 只是
+     非 0 常数——`PacedScheduler` 的 `Number(start)||Date.now()` 会把 0 当缺省）。
+  2. `inner.start()` 后循环 `sched.runNext()`：引擎**自己**把 bot 的整局跑起来（INFO/BAND：`strategy.pickBand`→band_bonus；每回合
+     `scheduleBotPrep`：`strategy.prepBegin`→买/升级/刷新/冻结/卖/领奖→布阵→rehearsal job→`prepEnd`→`ops.ready(ps)`=`ps.setReady(true)`；
+     接着服务端算战斗→settle）。**在目标回合 R**，把 `ps.setReady` 包住：`readyArmed && v===true && inner.round===R` 时**吞掉**并
+     `readyCalls++`（`prepEnd` 最后一步就是 `ops.ready`，所以 bot 的整段 prep 全部完成——棋盘 = AI 自己的盘、手牌/资金/等级 = AI 当时的；
+     只差 Ready）。循环到 `readyCalls>0`（引擎的 `ready()` 闭包随后还会调一次 setReady，同样被吞）；断言 `round===R, phase==='PREP',
+     !ps.ready, ps.alive`。
+  3. `readyArmed=false`（之后玩家的 `g.ready` 才会真正 setReady！第一版忘关这个开关 → Ready 返回 ok 但 `ps.ready` 仍 false、不打仗）；
+     `ps.isBot=false`（座位交给玩家；之后引擎不再给这个座位排 bot prep）；**`inner.setDeadline(0)`**（bot-only 对局里 `loneHuman` 为
+     false → `enterPrep` 给了 prep 限时 timer；交给玩家后清掉：否则到点会自动 `prepDeadline()` 结束玩家摆阵，而且虚拟 `deadline` 每次
+     起点不同 → 重放 digest 的 `extra.deadline` 不一致；清 0 后两者都为 0。`labRearrange` 的 STATE_MISMATCH 第一版就是 `extra:deadline`）。
+  4. `snapshotState` 取 digest/canonical view/extra（存 `handoverDigests/Views/Extras[entry.id]`）；`snapLabel(ps)` = 与普通 lab 相同形状的
+     layout（`{board,deploy,cap,tiers,activeBonds,layers,funds,level,hand,temp}`，`board` 元素 `{key,uid,kind,id,golden,row,col,dir,items}`）；
+     **核对 replay board 与 `entry.ai.board`**（`uid|kind|id@row,col:dir:items` 排序后全等；不等 → `BOARD_MISMATCH`，不接管）。
+  5. live 化：`_battleSeq += 1000×epoch` → `SessionRuntime.liveify({inner, scheduler, old:{clientCombat:true, verifyMode:'off', botSliceMs,
+     headlessSliceMs}})`（真实计时器、sendFn/broadcastFn 接回 host）→ `inner.clientCombat = true` → 换 `this._inner/_sched`、dispose 旧的
+     → `this._runtime.resync(inner)` 重发 m.public+m.private（浏览器看到该题：AI 的盘已预置、可改）→ 写 `handover` 行（`queue`, `benchmark`,
+     `boardPreset`, `replay:{arm,botStrategyId,band,readySwallowedAtRound}`）。返回 `{ok,round,digestOk,ms,entry,position,total}`。
+- `handle`：`g.ready{ready:true}` 在 `(round===entry.round, PREP)` 且 `awaiting` 时先 `snapLabel` 记 `layout` → attempt（`sampleId:<seed>:R<round>`、
+  `arm:'ai:'+arm`、`queue` 引用）；`g.ready{false}` → discard；其余 `g.*` 透传内层（买家买/卖/装备照常）。`settle` 钩子同 §8/§4（`summarizeResult`：
+  `damageDealt` 取整）。`labAccept` → `_decide('accept')` → `_openEntry(i+1)`（成功 `advanced:true, next:{index,id,round,seed}`）；无下一条 →
+  `exhausted:true, ended:true` + `queue-end` 行。`labRearrange` → `_openEntry(同一条,{rearrange:true})`，digest/视图必须等于存的（不等 →
+  `STATE_MISMATCH`，detail 会列不同的 extra key，旧实例保留）→ resync（实测 digestOk=true，ms≈3.6–5.6 s）。`labSkip` = `skipNormalBattle`
+  （同 §2.2；只支持 `kind==='normal'`，boss/hidden 场 `skip.available` 不为 1 → dock 不显示按钮，但可以等它打完/或「重新摆放」）。
+- **JSONL**：`out/layout-lab/lab-ai-queue-<startedAt>.jsonl`：`queue-open / handover / ready / result / decision / attempt / skip / rearrange / next /
+  queue-end`（+ `test-timers-on` 兜底）。`attempt`/`ready`/`result`/`decision`/`rearrange`/`skip` 行都带 `queue:{file,schema,id,rank,index,position,
+  total,seed,round,source:'ai',arm,policy,aiLeaks,aiFight,why}`；`handover` 带 `digest/ms/boardPreset/benchmark/replay`。
+- 测试模式与 dock：`test:true` → `m.public.test`；`journal:false`；dock（`public/js/ui/aiLabDock.js` 的 `LayoutPanel`）按 `queue.source==='ai'||aiLeaks`
+  分支：「为什么是这题：… **AI 当时漏了 N 个**（策略臂 chess · policy · seed · R）」；等待提示「AI 当时买好并摆好的局面，棋盘已按 AI 原盘预置」；
+  人类录制队列的文案（「人类当时漏了 N 个（legacy 当时漏 M）」）保留在另一分支。
+
+### 9.5 验证（`node tools/ai/rl/layout-lab-ai-queue.selftest.mjs`，47.7 s，ALL OK）
+
+实际输出（默认队列，前 3 条 + 2 条 mini 队列跑到跑完）：
+```
+[1] AI queue tools\ai\rl\layout-worst-queue-ai.json: 20 entries · arm chess · 20 AI games / 226 rounds; first a01 seed 1100 R11 AI leaks 47
+[2] awaiting=true round=11 board=9 pieces (== AI board) funds=0 level=5 lp=11 band=band_bonus test=true queue.aiLeaks=47 arm=chess
+[3] result: leaks=47 killed=17/19 layerGains=12 damage=360816  (AI record: leaks=47 killed=17/19 layerGains=12 damage=360816)
+[4] accept → entry 2 handover: seed=1030 R12 board=8 pieces (== AI board) funds=0 level=5 queue.aiLeaks=28
+[5] moved uid 51 chess_char_2_07_a → (12,5) UP; result attempt #2: leaks=28 killed=27/55 layerGains=0 damage=1375761  (AI had leaks=28 killed=27/55 damage=1386838 → changed)
+    rearrange ok: digestOk=true ms=5641 round=12; awaiting=true attempts=2 board restored (8 pieces)
+[6] entry 3 handover: a03 seed=1100 R12 board=8 pieces (== AI board) queue.aiLeaks=26; result #2 leaks=28 damage=1375761
+[7] lab-ai-queue-*.jsonl: queue-open=1 handover=4 ready=3 result=3 decision=3 attempt=3 rearrange=1 next=2
+    attempts: #1 a01 seed 1100 R11 accepted=true leaks=47 | #2 a02 seed 1030 R12 accepted=false leaks=28 | #3 a02 seed 1030 R12 accepted=true leaks=28
+[8] after last accept: advanced=false exhausted=true ended=true queue.exhausted=true position=2/2 awaiting=false; mini result leaks (entry 2) = 28 == AI record
+ALL OK — AI-queue lab: entry 1 (a01) replayed to the AI's board → Ready unchanged → result == AI record → accept → entry 2 (a02) → move → Ready → result changed → rearrange(digestOk, board restored) → move → Ready → accept → entry 3 (a03) → mini 2-entry queue exhausted.
+```
+断言：(1) 队列本身 `source:'ai'`、每条 `aiLeaks>0` 且有 `ai.board`、按 `aiLeaks` 降序；(2) 第一条 a01（seed 1100 R11，AI leaks 47）handover：
+`mode:'ai-queue'`、`awaiting`、round/seed、`arm==='chess'`、`queue.{id,source:'ai',seed,round,arm,aiLeaks=47,position=1,total=20}`、`test.on=true`、
+`m.private.board`==`entry.ai.board`（9 子，预置）、`m.public` `round 11 PREP` + `test` + `lab` + `aiLab.mode='layout'`、funds/level/lp 与 AI 记录一致；
+(3) **不改盘直接 Ready → 结果与 `entry.aiFight` 五数全等**（leaks 47、killed 17/19、layerGains 12、damage 360816）；
+(4) 接受 → a02（1030 R12，board 8 子，aiLeaks 28）handover，棋盘==其 AI record board；
+(5) 第二条：`g.move`（uid 51 → (12,5) UP）→ Ready → 结果 **变了**（leaks 28 相同但 killed 27/55 同、damage 1375761 vs AI 1386838；killed/layerGains/damage
+    任一不同即算变）→ `POST /__lab/rearrange` → `{ok:true,digestOk:true,ms:5641,round:12,entry:'a02'}`、awaiting、pending 清空、新 m.public/m.private、
+    棋盘回到 AI 原盘、attempts 仍 2；再动 → Ready → 结果 → 接受 → a03（1100 R12，board 8 子，aiLeaks 26）handover；
+(6) JSONL 行数/attempt 的 accepted=[true,false,true]、queue.id=[a01,a02,a02]、attempt#2 layout 含移动后的 uid 51、handover 行 replay.arm/readySwallowedAtRound；
+(7) 2 条 mini 队列（同一 a01/a02）跑到尾：最后一条接受 `{advanced:false, exhausted:true}`、`live.ended=true`、`queue.exhausted=true`、`position 2/2`、
+    `awaiting=false`、`queue-end` 行 1 条，且第二条不改盘的结果 leaks 28 == AI 记录。
+回归：`layout-lab-queue.selftest.mjs`（人类录制队列，§8）仍 ALL OK（14 s）；`layout-lab.selftest.mjs --seed 1011`（普通布局台）仍 ALL OK（26.5 s）；
+`node tools/i18n.mjs check --all --strict` 0 missing；`aiLabDock.js`/新文件 `node --check` 通过。
+
+### 9.6 限制
+
+- 队列是 **前 20 个 seed 的 AI 对局**（226 回合，`--arm chess` + legacy 布阵/rehearsal，复奏）；换更多 seed 用 `--seeds 0`（全 70，预计 ~6 分钟）
+  或 `--seed-list`；换臂 `--arm all|same-kind|off`（会写进队列的 arm/policy；host 按条目的 arm 重放，须与生成时一致）。生成器 ~108 s / 20 局。
+- 每条题 = **重新跑一遍那局 AI 对局** 到该回合（虚拟时钟，含 rehearsal；重放一条 ~3–6 s，第一次进题/重新摆放都是这个量级）。它不依赖人类录制，
+  但依赖：`out/unit-score-integration/model.json`（unit-score 模型，`out/` 不进仓库——本机有；换机器要带模型或重训）、版本数据 act3。
+- 「接受」打开队列下一条，不继续原局后续；原局后续未录。同一回合的 `aiFight` 是生成时的记录（arm/band/默认 rehearsal/数据版本相同 → 重放确定性一致）。
+- 跳过战斗仍只支持 `kind==='normal'`；boss/hidden 回合只能打完或重摆。测试 dock 改状态后「重新摆放」会 `STATE_MISMATCH`（同 §5）。
+- 没做真浏览器自动化：dock 文案只做了 `node --check` + i18n 检查；队列握手/改盘/重摆/下一题/跑完由 ws + simClient 的无头 selftest 覆盖。
+  `--host ::` 远程由 launcher 原样支持。
+
+### 9.7 复跑
+
+```powershell
+node tools/ai/rl/ai-worst-queue.mjs                             # → layout-worst-queue-ai.json（20 条；~108 s；默认 --version act3autochess@V3_1_1）
+node tools/ai/rl/layout-lab-ai-queue.selftest.mjs               # → out/layout-lab-ai-queue-selftest/（47.7 s；ALL OK）
+node tools/ai/rl/layout-lab.mjs --ai-queue                      # 主用法（= --queue tools/ai/rl/layout-worst-queue-ai.json）
+node tools/ai/rl/layout-lab.mjs --queue tools/ai/rl/layout-worst-queue.json   # §8 人类录制队列（保留）；--host :: 远程
 ```

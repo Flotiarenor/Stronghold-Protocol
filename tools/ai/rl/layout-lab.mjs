@@ -52,10 +52,12 @@ const ROOT = path.resolve(HERE, '../../..');
 export const TARGET_VERSION = 'act3autochess@V3_1_1';
 const MATCH_MODULE = path.join(HERE, 'layout-lab-match.mjs');
 const QUEUE_MATCH_MODULE = path.join(HERE, 'layout-lab-queue-match.mjs');
+const AI_QUEUE_MATCH_MODULE = path.join(HERE, 'layout-lab-ai-queue-match.mjs');
+const AI_QUEUE_DEFAULT = path.join(HERE, 'layout-worst-queue-ai.json');
 
 function parseArgs(argv) {
   const o = { port: 3000, host: '127.0.0.1', seeds: '1011,1012,1018,1025,1035,1036,1037,1080', arm: 'chess', band: 'band_bonus',
-    out: null, quiet: false, help: false, queue: null };
+    out: null, quiet: false, help: false, queue: null, aiQueue: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--help' || a === '-h') o.help = true;
@@ -68,6 +70,10 @@ function parseArgs(argv) {
     else if (a === '--out') o.out = String(argv[++i]);
     else if (a === '--queue') o.queue = String(argv[++i]);
     else if (a.startsWith('--queue=')) o.queue = a.slice(8);
+    // AI-worst queue (the default queue): --ai-queue [file] (no value = layout-worst-queue-ai.json)
+    else if (a === '--ai-queue' || a === '--bot-queue') o.aiQueue = (argv[i + 1] && !argv[i + 1].startsWith('--')) ? String(argv[++i]) : true;
+    else if (a.startsWith('--ai-queue=')) o.aiQueue = a.slice(11);
+    else if (a === '--status' || a === '--status-url') { /* ignored */ }
     else if (a === '--quiet') o.quiet = true;
   }
   return o;
@@ -80,15 +86,25 @@ export async function startLayoutLab(opts = {}) {
   // 「最漏局面队列」 mode: --queue <file> → layout-lab-queue-match.mjs (recorded human games replayed to the queued
   // round's pre-ready state; human's board preset; Accept = next queue entry). Without --queue: the bot-economy lab.
   let queue = null;
-  if (opts.queue) {
-    const qp = path.resolve(ROOT, String(opts.queue));
+  // queue file: --ai-queue [file] (AI-worst queue, default layout-worst-queue-ai.json) or --queue <file> (either kind:
+  // a file whose `source` is 'ai' / entries carry `aiLeaks` goes to the AI-queue host, anything else is the recorded
+  // human-game queue host). Without any queue flag: the bot-economy lab (layout-lab-match.mjs).
+  const queueArg = opts.aiQueue ? (opts.aiQueue === true ? AI_QUEUE_DEFAULT : path.resolve(ROOT, String(opts.aiQueue))) : (opts.queue ? path.resolve(ROOT, String(opts.queue)) : null);
+  if (queueArg) {
+    const qp = queueArg;
     const q = JSON.parse(fs.readFileSync(qp, 'utf8'));
     const entries = Array.isArray(q.entries) ? q.entries.filter((e) => e && Number.isFinite(Number(e.seed)) && Number.isFinite(Number(e.round))) : [];
-    if (!entries.length) throw new Error(`layout-lab: --queue ${qp} has no usable entries`);
-    for (const e of entries) if (!fs.existsSync(path.join(ROOT, 'tools', 'ai', 'rl', 'out', 'browser-recorder', `seed-${Number(e.seed)}`))) throw new Error(`layout-lab: queue entry ${e.id ?? e.seed + ':' + e.round} needs the recording of seed ${e.seed}`);
+    if (!entries.length) throw new Error(`layout-lab: queue ${qp} has no usable entries`);
+    const isAi = q.source === 'ai' || q.schema === 'sp-layout-worst-queue-ai/1' || entries.some((e) => e.aiLeaks !== undefined || e.source === 'ai');
+    if (!isAi) {
+      for (const e of entries) if (!fs.existsSync(path.join(ROOT, 'tools', 'ai', 'rl', 'out', 'browser-recorder', `seed-${Number(e.seed)}`))) throw new Error(`layout-lab: queue entry ${e.id ?? e.seed + ':' + e.round} needs the recording of seed ${e.seed}`);
+    }
     process.env.SP_LAB_QUEUE = qp;
-    queue = { file: qp, rel: path.relative(ROOT, qp).replace(/\\/g, '/'), schema: q.schema ?? null, ranking: q.ranking ?? null, total: entries.length,
-      entries: entries.map((e) => ({ id: e.id ?? null, rank: e.rank ?? null, seed: Number(e.seed), round: Number(e.round), leaks: e.leaks ?? null })) };
+    queue = { file: qp, rel: path.relative(ROOT, qp).replace(/\\/g, '/'), schema: q.schema ?? null, ranking: q.ranking ?? null, total: entries.length, ai: isAi,
+      arm: q.arm ?? (isAi ? 'chess' : null), policy: q.policy ?? null, seedsRun: q.seedsRun ?? null, roundsTotal: q.roundsTotal ?? null,
+      entries: isAi
+        ? entries.map((e) => ({ id: e.id ?? null, rank: e.rank ?? null, seed: Number(e.seed), round: Number(e.round), aiLeaks: e.aiLeaks ?? null, arm: e.arm ?? q.arm ?? null }))
+        : entries.map((e) => ({ id: e.id ?? null, rank: e.rank ?? null, seed: Number(e.seed), round: Number(e.round), leaks: e.leaks ?? null })) };
   } else {
     delete process.env.SP_LAB_QUEUE;
   }
@@ -111,7 +127,7 @@ export async function startLayoutLab(opts = {}) {
     port, host, quiet: opts.quiet === true,
     seedFn: () => { const s = seeds[seedIdx % seeds.length]; seedIdx++; return s; },
     versions: { enabled: [TARGET_VERSION], default: TARGET_VERSION },
-    matchHost: { matchModule: queue ? QUEUE_MATCH_MODULE : MATCH_MODULE },
+    matchHost: { matchModule: queue ? (queue.ai ? AI_QUEUE_MATCH_MODULE : QUEUE_MATCH_MODULE) : MATCH_MODULE },
   });
   const testEnabled = srv.lobby?.testEnabled === true;
 
@@ -206,10 +222,18 @@ async function main() {
   let lab = null;
   try { lab = await startLayoutLab(o); }
   catch (e) { console.error('layout-lab 启动失败:', (e && e.stack) || e); process.exitCode = 1; return; }
-  if (lab.queue) {
+  if (lab.queue && lab.queue.ai) {
+    console.log(`布局采集台 · AI（新策略）最漏局面队列（${TARGET_VERSION} · coop1:ABYSS · ${lab.queue.total} 个）`);
+    console.log(`  队列文件          : ${lab.queue.rel}`);
+    console.log(`  策略臂            : ${lab.queue.arm} · ${lab.queue.policy || ''}`);
+    console.log(`  来源              : ${lab.queue.seedsRun ?? '?'} 局 AI 对局 × 逐回合（共 ${lab.queue.roundsTotal ?? '?'} 回合）`);
+    console.log(`  排序              : ${lab.queue.ranking || 'AI 每回合漏怪数 desc'}`);
+    for (const e of lab.queue.entries.slice(0, 8)) console.log(`  ${String(e.id).padEnd(4)} seed ${e.seed} · R${e.round} · AI 当时漏了 ${e.aiLeaks ?? '?'} 个（${e.arm} 臂）`);
+    if (lab.queue.total > 8) console.log(`  … 其余 ${lab.queue.total - 8} 个在队列里`);
+  } else if (lab.queue) {
     console.log(`布局采集台 · 最漏局面队列（${TARGET_VERSION} · coop1:ABYSS · ${lab.queue.total} 个）`);
     console.log(`  队列文件          : ${lab.queue.rel}`);
-    console.log(`  排序              : ${lab.queue.ranking || 'legacy leaks desc'}`);
+    console.log(`  排序              : ${lab.queue.ranking || 'human leaks desc'}`);
     for (const e of lab.queue.entries.slice(0, 8)) console.log(`  ${String(e.id).padEnd(4)} seed ${e.seed} · R${e.round} · 人类当时漏了 ${e.leaks?.human ?? '?'} 个（legacy 当时漏 ${e.leaks?.legacy ?? '?'}）`);
     if (lab.queue.total > 8) console.log(`  … 其余 ${lab.queue.total - 8} 个在队列里`);
   } else {
@@ -219,9 +243,13 @@ async function main() {
   console.log(`  测试模式          : ${lab.testEnabled ? '已开启（SP_TEST_MODE=1；大厅创建房间时「测试房间」已预勾，内置「测试」dock 会出现）' : '未开启 —— --host 需要是回环地址（127.0.0.1）；否则房间不是 test 房，内置「测试」dock 不会出现（布局 dock 仍显示）'}`);
   console.log(`  状态接口          : ${lab.baseUrl}/__lab/status`);
   console.log(`  数据目录          : ${lab.outDir}`);
-  if (lab.queue) {
+  if (lab.queue && lab.queue.ai) {
+    console.log('玩家步骤：打开游戏页 → 创建房间（同盟 / 终极；「测试房间」已预勾）→ 开始 → 直接就是第 1 题：AI 当时摆好的盘已预置');
+    console.log('          （面板显示 AI 当时漏了 N 个 + seed/回合/臂）→ 在棋盘上改 → 准备 → 看自己漏多少 → 看结果/跳过 →');
+    console.log('          点「接受 → 下一个最漏局面」或「重新摆放（同一状态）」。');
+  } else if (lab.queue) {
     console.log('玩家步骤：打开游戏页 → 创建房间（同盟 / 终极；「测试房间」已预勾）→ 开始 → 直接就是第 1 题：人类当时的棋盘已预置');
-    console.log('          （面板显示 seed/回合 + legacy 当时漏几个 / 人类当时漏几个）→ 在棋盘上改 → 准备 → 看结果/跳过 →');
+    console.log('          （面板显示 seed/回合 + 人类当时漏几个 / legacy 当时漏几个）→ 在棋盘上改 → 准备 → 看结果/跳过 →');
     console.log('          点「接受 → 下一个最漏局面」或「重新摆放（同一状态）」。');
   } else {
     console.log(`  seeds             : ${lab.seeds.join(',')}（每开一局取下一个）`);
