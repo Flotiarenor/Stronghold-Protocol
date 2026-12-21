@@ -2,11 +2,11 @@
  "schema": "sp-layout-worst-queue-ai/1",
  "source": "ai",
  "version": "act3autochess@V3_1_1",
- "generatedAt": "2026-12-21T10:18:35.419Z",
+ "generatedAt": "2026-12-21T10:55:26.040Z",
  "arm": "chess",
  "focus": "lethaniaShip",
  "strategy": "lethania",
- "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+ "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
  "band": "band_bonus",
  "catalog": "tools/ai/rl/seeds-catalog.json",
  "seedsRun": 20,
@@ -32,7 +32,7 @@
   1389,
   1420
  ],
- "roundsTotal": 217,
+ "roundsTotal": 234,
  "ranking": "aiLeaks (AI 每回合漏怪数) desc → seed asc → round asc",
  "top": 20,
  "perSeedCap": 2,
@@ -41,30 +41,32 @@
  "lethaniaStats": {
   "targetBond": "lethaniaShip",
   "focus": "lethaniaShip",
-  "rounds": 217,
-  "roundsWithFocusLethania": 217,
-  "roundsWithLethaniaActive": 78,
-  "roundsWithLethaniaTierAtLeast2": 34,
-  "avgLethaniaOwnedShare": 0.225,
-  "avgLethaniaDeployShare": 0.307,
-  "avgLethaniaOwned": 2.608,
-  "avgLethaniaDeploy": 2.369,
-  "avgLethaniaBases": 2.249,
-  "avgLethaniaLayers": 20.461,
+  "rounds": 234,
+  "roundsWithFocusLethania": 138,
+  "roundsWithLethaniaActive": 131,
+  "roundsWithLethaniaTierAtLeast2": 52,
+  "avgLethaniaOwnedShare": 0.29,
+  "avgLethaniaDeployShare": 0.412,
+  "avgLethaniaOwned": 3.756,
+  "avgLethaniaDeploy": 3.197,
+  "avgLethaniaBases": 3.128,
+  "avgLethaniaLayers": 26.496,
   "purchases": {
-   "chess": 448,
-   "lethaniaChess": 120,
+   "chess": 603,
+   "lethaniaChess": 197,
    "items": 5,
-   "lethaniaShareOfChess": 0.268
+   "lethaniaShareOfChess": 0.327
   },
   "matches": [
    {
     "seed": 1492,
     "victory": false,
-    "rounds": 12,
-    "roundsPassed": 11,
+    "rounds": 13,
+    "roundsPassed": 12,
     "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip",
+     "preciShip"
     ],
     "endOwned": [
      0,
@@ -72,7 +74,7 @@
     ],
     "endTier": 0,
     "bought": [
-     5,
+     10,
      27,
      0
     ]
@@ -80,29 +82,32 @@
    {
     "seed": 1466,
     "victory": false,
-    "rounds": 14,
-    "roundsPassed": 13,
+    "rounds": 13,
+    "roundsPassed": 12,
     "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip",
+     "preciShip"
     ],
     "endOwned": [
-     9,
-     11
+     0,
+     0
     ],
-    "endTier": 2,
+    "endTier": 0,
     "bought": [
-     10,
-     31,
-     1
+     9,
+     36,
+     0
     ]
    },
    {
     "seed": 1483,
     "victory": false,
-    "rounds": 11,
-    "roundsPassed": 10,
+    "rounds": 12,
+    "roundsPassed": 11,
     "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip"
     ],
     "endOwned": [
      0,
@@ -110,18 +115,19 @@
     ],
     "endTier": 0,
     "bought": [
-     4,
-     18,
-     1
+     9,
+     30,
+     0
     ]
    },
    {
     "seed": 1196,
     "victory": false,
-    "rounds": 12,
-    "roundsPassed": 11,
+    "rounds": 13,
+    "roundsPassed": 12,
     "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip"
     ],
     "endOwned": [
      0,
@@ -129,37 +135,19 @@
     ],
     "endTier": 0,
     "bought": [
-     8,
-     31,
+     10,
+     30,
      0
     ]
    },
    {
     "seed": 1338,
     "victory": false,
-    "rounds": 9,
-    "roundsPassed": 8,
+    "rounds": 10,
+    "roundsPassed": 9,
     "focus": [
-     "lethaniaShip"
-    ],
-    "endOwned": [
-     0,
-     0
-    ],
-    "endTier": 0,
-    "bought": [
-     3,
-     15,
-     0
-    ]
-   },
-   {
-    "seed": 1030,
-    "victory": false,
-    "rounds": 12,
-    "roundsPassed": 11,
-    "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip"
     ],
     "endOwned": [
      0,
@@ -168,17 +156,39 @@
     "endTier": 0,
     "bought": [
      9,
-     22,
+     25,
+     0
+    ]
+   },
+   {
+    "seed": 1030,
+    "victory": false,
+    "rounds": 11,
+    "roundsPassed": 10,
+    "focus": [
+     "lethaniaShip",
+     "arcaneShip"
+    ],
+    "endOwned": [
+     0,
+     0
+    ],
+    "endTier": 0,
+    "bought": [
+     12,
+     26,
      0
     ]
    },
    {
     "seed": 1472,
     "victory": false,
-    "rounds": 10,
-    "roundsPassed": 9,
+    "rounds": 9,
+    "roundsPassed": 8,
     "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip",
+     "preciShip"
     ],
     "endOwned": [
      0,
@@ -187,36 +197,40 @@
     "endTier": 0,
     "bought": [
      7,
-     21,
+     24,
      0
     ]
    },
    {
     "seed": 1381,
     "victory": false,
-    "rounds": 10,
-    "roundsPassed": 9,
+    "rounds": 14,
+    "roundsPassed": 13,
     "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip",
+     "preciShip"
     ],
     "endOwned": [
-     0,
-     0
+     6,
+     11
     ],
-    "endTier": 0,
+    "endTier": 2,
     "bought": [
-     5,
-     21,
+     9,
+     30,
      0
     ]
    },
    {
     "seed": 1264,
     "victory": false,
-    "rounds": 11,
-    "roundsPassed": 10,
+    "rounds": 13,
+    "roundsPassed": 12,
     "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip",
+     "preciShip"
     ],
     "endOwned": [
      0,
@@ -224,8 +238,8 @@
     ],
     "endTier": 0,
     "bought": [
-     6,
-     22,
+     11,
+     34,
      0
     ]
    },
@@ -235,7 +249,8 @@
     "rounds": 11,
     "roundsPassed": 10,
     "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip"
     ],
     "endOwned": [
      0,
@@ -243,18 +258,20 @@
     ],
     "endTier": 0,
     "bought": [
-     6,
-     24,
-     1
+     4,
+     29,
+     0
     ]
    },
    {
     "seed": 1435,
     "victory": false,
-    "rounds": 10,
-    "roundsPassed": 9,
+    "rounds": 13,
+    "roundsPassed": 12,
     "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip",
+     "preciShip"
     ],
     "endOwned": [
      0,
@@ -262,37 +279,41 @@
     ],
     "endTier": 0,
     "bought": [
-     1,
-     18,
-     0
+     14,
+     40,
+     2
     ]
    },
    {
     "seed": 1401,
     "victory": false,
-    "rounds": 11,
-    "roundsPassed": 10,
+    "rounds": 14,
+    "roundsPassed": 13,
     "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip",
+     "preciShip"
     ],
     "endOwned": [
-     0,
-     0
+     8,
+     12
     ],
-    "endTier": 0,
+    "endTier": 2,
     "bought": [
-     6,
-     21,
+     16,
+     36,
      0
     ]
    },
    {
     "seed": 1371,
     "victory": false,
-    "rounds": 8,
-    "roundsPassed": 7,
+    "rounds": 10,
+    "roundsPassed": 9,
     "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip",
+     "preciShip"
     ],
     "endOwned": [
      0,
@@ -300,18 +321,19 @@
     ],
     "endTier": 0,
     "bought": [
-     1,
-     14,
-     0
+     11,
+     30,
+     1
     ]
    },
    {
     "seed": 1399,
     "victory": false,
-    "rounds": 13,
-    "roundsPassed": 12,
+    "rounds": 11,
+    "roundsPassed": 10,
     "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip"
     ],
     "endOwned": [
      0,
@@ -319,18 +341,20 @@
     ],
     "endTier": 0,
     "bought": [
-     14,
-     30,
+     10,
+     27,
      0
     ]
    },
    {
     "seed": 1284,
     "victory": false,
-    "rounds": 7,
-    "roundsPassed": 6,
+    "rounds": 12,
+    "roundsPassed": 11,
     "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip",
+     "preciShip"
     ],
     "endOwned": [
      0,
@@ -338,56 +362,19 @@
     ],
     "endTier": 0,
     "bought": [
-     2,
-     14,
+     10,
+     34,
      0
     ]
    },
    {
     "seed": 1303,
     "victory": false,
-    "rounds": 12,
-    "roundsPassed": 11,
+    "rounds": 10,
+    "roundsPassed": 9,
     "focus": [
-     "lethaniaShip"
-    ],
-    "endOwned": [
-     0,
-     0
-    ],
-    "endTier": 0,
-    "bought": [
-     8,
-     30,
-     1
-    ]
-   },
-   {
-    "seed": 1316,
-    "victory": true,
-    "rounds": 14,
-    "roundsPassed": 14,
-    "focus": [
-     "lethaniaShip"
-    ],
-    "endOwned": [
-     6,
-     10
-    ],
-    "endTier": 2,
-    "bought": [
-     11,
-     31,
-     0
-    ]
-   },
-   {
-    "seed": 1326,
-    "victory": false,
-    "rounds": 13,
-    "roundsPassed": 12,
-    "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip"
     ],
     "endOwned": [
      0,
@@ -397,7 +384,48 @@
     "bought": [
      9,
      29,
-     1
+     0
+    ]
+   },
+   {
+    "seed": 1316,
+    "victory": false,
+    "rounds": 14,
+    "roundsPassed": 13,
+    "focus": [
+     "lethaniaShip",
+     "arcaneShip",
+     "preciShip"
+    ],
+    "endOwned": [
+     6,
+     9
+    ],
+    "endTier": 2,
+    "bought": [
+     12,
+     35,
+     0
+    ]
+   },
+   {
+    "seed": 1326,
+    "victory": false,
+    "rounds": 11,
+    "roundsPassed": 10,
+    "focus": [
+     "lethaniaShip",
+     "preciShip"
+    ],
+    "endOwned": [
+     0,
+     0
+    ],
+    "endTier": 0,
+    "bought": [
+     9,
+     22,
+     2
     ]
    },
    {
@@ -406,7 +434,8 @@
     "rounds": 9,
     "roundsPassed": 8,
     "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "arcaneShip"
     ],
     "endOwned": [
      0,
@@ -414,18 +443,20 @@
     ],
     "endTier": 0,
     "bought": [
-     3,
-     15,
+     7,
+     23,
      0
     ]
    },
    {
     "seed": 1420,
     "victory": false,
-    "rounds": 8,
-    "roundsPassed": 7,
+    "rounds": 11,
+    "roundsPassed": 10,
     "focus": [
-     "lethaniaShip"
+     "lethaniaShip",
+     "preciShip",
+     "arcaneShip"
     ],
     "endOwned": [
      0,
@@ -433,41 +464,843 @@
     ],
     "endTier": 0,
     "bought": [
-     2,
-     14,
+     9,
+     36,
      0
     ]
    }
-  ]
+  ],
+  "milestones": {
+   "firstRoundOverall": {
+    "lethania3": 5,
+    "arcane3": 5,
+    "preci3": 4,
+    "lethania6": 7,
+    "level2": 4,
+    "level3": 6,
+    "level4": 9,
+    "level5": 11
+   },
+   "matchesReaching": {
+    "lethania3": 20,
+    "arcane3": 15,
+    "preci3": 19,
+    "lethania6": 15,
+    "level2": 20,
+    "level3": 20,
+    "level4": 11,
+    "level5": 3
+   },
+   "medianFirstRound": {
+    "lethania3": 6,
+    "arcane3": 8,
+    "preci3": 6,
+    "lethania6": 10,
+    "level2": 4,
+    "level3": 7,
+    "level4": 11,
+    "level5": 11
+   },
+   "rounds": {
+    "lethania3": 131,
+    "arcane3": 58,
+    "preci3": 86,
+    "lethania6": 52
+   },
+   "perMatch": [
+    {
+     "seed": 1492,
+     "victory": false,
+     "rounds": 13,
+     "firstLethania3": 6,
+     "firstArcane3": 10,
+     "firstPreci3": 6,
+     "firstLethania6": 10,
+     "firstLevel2": 4,
+     "firstLevel3": 7,
+     "firstLevel4": 11,
+     "firstLevel5": null,
+     "maxLevel": 4
+    },
+    {
+     "seed": 1466,
+     "victory": false,
+     "rounds": 13,
+     "firstLethania3": 6,
+     "firstArcane3": 8,
+     "firstPreci3": 6,
+     "firstLethania6": 8,
+     "firstLevel2": 4,
+     "firstLevel3": 6,
+     "firstLevel4": 12,
+     "firstLevel5": null,
+     "maxLevel": 4
+    },
+    {
+     "seed": 1483,
+     "victory": false,
+     "rounds": 12,
+     "firstLethania3": 6,
+     "firstArcane3": null,
+     "firstPreci3": null,
+     "firstLethania6": 10,
+     "firstLevel2": 4,
+     "firstLevel3": 7,
+     "firstLevel4": null,
+     "firstLevel5": null,
+     "maxLevel": 3
+    },
+    {
+     "seed": 1196,
+     "victory": false,
+     "rounds": 13,
+     "firstLethania3": 5,
+     "firstArcane3": null,
+     "firstPreci3": 4,
+     "firstLethania6": 10,
+     "firstLevel2": 4,
+     "firstLevel3": 6,
+     "firstLevel4": null,
+     "firstLevel5": null,
+     "maxLevel": 3
+    },
+    {
+     "seed": 1338,
+     "victory": false,
+     "rounds": 10,
+     "firstLethania3": 5,
+     "firstArcane3": null,
+     "firstPreci3": 7,
+     "firstLethania6": 8,
+     "firstLevel2": 4,
+     "firstLevel3": 6,
+     "firstLevel4": null,
+     "firstLevel5": null,
+     "maxLevel": 3
+    },
+    {
+     "seed": 1030,
+     "victory": false,
+     "rounds": 11,
+     "firstLethania3": 8,
+     "firstArcane3": 10,
+     "firstPreci3": 5,
+     "firstLethania6": null,
+     "firstLevel2": 4,
+     "firstLevel3": 9,
+     "firstLevel4": 11,
+     "firstLevel5": null,
+     "maxLevel": 4
+    },
+    {
+     "seed": 1472,
+     "victory": false,
+     "rounds": 9,
+     "firstLethania3": 7,
+     "firstArcane3": 5,
+     "firstPreci3": 8,
+     "firstLethania6": 9,
+     "firstLevel2": 4,
+     "firstLevel3": 7,
+     "firstLevel4": null,
+     "firstLevel5": null,
+     "maxLevel": 3
+    },
+    {
+     "seed": 1381,
+     "victory": false,
+     "rounds": 14,
+     "firstLethania3": 6,
+     "firstArcane3": 7,
+     "firstPreci3": 7,
+     "firstLethania6": 11,
+     "firstLevel2": 4,
+     "firstLevel3": 7,
+     "firstLevel4": 9,
+     "firstLevel5": 11,
+     "maxLevel": 5
+    },
+    {
+     "seed": 1264,
+     "victory": false,
+     "rounds": 13,
+     "firstLethania3": 6,
+     "firstArcane3": 9,
+     "firstPreci3": 5,
+     "firstLethania6": 9,
+     "firstLevel2": 4,
+     "firstLevel3": 6,
+     "firstLevel4": 9,
+     "firstLevel5": null,
+     "maxLevel": 4
+    },
+    {
+     "seed": 1100,
+     "victory": false,
+     "rounds": 11,
+     "firstLethania3": 5,
+     "firstArcane3": 10,
+     "firstPreci3": 7,
+     "firstLethania6": null,
+     "firstLevel2": 4,
+     "firstLevel3": 6,
+     "firstLevel4": 10,
+     "firstLevel5": null,
+     "maxLevel": 4
+    },
+    {
+     "seed": 1435,
+     "victory": false,
+     "rounds": 13,
+     "firstLethania3": 6,
+     "firstArcane3": 9,
+     "firstPreci3": 7,
+     "firstLethania6": 11,
+     "firstLevel2": 4,
+     "firstLevel3": 7,
+     "firstLevel4": 13,
+     "firstLevel5": null,
+     "maxLevel": 4
+    },
+    {
+     "seed": 1401,
+     "victory": false,
+     "rounds": 14,
+     "firstLethania3": 6,
+     "firstArcane3": 8,
+     "firstPreci3": 7,
+     "firstLethania6": 11,
+     "firstLevel2": 4,
+     "firstLevel3": 7,
+     "firstLevel4": 12,
+     "firstLevel5": null,
+     "maxLevel": 4
+    },
+    {
+     "seed": 1371,
+     "victory": false,
+     "rounds": 10,
+     "firstLethania3": 6,
+     "firstArcane3": 8,
+     "firstPreci3": 5,
+     "firstLethania6": 10,
+     "firstLevel2": 4,
+     "firstLevel3": 7,
+     "firstLevel4": null,
+     "firstLevel5": null,
+     "maxLevel": 3
+    },
+    {
+     "seed": 1399,
+     "victory": false,
+     "rounds": 11,
+     "firstLethania3": 7,
+     "firstArcane3": 9,
+     "firstPreci3": 9,
+     "firstLethania6": 11,
+     "firstLevel2": 4,
+     "firstLevel3": 8,
+     "firstLevel4": 10,
+     "firstLevel5": null,
+     "maxLevel": 4
+    },
+    {
+     "seed": 1284,
+     "victory": false,
+     "rounds": 12,
+     "firstLethania3": 5,
+     "firstArcane3": 9,
+     "firstPreci3": 11,
+     "firstLethania6": 7,
+     "firstLevel2": 4,
+     "firstLevel3": 6,
+     "firstLevel4": null,
+     "firstLevel5": null,
+     "maxLevel": 3
+    },
+    {
+     "seed": 1303,
+     "victory": false,
+     "rounds": 10,
+     "firstLethania3": 7,
+     "firstArcane3": null,
+     "firstPreci3": 5,
+     "firstLethania6": null,
+     "firstLevel2": 4,
+     "firstLevel3": 8,
+     "firstLevel4": null,
+     "firstLevel5": null,
+     "maxLevel": 3
+    },
+    {
+     "seed": 1316,
+     "victory": false,
+     "rounds": 14,
+     "firstLethania3": 6,
+     "firstArcane3": 7,
+     "firstPreci3": 5,
+     "firstLethania6": 9,
+     "firstLevel2": 4,
+     "firstLevel3": 7,
+     "firstLevel4": 11,
+     "firstLevel5": 12,
+     "maxLevel": 5
+    },
+    {
+     "seed": 1326,
+     "victory": false,
+     "rounds": 11,
+     "firstLethania3": 7,
+     "firstArcane3": 7,
+     "firstPreci3": 6,
+     "firstLethania6": 10,
+     "firstLevel2": 4,
+     "firstLevel3": 8,
+     "firstLevel4": 9,
+     "firstLevel5": 11,
+     "maxLevel": 5
+    },
+    {
+     "seed": 1389,
+     "victory": false,
+     "rounds": 9,
+     "firstLethania3": 6,
+     "firstArcane3": null,
+     "firstPreci3": 5,
+     "firstLethania6": null,
+     "firstLevel2": 4,
+     "firstLevel3": 7,
+     "firstLevel4": null,
+     "firstLevel5": null,
+     "maxLevel": 3
+    },
+    {
+     "seed": 1420,
+     "victory": false,
+     "rounds": 11,
+     "firstLethania3": 7,
+     "firstArcane3": 7,
+     "firstPreci3": 8,
+     "firstLethania6": null,
+     "firstLevel2": 4,
+     "firstLevel3": 8,
+     "firstLevel4": null,
+     "firstLevel5": null,
+     "maxLevel": 3
+    }
+   ]
+  }
  },
  "entries": [
   {
    "id": "a01",
    "rank": 1,
-   "seed": 1030,
+   "seed": 1196,
+   "round": 13,
+   "source": "ai",
+   "arm": "chess",
+   "focus": "lethaniaShip",
+   "strategy": "lethania",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 31,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 31 个",
+   "aiFight": {
+    "leaks": 31,
+    "killed": 15,
+    "total": 46,
+    "perfect": false,
+    "layerGains": {},
+    "layerGainSum": 0,
+    "damageDealt": 2470397,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 0,
+    "level": 3,
+    "owned": 13,
+    "deploy": 9,
+    "cap": 9,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "10,6",
+      "uid": 18,
+      "kind": "chess",
+      "id": "chess_char_3_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 6,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,7",
+      "uid": 43,
+      "kind": "chess",
+      "id": "chess_char_2_07_b",
+      "golden": true,
+      "row": 9,
+      "col": 7,
+      "dir": "LEFT",
+      "items": [
+       "chess_item_3_12_e_a",
+       "chess_item_4_09_e_a"
+      ]
+     },
+     {
+      "key": "9,5",
+      "uid": 55,
+      "kind": "chess",
+      "id": "chess_char_3_26_a",
+      "golden": false,
+      "row": 9,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "12,4",
+      "uid": 57,
+      "kind": "chess",
+      "id": "chess_char_1_19_b",
+      "golden": true,
+      "row": 12,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_3_04_e_b"
+      ]
+     },
+     {
+      "key": "11,8",
+      "uid": 60,
+      "kind": "chess",
+      "id": "chess_char_3_02_a",
+      "golden": false,
+      "row": 11,
+      "col": 8,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,7",
+      "uid": 68,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 11,
+      "col": 7,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "12,5",
+      "uid": 71,
+      "kind": "chess",
+      "id": "chess_char_1_09_b",
+      "golden": true,
+      "row": 12,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 73,
+      "kind": "chess",
+      "id": "chess_char_4_02_b",
+      "golden": true,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,6",
+      "uid": 74,
+      "kind": "chess",
+      "id": "chess_char_4_23_a",
+      "golden": false,
+      "row": 9,
+      "col": 6,
+      "dir": "LEFT",
+      "items": []
+     }
+    ],
+    "focus": "arcaneShip",
+    "lethania": {
+     "focus": "arcaneShip",
+     "ownedChess": 13,
+     "lethaniaOwned": 7,
+     "deployChess": 9,
+     "lethaniaDeploy": 6,
+     "lethaniaBases": 6,
+     "lethaniaLayers": 110,
+     "lethaniaTier": 2,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 6,
+       "arcaneShip": 2,
+       "preciShip": 3
+      },
+      "board": {
+       "lethaniaShip": 6,
+       "arcaneShip": 2,
+       "preciShip": 1
+      },
+      "plan": [
+       "arcaneShip:5"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "a02",
+   "rank": 2,
+   "seed": 1100,
+   "round": 11,
+   "source": "ai",
+   "arm": "chess",
+   "focus": "lethaniaShip",
+   "strategy": "lethania",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 25,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 25 个",
+   "aiFight": {
+    "leaks": 25,
+    "killed": 35,
+    "total": 19,
+    "perfect": false,
+    "layerGains": {
+     "arcaneShip": 4,
+     "preciShip": 4
+    },
+    "layerGainSum": 8,
+    "damageDealt": 532611,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 2,
+    "level": 4,
+    "owned": 14,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "10,7",
+      "uid": 13,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 7,
+      "dir": "LEFT",
+      "items": [
+       "chess_item_4_09_e_b",
+       "chess_item_3_12_e_a"
+      ]
+     },
+     {
+      "key": "9,5",
+      "uid": 16,
+      "kind": "chess",
+      "id": "chess_char_1_20_b",
+      "golden": true,
+      "row": 9,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,8",
+      "uid": 20,
+      "kind": "chess",
+      "id": "chess_char_1_19_a",
+      "golden": false,
+      "row": 10,
+      "col": 8,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 36,
+      "kind": "chess",
+      "id": "chess_char_2_05_b",
+      "golden": true,
+      "row": 10,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,3",
+      "uid": 42,
+      "kind": "chess",
+      "id": "chess_char_3_01_b",
+      "golden": true,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_4_09_e_b"
+      ]
+     },
+     {
+      "key": "10,3",
+      "uid": 46,
+      "kind": "chess",
+      "id": "chess_char_4_02_a",
+      "golden": false,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 51,
+      "kind": "chess",
+      "id": "chess_char_4_18_a",
+      "golden": false,
+      "row": 10,
+      "col": 5,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "10,6",
+      "uid": 52,
+      "kind": "chess",
+      "id": "chess_char_2_07_a",
+      "golden": false,
+      "row": 10,
+      "col": 6,
+      "dir": "LEFT",
+      "items": []
+     }
+    ],
+    "focus": "arcaneShip",
+    "lethania": {
+     "focus": "arcaneShip",
+     "ownedChess": 14,
+     "lethaniaOwned": 5,
+     "deployChess": 8,
+     "lethaniaDeploy": 5,
+     "lethaniaBases": 5,
+     "lethaniaLayers": 53,
+     "lethaniaTier": 1,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 5,
+       "arcaneShip": 2,
+       "preciShip": 4
+      },
+      "board": {
+       "lethaniaShip": 5,
+       "arcaneShip": 2,
+       "preciShip": 3
+      },
+      "plan": [
+       "arcaneShip:5",
+       "lethaniaShip:4"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "a03",
+   "rank": 3,
+   "seed": 1483,
    "round": 12,
    "source": "ai",
    "arm": "chess",
    "focus": "lethaniaShip",
    "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 38,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 38 个",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 24,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 24 个",
    "aiFight": {
-    "leaks": 38,
-    "killed": 17,
-    "total": 55,
+    "leaks": 24,
+    "killed": 11,
+    "total": 35,
     "perfect": false,
     "layerGains": {
-     "lethaniaShip": 11
+     "lethaniaShip": 10
     },
-    "layerGainSum": 11,
-    "damageDealt": 905440,
+    "layerGainSum": 10,
+    "damageDealt": 2021175,
     "coins": 0
    },
    "ai": {
     "lpAfter": 0,
-    "funds": 3,
+    "funds": 0,
+    "level": 3,
+    "owned": 13,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "9,7",
+      "uid": 16,
+      "kind": "chess",
+      "id": "chess_char_2_01_b",
+      "golden": true,
+      "row": 9,
+      "col": 7,
+      "dir": "LEFT",
+      "items": [
+       "chess_item_4_10_e_a",
+       "chess_item_4_09_e_b"
+      ]
+     },
+     {
+      "key": "11,8",
+      "uid": 50,
+      "kind": "chess",
+      "id": "chess_char_1_19_b",
+      "golden": true,
+      "row": 11,
+      "col": 8,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "11,7",
+      "uid": 52,
+      "kind": "chess",
+      "id": "chess_char_2_07_b",
+      "golden": true,
+      "row": 11,
+      "col": 7,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 55,
+      "kind": "chess",
+      "id": "chess_char_4_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,3",
+      "uid": 58,
+      "kind": "chess",
+      "id": "chess_char_3_10_b",
+      "golden": true,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "12,4",
+      "uid": 62,
+      "kind": "chess",
+      "id": "chess_char_3_16_b",
+      "golden": true,
+      "row": 12,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,4",
+      "uid": 72,
+      "kind": "chess",
+      "id": "chess_char_3_01_b",
+      "golden": true,
+      "row": 9,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_4_09_e_b"
+      ]
+     },
+     {
+      "key": "12,3",
+      "uid": 77,
+      "kind": "chess",
+      "id": "chess_char_4_02_a",
+      "golden": false,
+      "row": 12,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     }
+    ],
+    "focus": "arcaneShip",
+    "lethania": {
+     "focus": "arcaneShip",
+     "ownedChess": 13,
+     "lethaniaOwned": 7,
+     "deployChess": 8,
+     "lethaniaDeploy": 6,
+     "lethaniaBases": 6,
+     "lethaniaLayers": 108,
+     "lethaniaTier": 2,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 6,
+       "arcaneShip": 1,
+       "preciShip": 2
+      },
+      "board": {
+       "lethaniaShip": 6,
+       "arcaneShip": 1,
+       "preciShip": 2
+      },
+      "plan": [
+       "arcaneShip:5",
+       "preciShip:4"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "a04",
+   "rank": 4,
+   "seed": 1381,
+   "round": 13,
+   "source": "ai",
+   "arm": "chess",
+   "focus": "lethaniaShip",
+   "strategy": "lethania",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 23,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 23 个",
+   "aiFight": {
+    "leaks": 23,
+    "killed": 68,
+    "total": 40,
+    "perfect": false,
+    "layerGains": {
+     "lethaniaShip": 16,
+     "arcaneShip": 8,
+     "preciShip": 8
+    },
+    "layerGainSum": 32,
+    "damageDealt": 1900215,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 1,
+    "funds": 0,
     "level": 5,
     "owned": 14,
     "deploy": 8,
@@ -475,8 +1308,822 @@
     "bandId": "band_bonus",
     "board": [
      {
+      "key": "10,4",
+      "uid": 34,
+      "kind": "chess",
+      "id": "chess_char_4_18_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_3_04_e_b"
+      ]
+     },
+     {
+      "key": "11,6",
+      "uid": 41,
+      "kind": "chess",
+      "id": "chess_char_3_02_b",
+      "golden": true,
+      "row": 11,
+      "col": 6,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,7",
+      "uid": 46,
+      "kind": "chess",
+      "id": "chess_char_5_18_a",
+      "golden": false,
+      "row": 10,
+      "col": 7,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "12,4",
+      "uid": 49,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 12,
+      "col": 4,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_4_09_e_b",
+       "chess_item_4_09_e_b"
+      ]
+     },
+     {
+      "key": "11,4",
+      "uid": 50,
+      "kind": "chess",
+      "id": "chess_char_4_02_a",
+      "golden": false,
+      "row": 11,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,5",
+      "uid": 55,
+      "kind": "chess",
+      "id": "chess_char_3_01_b",
+      "golden": true,
+      "row": 9,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 60,
+      "kind": "chess",
+      "id": "chess_char_1_19_b",
+      "golden": true,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 63,
+      "kind": "chess",
+      "id": "chess_char_6_14_a",
+      "golden": false,
+      "row": 10,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     }
+    ],
+    "focus": "lethaniaShip",
+    "lethania": {
+     "focus": "lethaniaShip",
+     "ownedChess": 14,
+     "lethaniaOwned": 8,
+     "deployChess": 8,
+     "lethaniaDeploy": 6,
+     "lethaniaBases": 8,
+     "lethaniaLayers": 108,
+     "lethaniaTier": 2,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 8,
+       "arcaneShip": 3,
+       "preciShip": 3
+      },
+      "board": {
+       "lethaniaShip": 6,
+       "arcaneShip": 3,
+       "preciShip": 2
+      },
+      "plan": [
+       "lethaniaShip:5",
+       "arcaneShip:4",
+       "preciShip:3"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "a05",
+   "rank": 5,
+   "seed": 1466,
+   "round": 13,
+   "source": "ai",
+   "arm": "chess",
+   "focus": "lethaniaShip",
+   "strategy": "lethania",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 22,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 22 个",
+   "aiFight": {
+    "leaks": 22,
+    "killed": 12,
+    "total": 18,
+    "perfect": false,
+    "layerGains": {
+     "lethaniaShip": 22,
+     "arcaneShip": 8,
+     "preciShip": 8
+    },
+    "layerGainSum": 38,
+    "damageDealt": 1616445,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 0,
+    "level": 4,
+    "owned": 14,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "9,7",
+      "uid": 13,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 9,
+      "col": 7,
+      "dir": "UP",
+      "items": [
+       "chess_item_3_02_e_a"
+      ]
+     },
+     {
       "key": "9,3",
-      "uid": 17,
+      "uid": 25,
+      "kind": "chess",
+      "id": "chess_char_3_01_a",
+      "golden": false,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 29,
+      "kind": "chess",
+      "id": "chess_char_1_09_b",
+      "golden": true,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,7",
+      "uid": 43,
+      "kind": "chess",
+      "id": "chess_char_1_19_b",
+      "golden": true,
+      "row": 10,
+      "col": 7,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 55,
+      "kind": "chess",
+      "id": "chess_char_2_07_b",
+      "golden": true,
+      "row": 10,
+      "col": 5,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "11,3",
+      "uid": 56,
+      "kind": "chess",
+      "id": "chess_char_4_18_a",
+      "golden": false,
+      "row": 11,
+      "col": 3,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_3_04_e_a"
+      ]
+     },
+     {
+      "key": "12,3",
+      "uid": 57,
+      "kind": "chess",
+      "id": "chess_char_4_01_a",
+      "golden": false,
+      "row": 12,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 59,
+      "kind": "chess",
+      "id": "chess_char_4_02_b",
+      "golden": true,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ],
+    "focus": "preciShip",
+    "lethania": {
+     "focus": "preciShip",
+     "ownedChess": 14,
+     "lethaniaOwned": 8,
+     "deployChess": 8,
+     "lethaniaDeploy": 6,
+     "lethaniaBases": 7,
+     "lethaniaLayers": 120,
+     "lethaniaTier": 2,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 7,
+       "arcaneShip": 4,
+       "preciShip": 2
+      },
+      "board": {
+       "lethaniaShip": 6,
+       "arcaneShip": 3,
+       "preciShip": 2
+      },
+      "plan": [
+       "preciShip:5"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "a06",
+   "rank": 6,
+   "seed": 1435,
+   "round": 12,
+   "source": "ai",
+   "arm": "chess",
+   "focus": "lethaniaShip",
+   "strategy": "lethania",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 21,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 21 个",
+   "aiFight": {
+    "leaks": 21,
+    "killed": 17,
+    "total": 38,
+    "perfect": false,
+    "layerGains": {
+     "lethaniaShip": 8
+    },
+    "layerGainSum": 8,
+    "damageDealt": 551591,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 5,
+    "funds": 1,
+    "level": 3,
+    "owned": 15,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "11,5",
+      "uid": 19,
+      "kind": "chess",
+      "id": "chess_char_1_09_b",
+      "golden": true,
+      "row": 11,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,6",
+      "uid": 31,
+      "kind": "chess",
+      "id": "chess_char_2_07_b",
+      "golden": true,
+      "row": 11,
+      "col": 6,
+      "dir": "UP",
+      "items": [
+       "chess_item_4_09_e_b",
+       "chess_item_3_02_e_b"
+      ]
+     },
+     {
+      "key": "11,7",
+      "uid": 42,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 11,
+      "col": 7,
+      "dir": "LEFT",
+      "items": [
+       "chess_item_4_09_e_b",
+       "chess_item_3_12_e_b"
+      ]
+     },
+     {
+      "key": "12,5",
+      "uid": 57,
+      "kind": "chess",
+      "id": "chess_char_3_01_b",
+      "golden": true,
+      "row": 12,
+      "col": 5,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_3_04_e_b"
+      ]
+     },
+     {
+      "key": "11,4",
+      "uid": 68,
+      "kind": "chess",
+      "id": "chess_char_2_14_b",
+      "golden": true,
+      "row": 11,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 73,
+      "kind": "chess",
+      "id": "chess_char_4_02_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "UP",
+      "items": [
+       "chess_item_3_04_e_b",
+       "chess_item_3_04_e_a"
+      ]
+     },
+     {
+      "key": "12,6",
+      "uid": 82,
+      "kind": "chess",
+      "id": "chess_char_1_19_b",
+      "golden": true,
+      "row": 12,
+      "col": 6,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_4_09_e_a",
+       "chess_item_3_02_e_b"
+      ]
+     },
+     {
+      "key": "12,4",
+      "uid": 93,
+      "kind": "chess",
+      "id": "chess_char_3_02_b",
+      "golden": true,
+      "row": 12,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ],
+    "focus": "preciShip",
+    "lethania": {
+     "focus": "preciShip",
+     "ownedChess": 15,
+     "lethaniaOwned": 7,
+     "deployChess": 8,
+     "lethaniaDeploy": 6,
+     "lethaniaBases": 6,
+     "lethaniaLayers": 87,
+     "lethaniaTier": 2,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 6,
+       "arcaneShip": 3,
+       "preciShip": 2
+      },
+      "board": {
+       "lethaniaShip": 6,
+       "arcaneShip": 2,
+       "preciShip": 2
+      },
+      "plan": [
+       "preciShip:5"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "a07",
+   "rank": 7,
+   "seed": 1435,
+   "round": 13,
+   "source": "ai",
+   "arm": "chess",
+   "focus": "lethaniaShip",
+   "strategy": "lethania",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 19,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 19 个",
+   "aiFight": {
+    "leaks": 19,
+    "killed": 18,
+    "total": 37,
+    "perfect": false,
+    "layerGains": {
+     "lethaniaShip": 8
+    },
+    "layerGainSum": 8,
+    "damageDealt": 1848372,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 0,
+    "level": 4,
+    "owned": 13,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "11,7",
+      "uid": 19,
+      "kind": "chess",
+      "id": "chess_char_1_09_b",
+      "golden": true,
+      "row": 11,
+      "col": 7,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "11,6",
+      "uid": 31,
+      "kind": "chess",
+      "id": "chess_char_2_07_b",
+      "golden": true,
+      "row": 11,
+      "col": 6,
+      "dir": "UP",
+      "items": [
+       "chess_item_4_09_e_b",
+       "chess_item_3_02_e_b"
+      ]
+     },
+     {
+      "key": "12,6",
+      "uid": 42,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 12,
+      "col": 6,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_4_09_e_b",
+       "chess_item_3_12_e_b"
+      ]
+     },
+     {
+      "key": "12,5",
+      "uid": 57,
+      "kind": "chess",
+      "id": "chess_char_3_01_b",
+      "golden": true,
+      "row": 12,
+      "col": 5,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_3_04_e_b"
+      ]
+     },
+     {
+      "key": "10,4",
+      "uid": 68,
+      "kind": "chess",
+      "id": "chess_char_2_14_b",
+      "golden": true,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "12,4",
+      "uid": 73,
+      "kind": "chess",
+      "id": "chess_char_4_02_a",
+      "golden": false,
+      "row": 12,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_3_04_e_b",
+       "chess_item_3_04_e_a"
+      ]
+     },
+     {
+      "key": "11,5",
+      "uid": 82,
+      "kind": "chess",
+      "id": "chess_char_1_19_b",
+      "golden": true,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_4_09_e_a",
+       "chess_item_3_02_e_b"
+      ]
+     },
+     {
+      "key": "11,4",
+      "uid": 93,
+      "kind": "chess",
+      "id": "chess_char_3_02_b",
+      "golden": true,
+      "row": 11,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ],
+    "focus": "preciShip",
+    "lethania": {
+     "focus": "preciShip",
+     "ownedChess": 13,
+     "lethaniaOwned": 9,
+     "deployChess": 8,
+     "lethaniaDeploy": 6,
+     "lethaniaBases": 7,
+     "lethaniaLayers": 104,
+     "lethaniaTier": 2,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 7,
+       "arcaneShip": 3,
+       "preciShip": 2
+      },
+      "board": {
+       "lethaniaShip": 6,
+       "arcaneShip": 2,
+       "preciShip": 2
+      },
+      "plan": [
+       "preciShip:5"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "a08",
+   "rank": 8,
+   "seed": 1472,
+   "round": 9,
+   "source": "ai",
+   "arm": "chess",
+   "focus": "lethaniaShip",
+   "strategy": "lethania",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 19,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 19 个",
+   "aiFight": {
+    "leaks": 19,
+    "killed": 7,
+    "total": 15,
+    "perfect": false,
+    "layerGains": {
+     "lethaniaShip": 22
+    },
+    "layerGainSum": 22,
+    "damageDealt": 360357,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 1,
+    "level": 3,
+    "owned": 14,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "11,7",
+      "uid": 12,
+      "kind": "chess",
+      "id": "chess_char_1_19_b",
+      "golden": true,
+      "row": 11,
+      "col": 7,
+      "dir": "LEFT",
+      "items": [
+       "chess_item_4_10_e_a",
+       "chess_item_4_09_e_a"
+      ]
+     },
+     {
+      "key": "12,6",
+      "uid": 21,
+      "kind": "chess",
+      "id": "chess_char_2_07_a",
+      "golden": false,
+      "row": 12,
+      "col": 6,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 24,
+      "kind": "chess",
+      "id": "chess_char_1_06_b",
+      "golden": true,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "12,5",
+      "uid": 25,
+      "kind": "chess",
+      "id": "chess_char_3_01_a",
+      "golden": false,
+      "row": 12,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,4",
+      "uid": 34,
+      "kind": "chess",
+      "id": "chess_char_4_01_a",
+      "golden": false,
+      "row": 11,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 36,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "UP",
+      "items": []
+     },
+     {
+      "key": "11,6",
+      "uid": 38,
+      "kind": "chess",
+      "id": "chess_char_2_09_b",
+      "golden": true,
+      "row": 11,
+      "col": 6,
+      "dir": "UP",
+      "items": []
+     },
+     {
+      "key": "12,4",
+      "uid": 39,
+      "kind": "chess",
+      "id": "chess_char_4_02_a",
+      "golden": false,
+      "row": 12,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ],
+    "focus": "preciShip",
+    "lethania": {
+     "focus": "preciShip",
+     "ownedChess": 14,
+     "lethaniaOwned": 8,
+     "deployChess": 8,
+     "lethaniaDeploy": 6,
+     "lethaniaBases": 6,
+     "lethaniaLayers": 34,
+     "lethaniaTier": 2,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 6,
+       "arcaneShip": 3,
+       "preciShip": 2
+      },
+      "board": {
+       "lethaniaShip": 6,
+       "arcaneShip": 2,
+       "preciShip": 1
+      },
+      "plan": [
+       "preciShip:5"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "a09",
+   "rank": 9,
+   "seed": 1030,
+   "round": 11,
+   "source": "ai",
+   "arm": "chess",
+   "focus": "lethaniaShip",
+   "strategy": "lethania",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 15,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 15 个",
+   "aiFight": {
+    "leaks": 15,
+    "killed": 17,
+    "total": 28,
+    "perfect": false,
+    "layerGains": {
+     "preciShip": 8,
+     "lethaniaShip": 8
+    },
+    "layerGainSum": 16,
+    "damageDealt": 756009,
+    "coins": 1
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 0,
+    "level": 4,
+    "owned": 13,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "10,3",
+      "uid": 15,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_4_09_e_b",
+       "chess_item_4_09_e_b"
+      ]
+     },
+     {
+      "key": "9,3",
+      "uid": 18,
       "kind": "chess",
       "id": "chess_char_1_10_b",
       "golden": true,
@@ -486,25 +2133,694 @@
       "items": []
      },
      {
-      "key": "10,3",
-      "uid": 42,
+      "key": "11,4",
+      "uid": 28,
       "kind": "chess",
-      "id": "chess_char_5_11_a",
-      "golden": false,
-      "row": 10,
+      "id": "chess_char_2_07_b",
+      "golden": true,
+      "row": 11,
+      "col": 4,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_3_04_e_b",
+       "chess_item_3_02_e_a"
+      ]
+     },
+     {
+      "key": "11,3",
+      "uid": 31,
+      "kind": "chess",
+      "id": "chess_char_1_19_b",
+      "golden": true,
+      "row": 11,
       "col": 3,
       "dir": "DOWN",
       "items": []
      },
      {
-      "key": "11,4",
+      "key": "10,5",
+      "uid": 40,
+      "kind": "chess",
+      "id": "chess_char_3_16_b",
+      "golden": true,
+      "row": 10,
+      "col": 5,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "9,4",
+      "uid": 46,
+      "kind": "chess",
+      "id": "chess_char_3_01_b",
+      "golden": true,
+      "row": 9,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 51,
+      "kind": "chess",
+      "id": "chess_char_4_18_a",
+      "golden": false,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_3_04_e_b"
+      ]
+     },
+     {
+      "key": "10,4",
+      "uid": 59,
+      "kind": "chess",
+      "id": "chess_char_3_02_b",
+      "golden": true,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ],
+    "focus": "lethaniaShip",
+    "lethania": {
+     "focus": "lethaniaShip",
+     "ownedChess": 13,
+     "lethaniaOwned": 6,
+     "deployChess": 8,
+     "lethaniaDeploy": 5,
+     "lethaniaBases": 5,
+     "lethaniaLayers": 68,
+     "lethaniaTier": 1,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 5,
+       "arcaneShip": 3,
+       "preciShip": 4
+      },
+      "board": {
+       "lethaniaShip": 5,
+       "arcaneShip": 1,
+       "preciShip": 3
+      },
+      "plan": [
+       "lethaniaShip:5"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "a10",
+   "rank": 10,
+   "seed": 1196,
+   "round": 11,
+   "source": "ai",
+   "arm": "chess",
+   "focus": "lethaniaShip",
+   "strategy": "lethania",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 15,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 15 个",
+   "aiFight": {
+    "leaks": 15,
+    "killed": 4,
+    "total": 19,
+    "perfect": false,
+    "layerGains": {},
+    "layerGainSum": 0,
+    "damageDealt": 373478,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 8,
+    "funds": 0,
+    "level": 3,
+    "owned": 14,
+    "deploy": 9,
+    "cap": 9,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "9,4",
+      "uid": 18,
+      "kind": "chess",
+      "id": "chess_char_3_01_a",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,4",
       "uid": 43,
       "kind": "chess",
+      "id": "chess_char_2_07_b",
+      "golden": true,
+      "row": 10,
+      "col": 4,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_3_12_e_a",
+       "chess_item_4_09_e_a"
+      ]
+     },
+     {
+      "key": "12,4",
+      "uid": 53,
+      "kind": "chess",
+      "id": "chess_char_1_09_a",
+      "golden": false,
+      "row": 12,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,3",
+      "uid": 55,
+      "kind": "chess",
+      "id": "chess_char_3_26_a",
+      "golden": false,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,3",
+      "uid": 57,
+      "kind": "chess",
+      "id": "chess_char_1_19_b",
+      "golden": true,
+      "row": 11,
+      "col": 3,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_3_04_e_b"
+      ]
+     },
+     {
+      "key": "10,3",
+      "uid": 59,
+      "kind": "chess",
       "id": "chess_char_4_02_a",
+      "golden": false,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,7",
+      "uid": 60,
+      "kind": "chess",
+      "id": "chess_char_3_02_a",
+      "golden": false,
+      "row": 11,
+      "col": 7,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,7",
+      "uid": 63,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 9,
+      "col": 7,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "11,4",
+      "uid": 68,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
       "golden": false,
       "row": 11,
       "col": 4,
       "dir": "DOWN",
+      "items": []
+     }
+    ],
+    "focus": "arcaneShip",
+    "lethania": {
+     "focus": "arcaneShip",
+     "ownedChess": 14,
+     "lethaniaOwned": 8,
+     "deployChess": 9,
+     "lethaniaDeploy": 7,
+     "lethaniaBases": 6,
+     "lethaniaLayers": 78,
+     "lethaniaTier": 2,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 6,
+       "arcaneShip": 2,
+       "preciShip": 2
+      },
+      "board": {
+       "lethaniaShip": 6,
+       "arcaneShip": 2,
+       "preciShip": 1
+      },
+      "plan": [
+       "arcaneShip:5",
+       "preciShip:4"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "a11",
+   "rank": 11,
+   "seed": 1284,
+   "round": 12,
+   "source": "ai",
+   "arm": "chess",
+   "focus": "lethaniaShip",
+   "strategy": "lethania",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 15,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 15 个",
+   "aiFight": {
+    "leaks": 15,
+    "killed": 10,
+    "total": 25,
+    "perfect": false,
+    "layerGains": {
+     "preciShip": 8,
+     "lethaniaShip": 18
+    },
+    "layerGainSum": 26,
+    "damageDealt": 883178,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 0,
+    "level": 3,
+    "owned": 15,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "10,4",
+      "uid": 17,
+      "kind": "chess",
+      "id": "chess_char_3_02_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,3",
+      "uid": 22,
+      "kind": "chess",
+      "id": "chess_char_3_01_a",
+      "golden": false,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 49,
+      "kind": "chess",
+      "id": "chess_char_2_07_b",
+      "golden": true,
+      "row": 10,
+      "col": 5,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 52,
+      "kind": "chess",
+      "id": "chess_char_1_19_b",
+      "golden": true,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "12,3",
+      "uid": 53,
+      "kind": "chess",
+      "id": "chess_char_4_01_a",
+      "golden": false,
+      "row": 12,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 58,
+      "kind": "chess",
+      "id": "chess_char_2_01_b",
+      "golden": true,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_4_09_e_b",
+       "chess_item_3_12_e_a"
+      ]
+     },
+     {
+      "key": "9,4",
+      "uid": 67,
+      "kind": "chess",
+      "id": "chess_char_3_26_a",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "11,3",
+      "uid": 71,
+      "kind": "chess",
+      "id": "chess_char_4_18_a",
+      "golden": false,
+      "row": 11,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     }
+    ],
+    "focus": "arcaneShip",
+    "lethania": {
+     "focus": "arcaneShip",
+     "ownedChess": 15,
+     "lethaniaOwned": 8,
+     "deployChess": 8,
+     "lethaniaDeploy": 6,
+     "lethaniaBases": 6,
+     "lethaniaLayers": 143,
+     "lethaniaTier": 2,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 6,
+       "arcaneShip": 2,
+       "preciShip": 4
+      },
+      "board": {
+       "lethaniaShip": 6,
+       "arcaneShip": 1,
+       "preciShip": 2
+      },
+      "plan": [
+       "arcaneShip:5"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "a12",
+   "rank": 12,
+   "seed": 1492,
+   "round": 13,
+   "source": "ai",
+   "arm": "chess",
+   "focus": "lethaniaShip",
+   "strategy": "lethania",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 15,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 15 个",
+   "aiFight": {
+    "leaks": 15,
+    "killed": 23,
+    "total": 38,
+    "perfect": false,
+    "layerGains": {
+     "arcaneShip": 23,
+     "preciShip": 23,
+     "lethaniaShip": 27
+    },
+    "layerGainSum": 73,
+    "damageDealt": 4192942,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 0,
+    "funds": 0,
+    "level": 4,
+    "owned": 16,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "11,7",
+      "uid": 22,
+      "kind": "chess",
+      "id": "chess_char_2_07_b",
+      "golden": true,
+      "row": 11,
+      "col": 7,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_3_02_e_a"
+      ]
+     },
+     {
+      "key": "9,7",
+      "uid": 24,
+      "kind": "chess",
+      "id": "chess_char_2_01_b",
+      "golden": true,
+      "row": 9,
+      "col": 7,
+      "dir": "LEFT",
+      "items": [
+       "chess_item_4_09_e_b",
+       "chess_item_4_09_e_b"
+      ]
+     },
+     {
+      "key": "11,8",
+      "uid": 46,
+      "kind": "chess",
+      "id": "chess_char_3_02_b",
+      "golden": true,
+      "row": 11,
+      "col": 8,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "12,4",
+      "uid": 51,
+      "kind": "chess",
+      "id": "chess_char_4_02_a",
+      "golden": false,
+      "row": 12,
+      "col": 4,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "9,4",
+      "uid": 54,
+      "kind": "chess",
+      "id": "chess_char_3_01_b",
+      "golden": true,
+      "row": 9,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,4",
+      "uid": 62,
+      "kind": "chess",
+      "id": "chess_char_4_18_b",
+      "golden": true,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_3_04_e_b",
+       "chess_item_3_04_e_b"
+      ]
+     },
+     {
+      "key": "9,3",
+      "uid": 65,
+      "kind": "chess",
+      "id": "chess_char_5_11_a",
+      "golden": false,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "12,3",
+      "uid": 66,
+      "kind": "chess",
+      "id": "chess_char_5_01_a",
+      "golden": false,
+      "row": 12,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     }
+    ],
+    "focus": "lethaniaShip",
+    "lethania": {
+     "focus": "lethaniaShip",
+     "ownedChess": 16,
+     "lethaniaOwned": 10,
+     "deployChess": 8,
+     "lethaniaDeploy": 7,
+     "lethaniaBases": 9,
+     "lethaniaLayers": 104,
+     "lethaniaTier": 2,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 9,
+       "arcaneShip": 5,
+       "preciShip": 3
+      },
+      "board": {
+       "lethaniaShip": 7,
+       "arcaneShip": 3,
+       "preciShip": 2
+      },
+      "plan": [
+       "lethaniaShip:5",
+       "arcaneShip:4",
+       "preciShip:3"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "a13",
+   "rank": 13,
+   "seed": 1492,
+   "round": 12,
+   "source": "ai",
+   "arm": "chess",
+   "focus": "lethaniaShip",
+   "strategy": "lethania",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 14,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 14 个",
+   "aiFight": {
+    "leaks": 14,
+    "killed": 11,
+    "total": 25,
+    "perfect": false,
+    "layerGains": {
+     "lethaniaShip": 4,
+     "arcaneShip": 4,
+     "preciShip": 4
+    },
+    "layerGainSum": 12,
+    "damageDealt": 1029272,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 3,
+    "funds": 0,
+    "level": 4,
+    "owned": 13,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "10,8",
+      "uid": 15,
+      "kind": "chess",
+      "id": "chess_char_1_06_b",
+      "golden": true,
+      "row": 10,
+      "col": 8,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,7",
+      "uid": 22,
+      "kind": "chess",
+      "id": "chess_char_2_07_b",
+      "golden": true,
+      "row": 11,
+      "col": 7,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_3_02_e_a"
+      ]
+     },
+     {
+      "key": "9,7",
+      "uid": 24,
+      "kind": "chess",
+      "id": "chess_char_2_01_b",
+      "golden": true,
+      "row": 9,
+      "col": 7,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_4_09_e_b",
+       "chess_item_4_09_e_b"
+      ]
+     },
+     {
+      "key": "12,5",
+      "uid": 33,
+      "kind": "chess",
+      "id": "chess_char_1_19_a",
+      "golden": false,
+      "row": 12,
+      "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "12,3",
+      "uid": 40,
+      "kind": "chess",
+      "id": "chess_char_4_18_a",
+      "golden": false,
+      "row": 12,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "11,8",
+      "uid": 46,
+      "kind": "chess",
+      "id": "chess_char_3_02_b",
+      "golden": true,
+      "row": 11,
+      "col": 8,
+      "dir": "RIGHT",
       "items": []
      },
      {
@@ -519,1778 +2835,43 @@
       "items": []
      },
      {
-      "key": "10,5",
-      "uid": 57,
-      "kind": "chess",
-      "id": "chess_char_2_01_b",
-      "golden": true,
-      "row": 10,
-      "col": 5,
-      "dir": "LEFT",
-      "items": [
-       "chess_item_4_09_e_b"
-      ]
-     },
-     {
-      "key": "12,4",
-      "uid": 58,
-      "kind": "chess",
-      "id": "chess_char_6_12_a",
-      "golden": false,
-      "row": 12,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "11,5",
-      "uid": 60,
-      "kind": "chess",
-      "id": "chess_char_1_19_a",
-      "golden": false,
-      "row": 11,
-      "col": 5,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "9,4",
-      "uid": 61,
-      "kind": "chess",
-      "id": "chess_char_3_01_a",
-      "golden": false,
-      "row": 9,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": []
-     }
-    ],
-    "focus": "lethaniaShip",
-    "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 14,
-     "lethaniaOwned": 7,
-     "deployChess": 8,
-     "lethaniaDeploy": 6,
-     "lethaniaBases": 5,
-     "lethaniaLayers": 21,
-     "lethaniaTier": 2,
-     "lethaniaActive": true
-    }
-   }
-  },
-  {
-   "id": "a02",
-   "rank": 2,
-   "seed": 1196,
-   "round": 12,
-   "source": "ai",
-   "arm": "chess",
-   "focus": "lethaniaShip",
-   "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 34,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 34 个",
-   "aiFight": {
-    "leaks": 34,
-    "killed": 21,
-    "total": 55,
-    "perfect": false,
-    "layerGains": {
-     "swiftShip": 4,
-     "skillfulShip": 4,
-     "lethaniaShip": 11
-    },
-    "layerGainSum": 19,
-    "damageDealt": 1410823,
-    "coins": 0
-   },
-   "ai": {
-    "lpAfter": 0,
-    "funds": 0,
-    "level": 5,
-    "owned": 15,
-    "deploy": 9,
-    "cap": 9,
-    "bandId": "band_bonus",
-    "board": [
-     {
-      "key": "12,5",
-      "uid": 1,
-      "kind": "chess",
-      "id": "chess_char_1_19_a",
-      "golden": false,
-      "row": 12,
-      "col": 5,
-      "dir": "DOWN",
-      "items": [
-       "chess_item_4_09_e_b"
-      ]
-     },
-     {
-      "key": "9,7",
-      "uid": 21,
-      "kind": "chess",
-      "id": "chess_char_1_17_b",
-      "golden": true,
-      "row": 9,
-      "col": 7,
-      "dir": "LEFT",
-      "items": [
-       "chess_item_3_04_e_b"
-      ]
-     },
-     {
-      "key": "9,5",
-      "uid": 30,
+      "key": "9,3",
+      "uid": 54,
       "kind": "chess",
       "id": "chess_char_3_01_b",
       "golden": true,
-      "row": 9,
-      "col": 5,
-      "dir": "RIGHT",
-      "items": [
-       "chess_item_4_09_e_b",
-       "chess_item_3_12_e_a"
-      ]
-     },
-     {
-      "key": "10,4",
-      "uid": 34,
-      "kind": "chess",
-      "id": "chess_char_4_02_a",
-      "golden": false,
-      "row": 10,
-      "col": 4,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "11,7",
-      "uid": 39,
-      "kind": "chess",
-      "id": "chess_char_2_07_a",
-      "golden": false,
-      "row": 11,
-      "col": 7,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "11,8",
-      "uid": 52,
-      "kind": "chess",
-      "id": "chess_char_5_18_a",
-      "golden": false,
-      "row": 11,
-      "col": 8,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "9,4",
-      "uid": 53,
-      "kind": "chess",
-      "id": "chess_char_5_11_a",
-      "golden": false,
-      "row": 9,
-      "col": 4,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "12,4",
-      "uid": 55,
-      "kind": "chess",
-      "id": "chess_char_4_01_a",
-      "golden": false,
-      "row": 12,
-      "col": 4,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "9,3",
-      "uid": 57,
-      "kind": "chess",
-      "id": "chess_char_4_23_a",
-      "golden": false,
       "row": 9,
       "col": 3,
       "dir": "RIGHT",
       "items": []
      }
     ],
-    "focus": "lethaniaShip",
+    "focus": "preciShip",
     "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 15,
+     "focus": "preciShip",
+     "ownedChess": 13,
      "lethaniaOwned": 8,
-     "deployChess": 9,
+     "deployChess": 8,
      "lethaniaDeploy": 6,
      "lethaniaBases": 7,
-     "lethaniaLayers": 33,
+     "lethaniaLayers": 88,
      "lethaniaTier": 2,
-     "lethaniaActive": true
-    }
-   }
-  },
-  {
-   "id": "a03",
-   "rank": 3,
-   "seed": 1100,
-   "round": 11,
-   "source": "ai",
-   "arm": "chess",
-   "focus": "lethaniaShip",
-   "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 29,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 29 个",
-   "aiFight": {
-    "leaks": 29,
-    "killed": 28,
-    "total": 19,
-    "perfect": false,
-    "layerGains": {
-     "arcaneShip": 4,
-     "preciShip": 4,
-     "lethaniaShip": 2
-    },
-    "layerGainSum": 10,
-    "damageDealt": 468672,
-    "coins": 2
-   },
-   "ai": {
-    "lpAfter": 0,
-    "funds": 0,
-    "level": 5,
-    "owned": 15,
-    "deploy": 8,
-    "cap": 8,
-    "bandId": "band_bonus",
-    "board": [
-     {
-      "key": "9,3",
-      "uid": 11,
-      "kind": "chess",
-      "id": "chess_char_1_18_b",
-      "golden": true,
-      "row": 9,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "9,6",
-      "uid": 18,
-      "kind": "chess",
-      "id": "chess_char_3_01_a",
-      "golden": false,
-      "row": 9,
-      "col": 6,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "11,7",
-      "uid": 30,
-      "kind": "chess",
-      "id": "chess_char_2_07_a",
-      "golden": false,
-      "row": 11,
-      "col": 7,
-      "dir": "DOWN",
-      "items": [
-       "chess_item_3_04_e_a",
-       "chess_item_4_10_e_b"
-      ]
-     },
-     {
-      "key": "10,4",
-      "uid": 31,
-      "kind": "chess",
-      "id": "chess_char_4_02_a",
-      "golden": false,
-      "row": 10,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "12,5",
-      "uid": 34,
-      "kind": "chess",
-      "id": "chess_char_5_01_a",
-      "golden": false,
-      "row": 12,
-      "col": 5,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "10,5",
-      "uid": 35,
-      "kind": "chess",
-      "id": "chess_char_4_18_a",
-      "golden": false,
-      "row": 10,
-      "col": 5,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,3",
-      "uid": 36,
-      "kind": "chess",
-      "id": "chess_char_3_02_a",
-      "golden": false,
-      "row": 10,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,7",
-      "uid": 39,
-      "kind": "chess",
-      "id": "chess_char_2_01_a",
-      "golden": false,
-      "row": 10,
-      "col": 7,
-      "dir": "LEFT",
-      "items": []
-     }
-    ],
-    "focus": "lethaniaShip",
-    "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 15,
-     "lethaniaOwned": 8,
-     "deployChess": 8,
-     "lethaniaDeploy": 6,
-     "lethaniaBases": 6,
-     "lethaniaLayers": 47,
-     "lethaniaTier": 2,
-     "lethaniaActive": true
-    }
-   }
-  },
-  {
-   "id": "a04",
-   "rank": 4,
-   "seed": 1399,
-   "round": 12,
-   "source": "ai",
-   "arm": "chess",
-   "focus": "lethaniaShip",
-   "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 28,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 28 个",
-   "aiFight": {
-    "leaks": 28,
-    "killed": 63,
-    "total": 34,
-    "perfect": false,
-    "layerGains": {
-     "lethaniaShip": 16
-    },
-    "layerGainSum": 16,
-    "damageDealt": 1612842,
-    "coins": 0
-   },
-   "ai": {
-    "lpAfter": 1,
-    "funds": 2,
-    "level": 5,
-    "owned": 14,
-    "deploy": 8,
-    "cap": 8,
-    "bandId": "band_bonus",
-    "board": [
-     {
-      "key": "9,7",
-      "uid": 18,
-      "kind": "chess",
-      "id": "chess_char_2_01_a",
-      "golden": false,
-      "row": 9,
-      "col": 7,
-      "dir": "LEFT",
-      "items": [
-       "chess_item_4_09_e_b",
-       "chess_item_2_10_e_a"
-      ]
-     },
-     {
-      "key": "11,4",
-      "uid": 24,
-      "kind": "chess",
-      "id": "chess_char_6_15_a",
-      "golden": false,
-      "row": 11,
-      "col": 4,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "11,7",
-      "uid": 38,
-      "kind": "chess",
-      "id": "chess_char_1_19_b",
-      "golden": true,
-      "row": 11,
-      "col": 7,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "9,4",
-      "uid": 45,
-      "kind": "chess",
-      "id": "chess_char_3_01_b",
-      "golden": true,
-      "row": 9,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "12,4",
-      "uid": 50,
-      "kind": "chess",
-      "id": "chess_char_6_18_a",
-      "golden": false,
-      "row": 12,
-      "col": 4,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "10,4",
-      "uid": 53,
-      "kind": "chess",
-      "id": "chess_char_4_02_b",
-      "golden": true,
-      "row": 10,
-      "col": 4,
-      "dir": "LEFT",
-      "items": [
-       "chess_item_4_09_e_b"
-      ]
-     },
-     {
-      "key": "10,3",
-      "uid": 61,
-      "kind": "chess",
-      "id": "chess_char_2_07_b",
-      "golden": true,
-      "row": 10,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": [
-       "chess_item_3_04_e_b",
-       "chess_item_6_03_e_a"
-      ]
-     },
-     {
-      "key": "9,3",
-      "uid": 64,
-      "kind": "chess",
-      "id": "chess_char_6_14_a",
-      "golden": false,
-      "row": 9,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,7",
-      "uid": 66,
-      "kind": "token",
-      "id": "token_10069_mcnist_mcgraf",
-      "golden": false,
-      "row": 10,
-      "col": 7,
-      "dir": "RIGHT",
-      "items": []
-     }
-    ],
-    "focus": "lethaniaShip",
-    "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 14,
-     "lethaniaOwned": 10,
-     "deployChess": 8,
-     "lethaniaDeploy": 6,
-     "lethaniaBases": 8,
-     "lethaniaLayers": 129,
-     "lethaniaTier": 2,
-     "lethaniaActive": true
-    }
-   }
-  },
-  {
-   "id": "a05",
-   "rank": 5,
-   "seed": 1326,
-   "round": 13,
-   "source": "ai",
-   "arm": "chess",
-   "focus": "lethaniaShip",
-   "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 26,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 26 个",
-   "aiFight": {
-    "leaks": 26,
-    "killed": 8,
-    "total": 34,
-    "perfect": false,
-    "layerGains": {
-     "lethaniaShip": 30
-    },
-    "layerGainSum": 30,
-    "damageDealt": 1704802,
-    "coins": 0
-   },
-   "ai": {
-    "lpAfter": 0,
-    "funds": 1,
-    "level": 5,
-    "owned": 15,
-    "deploy": 8,
-    "cap": 8,
-    "bandId": "band_bonus",
-    "board": [
-     {
-      "key": "10,8",
-      "uid": 17,
-      "kind": "chess",
-      "id": "chess_char_1_19_b",
-      "golden": true,
-      "row": 10,
-      "col": 8,
-      "dir": "LEFT",
-      "items": [
-       "chess_item_3_04_e_a"
-      ]
-     },
-     {
-      "key": "11,6",
-      "uid": 19,
-      "kind": "chess",
-      "id": "chess_char_5_01_a",
-      "golden": false,
-      "row": 11,
-      "col": 6,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "11,5",
-      "uid": 25,
-      "kind": "chess",
-      "id": "chess_char_1_09_b",
-      "golden": true,
-      "row": 11,
-      "col": 5,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "9,3",
-      "uid": 26,
-      "kind": "chess",
-      "id": "chess_char_6_20_a",
-      "golden": false,
-      "row": 9,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,5",
-      "uid": 34,
-      "kind": "chess",
-      "id": "chess_char_4_02_a",
-      "golden": false,
-      "row": 10,
-      "col": 5,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "10,4",
-      "uid": 37,
-      "kind": "chess",
-      "id": "chess_char_2_01_b",
-      "golden": true,
-      "row": 10,
-      "col": 4,
-      "dir": "DOWN",
-      "items": [
-       "chess_item_3_12_e_a",
-       "chess_item_4_09_e_b"
-      ]
-     },
-     {
-      "key": "9,4",
-      "uid": 39,
-      "kind": "chess",
-      "id": "chess_char_6_14_a",
-      "golden": false,
-      "row": 9,
-      "col": 4,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "10,6",
-      "uid": 47,
-      "kind": "chess",
-      "id": "chess_char_2_07_a",
-      "golden": false,
-      "row": 10,
-      "col": 6,
-      "dir": "LEFT",
-      "items": []
-     }
-    ],
-    "focus": "lethaniaShip",
-    "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 15,
-     "lethaniaOwned": 8,
-     "deployChess": 8,
-     "lethaniaDeploy": 6,
-     "lethaniaBases": 8,
-     "lethaniaLayers": 235,
-     "lethaniaTier": 2,
-     "lethaniaActive": true
-    }
-   }
-  },
-  {
-   "id": "a06",
-   "rank": 6,
-   "seed": 1472,
-   "round": 9,
-   "source": "ai",
-   "arm": "chess",
-   "focus": "lethaniaShip",
-   "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 23,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 23 个",
-   "aiFight": {
-    "leaks": 23,
-    "killed": 13,
-    "total": 15,
-    "perfect": false,
-    "layerGains": {
-     "lethaniaShip": 8
-    },
-    "layerGainSum": 8,
-    "damageDealt": 546185,
-    "coins": 0
-   },
-   "ai": {
-    "lpAfter": 3,
-    "funds": 0,
-    "level": 4,
-    "owned": 15,
-    "deploy": 8,
-    "cap": 8,
-    "bandId": "band_bonus",
-    "board": [
-     {
-      "key": "10,4",
-      "uid": 11,
-      "kind": "chess",
-      "id": "chess_char_1_19_b",
-      "golden": true,
-      "row": 10,
-      "col": 4,
-      "dir": "UP",
-      "items": []
-     },
-     {
-      "key": "12,4",
-      "uid": 13,
-      "kind": "chess",
-      "id": "chess_char_3_09_a",
-      "golden": false,
-      "row": 12,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,7",
-      "uid": 25,
-      "kind": "chess",
-      "id": "chess_char_3_01_a",
-      "golden": false,
-      "row": 10,
-      "col": 7,
-      "dir": "RIGHT",
-      "items": [
-       "chess_item_4_09_e_a"
-      ]
-     },
-     {
-      "key": "11,4",
-      "uid": 41,
-      "kind": "chess",
-      "id": "chess_char_2_07_a",
-      "golden": false,
-      "row": 11,
-      "col": 4,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "9,4",
-      "uid": 43,
-      "kind": "chess",
-      "id": "chess_char_1_06_b",
-      "golden": true,
-      "row": 9,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "9,5",
-      "uid": 45,
-      "kind": "chess",
-      "id": "chess_char_5_08_a",
-      "golden": false,
-      "row": 9,
-      "col": 5,
-      "dir": "UP",
-      "items": []
-     },
-     {
-      "key": "10,5",
-      "uid": 59,
-      "kind": "chess",
-      "id": "chess_char_5_16_a",
-      "golden": false,
-      "row": 10,
-      "col": 5,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "11,6",
-      "uid": 61,
-      "kind": "chess",
-      "id": "chess_char_2_07_a",
-      "golden": false,
-      "row": 11,
-      "col": 6,
-      "dir": "DOWN",
-      "items": []
-     }
-    ],
-    "focus": "lethaniaShip",
-    "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 15,
-     "lethaniaOwned": 4,
-     "deployChess": 8,
-     "lethaniaDeploy": 4,
-     "lethaniaBases": 3,
-     "lethaniaLayers": 11,
-     "lethaniaTier": 1,
-     "lethaniaActive": true
-    }
-   }
-  },
-  {
-   "id": "a07",
-   "rank": 7,
-   "seed": 1326,
-   "round": 7,
-   "source": "ai",
-   "arm": "chess",
-   "focus": "lethaniaShip",
-   "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 21,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 21 个",
-   "aiFight": {
-    "leaks": 21,
-    "killed": 4,
-    "total": 25,
-    "perfect": false,
-    "layerGains": {
-     "swiftShip": 2,
-     "skillfulShip": 2,
-     "lethaniaShip": 4
-    },
-    "layerGainSum": 8,
-    "damageDealt": 114454,
-    "coins": 0
-   },
-   "ai": {
-    "lpAfter": 5,
-    "funds": 0,
-    "level": 4,
-    "owned": 11,
-    "deploy": 8,
-    "cap": 8,
-    "bandId": "band_bonus",
-    "board": [
-     {
-      "key": "11,8",
-      "uid": 1,
-      "kind": "chess",
-      "id": "chess_char_1_09_a",
-      "golden": false,
-      "row": 11,
-      "col": 8,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "9,5",
-      "uid": 3,
-      "kind": "chess",
-      "id": "chess_char_1_20_a",
-      "golden": false,
-      "row": 9,
-      "col": 5,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,4",
-      "uid": 4,
-      "kind": "chess",
-      "id": "chess_char_1_17_a",
-      "golden": false,
-      "row": 10,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": [
-       "chess_item_3_04_e_a"
-      ]
-     },
-     {
-      "key": "11,5",
-      "uid": 9,
-      "kind": "chess",
-      "id": "chess_char_1_19_a",
-      "golden": false,
-      "row": 11,
-      "col": 5,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "11,6",
-      "uid": 10,
-      "kind": "chess",
-      "id": "chess_char_2_01_a",
-      "golden": false,
-      "row": 11,
-      "col": 6,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "10,8",
-      "uid": 11,
-      "kind": "chess",
-      "id": "chess_char_1_19_a",
-      "golden": false,
-      "row": 10,
-      "col": 8,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "10,5",
-      "uid": 12,
-      "kind": "chess",
-      "id": "chess_char_2_01_a",
-      "golden": false,
-      "row": 10,
-      "col": 5,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,6",
-      "uid": 13,
-      "kind": "chess",
-      "id": "chess_char_3_02_a",
-      "golden": false,
-      "row": 10,
-      "col": 6,
-      "dir": "RIGHT",
-      "items": []
-     }
-    ],
-    "focus": "lethaniaShip",
-    "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 11,
-     "lethaniaOwned": 5,
-     "deployChess": 8,
-     "lethaniaDeploy": 5,
-     "lethaniaBases": 3,
-     "lethaniaLayers": 14,
-     "lethaniaTier": 1,
-     "lethaniaActive": true
-    }
-   }
-  },
-  {
-   "id": "a08",
-   "rank": 8,
-   "seed": 1399,
-   "round": 13,
-   "source": "ai",
-   "arm": "chess",
-   "focus": "lethaniaShip",
-   "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 19,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 19 个",
-   "aiFight": {
-    "leaks": 19,
-    "killed": 27,
-    "total": 46,
-    "perfect": false,
-    "layerGains": {
-     "lethaniaShip": 30
-    },
-    "layerGainSum": 30,
-    "damageDealt": 3163515,
-    "coins": 0
-   },
-   "ai": {
-    "lpAfter": 0,
-    "funds": 0,
-    "level": 5,
-    "owned": 15,
-    "deploy": 8,
-    "cap": 8,
-    "bandId": "band_bonus",
-    "board": [
-     {
-      "key": "12,4",
-      "uid": 16,
-      "kind": "chess",
-      "id": "chess_char_4_01_a",
-      "golden": false,
-      "row": 12,
-      "col": 4,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "12,5",
-      "uid": 38,
-      "kind": "chess",
-      "id": "chess_char_1_19_b",
-      "golden": true,
-      "row": 12,
-      "col": 5,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "9,4",
-      "uid": 45,
-      "kind": "chess",
-      "id": "chess_char_3_01_b",
-      "golden": true,
-      "row": 9,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "9,7",
-      "uid": 50,
-      "kind": "chess",
-      "id": "chess_char_6_18_a",
-      "golden": false,
-      "row": 9,
-      "col": 7,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "10,4",
-      "uid": 53,
-      "kind": "chess",
-      "id": "chess_char_4_02_b",
-      "golden": true,
-      "row": 10,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": [
-       "chess_item_4_09_e_b"
-      ]
-     },
-     {
-      "key": "11,8",
-      "uid": 61,
-      "kind": "chess",
-      "id": "chess_char_2_07_b",
-      "golden": true,
-      "row": 11,
-      "col": 8,
-      "dir": "DOWN",
-      "items": [
-       "chess_item_3_04_e_b",
-       "chess_item_6_03_e_a"
-      ]
-     },
-     {
-      "key": "9,3",
-      "uid": 64,
-      "kind": "chess",
-      "id": "chess_char_6_14_a",
-      "golden": false,
-      "row": 9,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "11,7",
-      "uid": 69,
-      "kind": "chess",
-      "id": "chess_char_2_01_b",
-      "golden": true,
-      "row": 11,
-      "col": 7,
-      "dir": "DOWN",
-      "items": [
-       "chess_item_2_10_e_a",
-       "chess_item_4_09_e_b"
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 7,
+       "arcaneShip": 4,
+       "preciShip": 2
+      },
+      "board": {
+       "lethaniaShip": 6,
+       "arcaneShip": 2,
+       "preciShip": 2
+      },
+      "plan": [
+       "preciShip:5"
       ]
      }
-    ],
-    "focus": "lethaniaShip",
-    "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 15,
-     "lethaniaOwned": 9,
-     "deployChess": 8,
-     "lethaniaDeploy": 7,
-     "lethaniaBases": 8,
-     "lethaniaLayers": 154,
-     "lethaniaTier": 2,
-     "lethaniaActive": true
-    }
-   }
-  },
-  {
-   "id": "a09",
-   "rank": 9,
-   "seed": 1492,
-   "round": 12,
-   "source": "ai",
-   "arm": "chess",
-   "focus": "lethaniaShip",
-   "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 18,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 18 个",
-   "aiFight": {
-    "leaks": 18,
-    "killed": 7,
-    "total": 25,
-    "perfect": false,
-    "layerGains": {
-     "lethaniaShip": 37
-    },
-    "layerGainSum": 37,
-    "damageDealt": 850871,
-    "coins": 0
-   },
-   "ai": {
-    "lpAfter": 0,
-    "funds": 0,
-    "level": 5,
-    "owned": 16,
-    "deploy": 8,
-    "cap": 8,
-    "bandId": "band_bonus",
-    "board": [
-     {
-      "key": "9,7",
-      "uid": 33,
-      "kind": "chess",
-      "id": "chess_char_2_14_b",
-      "golden": true,
-      "row": 9,
-      "col": 7,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "11,7",
-      "uid": 43,
-      "kind": "chess",
-      "id": "chess_char_1_19_a",
-      "golden": false,
-      "row": 11,
-      "col": 7,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "12,3",
-      "uid": 48,
-      "kind": "chess",
-      "id": "chess_char_5_01_a",
-      "golden": false,
-      "row": 12,
-      "col": 3,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "10,4",
-      "uid": 55,
-      "kind": "chess",
-      "id": "chess_char_2_01_b",
-      "golden": true,
-      "row": 10,
-      "col": 4,
-      "dir": "DOWN",
-      "items": [
-       "chess_item_4_10_e_a",
-       "chess_item_3_02_e_b"
-      ]
-     },
-     {
-      "key": "9,3",
-      "uid": 56,
-      "kind": "chess",
-      "id": "chess_char_6_14_a",
-      "golden": false,
-      "row": 9,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": [
-       "chess_item_3_02_e_b"
-      ]
-     },
-     {
-      "key": "11,8",
-      "uid": 58,
-      "kind": "chess",
-      "id": "chess_char_6_12_b",
-      "golden": true,
-      "row": 11,
-      "col": 8,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "9,4",
-      "uid": 60,
-      "kind": "chess",
-      "id": "chess_char_6_14_a",
-      "golden": false,
-      "row": 9,
-      "col": 4,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "12,4",
-      "uid": 64,
-      "kind": "chess",
-      "id": "chess_char_4_01_a",
-      "golden": false,
-      "row": 12,
-      "col": 4,
-      "dir": "DOWN",
-      "items": []
-     }
-    ],
-    "focus": "lethaniaShip",
-    "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 16,
-     "lethaniaOwned": 7,
-     "deployChess": 8,
-     "lethaniaDeploy": 6,
-     "lethaniaBases": 5,
-     "lethaniaLayers": 145,
-     "lethaniaTier": 2,
-     "lethaniaActive": true
-    }
-   }
-  },
-  {
-   "id": "a10",
-   "rank": 10,
-   "seed": 1389,
-   "round": 8,
-   "source": "ai",
-   "arm": "chess",
-   "focus": "lethaniaShip",
-   "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 17,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 17 个",
-   "aiFight": {
-    "leaks": 17,
-    "killed": 12,
-    "total": 29,
-    "perfect": false,
-    "layerGains": {
-     "swiftShip": 4,
-     "skillfulShip": 4,
-     "deputShip": 6
-    },
-    "layerGainSum": 14,
-    "damageDealt": 268064,
-    "coins": 0
-   },
-   "ai": {
-    "lpAfter": 4,
-    "funds": 0,
-    "level": 5,
-    "owned": 10,
-    "deploy": 8,
-    "cap": 8,
-    "bandId": "band_bonus",
-    "board": [
-     {
-      "key": "11,5",
-      "uid": 4,
-      "kind": "chess",
-      "id": "chess_char_1_11_a",
-      "golden": false,
-      "row": 11,
-      "col": 5,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "11,3",
-      "uid": 10,
-      "kind": "chess",
-      "id": "chess_char_2_14_a",
-      "golden": false,
-      "row": 11,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,7",
-      "uid": 15,
-      "kind": "chess",
-      "id": "chess_char_1_17_b",
-      "golden": true,
-      "row": 10,
-      "col": 7,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "10,3",
-      "uid": 16,
-      "kind": "chess",
-      "id": "chess_char_2_23_a",
-      "golden": false,
-      "row": 10,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,5",
-      "uid": 17,
-      "kind": "chess",
-      "id": "chess_char_3_05_a",
-      "golden": false,
-      "row": 10,
-      "col": 5,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "9,4",
-      "uid": 18,
-      "kind": "chess",
-      "id": "chess_char_3_26_a",
-      "golden": false,
-      "row": 9,
-      "col": 4,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "9,3",
-      "uid": 19,
-      "kind": "chess",
-      "id": "chess_char_3_01_a",
-      "golden": false,
-      "row": 9,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": [
-       "chess_item_4_09_e_a",
-       "chess_item_2_10_e_a"
-      ]
-     },
-     {
-      "key": "9,7",
-      "uid": 21,
-      "kind": "chess",
-      "id": "chess_char_1_19_a",
-      "golden": false,
-      "row": 9,
-      "col": 7,
-      "dir": "UP",
-      "items": []
-     }
-    ],
-    "focus": "lethaniaShip",
-    "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 10,
-     "lethaniaOwned": 2,
-     "deployChess": 8,
-     "lethaniaDeploy": 2,
-     "lethaniaBases": 2,
-     "lethaniaLayers": 0,
-     "lethaniaTier": 0,
-     "lethaniaActive": false
-    }
-   }
-  },
-  {
-   "id": "a11",
-   "rank": 11,
-   "seed": 1303,
-   "round": 12,
-   "source": "ai",
-   "arm": "chess",
-   "focus": "lethaniaShip",
-   "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 15,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 15 个",
-   "aiFight": {
-    "leaks": 15,
-    "killed": 17,
-    "total": 32,
-    "perfect": false,
-    "layerGains": {
-     "swiftShip": 2,
-     "skillfulShip": 2,
-     "lethaniaShip": 19
-    },
-    "layerGainSum": 23,
-    "damageDealt": 2422430,
-    "coins": 0
-   },
-   "ai": {
-    "lpAfter": 0,
-    "funds": 0,
-    "level": 5,
-    "owned": 11,
-    "deploy": 8,
-    "cap": 8,
-    "bandId": "band_bonus",
-    "board": [
-     {
-      "key": "11,5",
-      "uid": 4,
-      "kind": "chess",
-      "id": "chess_char_1_17_a",
-      "golden": false,
-      "row": 11,
-      "col": 5,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "11,3",
-      "uid": 7,
-      "kind": "chess",
-      "id": "chess_char_1_19_b",
-      "golden": true,
-      "row": 11,
-      "col": 3,
-      "dir": "DOWN",
-      "items": [
-       "chess_item_3_04_e_a",
-       "chess_item_4_09_e_b"
-      ]
-     },
-     {
-      "key": "9,3",
-      "uid": 24,
-      "kind": "chess",
-      "id": "chess_char_5_11_a",
-      "golden": false,
-      "row": 9,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,5",
-      "uid": 30,
-      "kind": "chess",
-      "id": "chess_char_4_02_a",
-      "golden": false,
-      "row": 10,
-      "col": 5,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "10,3",
-      "uid": 32,
-      "kind": "chess",
-      "id": "chess_char_1_09_b",
-      "golden": true,
-      "row": 10,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "12,5",
-      "uid": 34,
-      "kind": "chess",
-      "id": "chess_char_6_12_a",
-      "golden": false,
-      "row": 12,
-      "col": 5,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,4",
-      "uid": 36,
-      "kind": "chess",
-      "id": "chess_char_3_02_a",
-      "golden": false,
-      "row": 10,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "11,4",
-      "uid": 38,
-      "kind": "chess",
-      "id": "chess_char_4_01_a",
-      "golden": false,
-      "row": 11,
-      "col": 4,
-      "dir": "DOWN",
-      "items": []
-     }
-    ],
-    "focus": "lethaniaShip",
-    "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 11,
-     "lethaniaOwned": 5,
-     "deployChess": 8,
-     "lethaniaDeploy": 5,
-     "lethaniaBases": 5,
-     "lethaniaLayers": 27,
-     "lethaniaTier": 2,
-     "lethaniaActive": true
-    }
-   }
-  },
-  {
-   "id": "a12",
-   "rank": 12,
-   "seed": 1435,
-   "round": 10,
-   "source": "ai",
-   "arm": "chess",
-   "focus": "lethaniaShip",
-   "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 15,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 15 个",
-   "aiFight": {
-    "leaks": 15,
-    "killed": 17,
-    "total": 32,
-    "perfect": false,
-    "layerGains": {
-     "swiftShip": 2,
-     "skillfulShip": 2,
-     "arcaneShip": 4,
-     "preciShip": 4
-    },
-    "layerGainSum": 12,
-    "damageDealt": 221390,
-    "coins": 0
-   },
-   "ai": {
-    "lpAfter": 0,
-    "funds": 0,
-    "level": 5,
-    "owned": 15,
-    "deploy": 8,
-    "cap": 8,
-    "bandId": "band_bonus",
-    "board": [
-     {
-      "key": "11,7",
-      "uid": 1,
-      "kind": "chess",
-      "id": "chess_char_1_19_a",
-      "golden": false,
-      "row": 11,
-      "col": 7,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "10,4",
-      "uid": 3,
-      "kind": "chess",
-      "id": "chess_char_1_17_a",
-      "golden": false,
-      "row": 10,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "12,6",
-      "uid": 6,
-      "kind": "chess",
-      "id": "chess_char_1_09_a",
-      "golden": false,
-      "row": 12,
-      "col": 6,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "12,4",
-      "uid": 11,
-      "kind": "chess",
-      "id": "chess_char_3_16_a",
-      "golden": false,
-      "row": 12,
-      "col": 4,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "11,4",
-      "uid": 13,
-      "kind": "chess",
-      "id": "chess_char_1_07_b",
-      "golden": true,
-      "row": 11,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "11,6",
-      "uid": 14,
-      "kind": "chess",
-      "id": "chess_char_4_18_a",
-      "golden": false,
-      "row": 11,
-      "col": 6,
-      "dir": "UP",
-      "items": []
-     },
-     {
-      "key": "11,5",
-      "uid": 16,
-      "kind": "chess",
-      "id": "chess_char_3_26_a",
-      "golden": false,
-      "row": 11,
-      "col": 5,
-      "dir": "UP",
-      "items": []
-     },
-     {
-      "key": "12,5",
-      "uid": 23,
-      "kind": "chess",
-      "id": "chess_char_5_02_a",
-      "golden": false,
-      "row": 12,
-      "col": 5,
-      "dir": "DOWN",
-      "items": []
-     }
-    ],
-    "focus": "lethaniaShip",
-    "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 15,
-     "lethaniaOwned": 1,
-     "deployChess": 8,
-     "lethaniaDeploy": 1,
-     "lethaniaBases": 1,
-     "lethaniaLayers": 0,
-     "lethaniaTier": 0,
-     "lethaniaActive": false
-    }
-   }
-  },
-  {
-   "id": "a13",
-   "rank": 13,
-   "seed": 1284,
-   "round": 7,
-   "source": "ai",
-   "arm": "chess",
-   "focus": "lethaniaShip",
-   "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 14,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 14 个",
-   "aiFight": {
-    "leaks": 14,
-    "killed": 10,
-    "total": 24,
-    "perfect": false,
-    "layerGains": {
-     "skillfulShip": 2
-    },
-    "layerGainSum": 2,
-    "damageDealt": 273603,
-    "coins": 0
-   },
-   "ai": {
-    "lpAfter": 0,
-    "funds": 0,
-    "level": 4,
-    "owned": 12,
-    "deploy": 8,
-    "cap": 8,
-    "bandId": "band_bonus",
-    "board": [
-     {
-      "key": "11,3",
-      "uid": 6,
-      "kind": "chess",
-      "id": "chess_char_1_09_a",
-      "golden": false,
-      "row": 11,
-      "col": 3,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "9,5",
-      "uid": 8,
-      "kind": "chess",
-      "id": "chess_char_1_14_a",
-      "golden": false,
-      "row": 9,
-      "col": 5,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "9,7",
-      "uid": 9,
-      "kind": "chess",
-      "id": "chess_char_1_17_a",
-      "golden": false,
-      "row": 9,
-      "col": 7,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "9,4",
-      "uid": 11,
-      "kind": "chess",
-      "id": "chess_char_1_10_a",
-      "golden": false,
-      "row": 9,
-      "col": 4,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "10,5",
-      "uid": 12,
-      "kind": "chess",
-      "id": "chess_char_1_19_a",
-      "golden": false,
-      "row": 10,
-      "col": 5,
-      "dir": "LEFT",
-      "items": [
-       "chess_item_3_12_e_a"
-      ]
-     },
-     {
-      "key": "9,3",
-      "uid": 13,
-      "kind": "chess",
-      "id": "chess_char_3_25_a",
-      "golden": false,
-      "row": 9,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,3",
-      "uid": 15,
-      "kind": "chess",
-      "id": "chess_char_3_16_a",
-      "golden": false,
-      "row": 10,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "11,5",
-      "uid": 16,
-      "kind": "chess",
-      "id": "chess_char_1_19_a",
-      "golden": false,
-      "row": 11,
-      "col": 5,
-      "dir": "DOWN",
-      "items": []
-     }
-    ],
-    "focus": "lethaniaShip",
-    "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 12,
-     "lethaniaOwned": 2,
-     "deployChess": 8,
-     "lethaniaDeploy": 2,
-     "lethaniaBases": 1,
-     "lethaniaLayers": 0,
-     "lethaniaTier": 0,
-     "lethaniaActive": false
     }
    }
   },
@@ -2303,89 +2884,88 @@
    "arm": "chess",
    "focus": "lethaniaShip",
    "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 14,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 14 个",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 13,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 13 个",
    "aiFight": {
-    "leaks": 14,
-    "killed": 10,
+    "leaks": 13,
+    "killed": 11,
     "total": 24,
     "perfect": false,
-    "layerGains": {
-     "swiftShip": 2,
-     "skillfulShip": 2
-    },
-    "layerGainSum": 4,
-    "damageDealt": 261519,
+    "layerGains": {},
+    "layerGainSum": 0,
+    "damageDealt": 293041,
     "coins": 0
    },
    "ai": {
-    "lpAfter": 5,
-    "funds": 0,
-    "level": 4,
-    "owned": 11,
+    "lpAfter": 8,
+    "funds": 1,
+    "level": 3,
+    "owned": 15,
     "deploy": 8,
     "cap": 8,
     "bandId": "band_bonus",
     "board": [
      {
-      "key": "9,4",
-      "uid": 2,
-      "kind": "chess",
-      "id": "chess_char_1_10_a",
-      "golden": false,
-      "row": 9,
-      "col": 4,
-      "dir": "UP",
-      "items": []
-     },
-     {
       "key": "10,4",
-      "uid": 4,
-      "kind": "chess",
-      "id": "chess_char_1_13_a",
-      "golden": false,
-      "row": 10,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,3",
-      "uid": 7,
-      "kind": "chess",
-      "id": "chess_char_1_07_a",
-      "golden": false,
-      "row": 10,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "11,3",
-      "uid": 8,
-      "kind": "chess",
-      "id": "chess_char_1_17_a",
-      "golden": false,
-      "row": 11,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,5",
       "uid": 11,
       "kind": "chess",
       "id": "chess_char_1_20_b",
       "golden": true,
       "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,3",
+      "uid": 13,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 11,
+      "col": 3,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_3_02_e_a"
+      ]
+     },
+     {
+      "key": "11,5",
+      "uid": 15,
+      "kind": "chess",
+      "id": "chess_char_2_07_a",
+      "golden": false,
+      "row": 11,
       "col": 5,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 16,
+      "kind": "chess",
+      "id": "chess_char_2_14_a",
+      "golden": false,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,8",
+      "uid": 18,
+      "kind": "chess",
+      "id": "chess_char_1_19_a",
+      "golden": false,
+      "row": 9,
+      "col": 8,
       "dir": "RIGHT",
       "items": []
      },
      {
       "key": "11,4",
-      "uid": 13,
+      "uid": 20,
       "kind": "chess",
       "id": "chess_char_2_01_a",
       "golden": false,
@@ -2395,266 +2975,155 @@
       "items": []
      },
      {
-      "key": "9,8",
-      "uid": 16,
+      "key": "9,4",
+      "uid": 23,
       "kind": "chess",
-      "id": "chess_char_1_19_a",
-      "golden": false,
+      "id": "chess_char_2_18_b",
+      "golden": true,
       "row": 9,
-      "col": 8,
+      "col": 4,
       "dir": "UP",
       "items": []
      },
      {
-      "key": "11,5",
-      "uid": 18,
+      "key": "10,5",
+      "uid": 24,
       "kind": "chess",
-      "id": "chess_char_3_26_a",
+      "id": "chess_char_4_22_a",
+      "golden": false,
+      "row": 10,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,6",
+      "uid": 26,
+      "kind": "token",
+      "id": "token_10003_cgbird_bird",
       "golden": false,
       "row": 11,
-      "col": 5,
-      "dir": "DOWN",
+      "col": 6,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,7",
+      "uid": 27,
+      "kind": "token",
+      "id": "token_10003_cgbird_bird",
+      "golden": false,
+      "row": 11,
+      "col": 7,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,8",
+      "uid": 28,
+      "kind": "token",
+      "id": "token_10003_cgbird_bird",
+      "golden": false,
+      "row": 11,
+      "col": 8,
+      "dir": "RIGHT",
       "items": []
      }
     ],
-    "focus": "lethaniaShip",
+    "focus": "arcaneShip",
     "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 11,
-     "lethaniaOwned": 2,
+     "focus": "arcaneShip",
+     "ownedChess": 15,
+     "lethaniaOwned": 4,
      "deployChess": 8,
-     "lethaniaDeploy": 2,
-     "lethaniaBases": 2,
-     "lethaniaLayers": 0,
-     "lethaniaTier": 0,
-     "lethaniaActive": false
+     "lethaniaDeploy": 4,
+     "lethaniaBases": 3,
+     "lethaniaLayers": 13,
+     "lethaniaTier": 1,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 3,
+       "arcaneShip": 1,
+       "preciShip": 3
+      },
+      "board": {
+       "lethaniaShip": 3,
+       "arcaneShip": 0,
+       "preciShip": 2
+      },
+      "plan": [
+       "arcaneShip:5",
+       "lethaniaShip:4"
+      ]
+     }
     }
    }
   },
   {
    "id": "a15",
    "rank": 15,
-   "seed": 1030,
-   "round": 11,
-   "source": "ai",
-   "arm": "chess",
-   "focus": "lethaniaShip",
-   "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 13,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 13 个",
-   "aiFight": {
-    "leaks": 13,
-    "killed": 15,
-    "total": 28,
-    "perfect": false,
-    "layerGains": {
-     "skillfulShip": 6
-    },
-    "layerGainSum": 6,
-    "damageDealt": 432552,
-    "coins": 0
-   },
-   "ai": {
-    "lpAfter": 5,
-    "funds": 0,
-    "level": 5,
-    "owned": 14,
-    "deploy": 8,
-    "cap": 8,
-    "bandId": "band_bonus",
-    "board": [
-     {
-      "key": "11,3",
-      "uid": 1,
-      "kind": "chess",
-      "id": "chess_char_1_09_a",
-      "golden": false,
-      "row": 11,
-      "col": 3,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "10,4",
-      "uid": 14,
-      "kind": "chess",
-      "id": "chess_char_2_01_a",
-      "golden": false,
-      "row": 10,
-      "col": 4,
-      "dir": "DOWN",
-      "items": [
-       "chess_item_4_09_e_a"
-      ]
-     },
-     {
-      "key": "11,4",
-      "uid": 18,
-      "kind": "chess",
-      "id": "chess_char_3_16_a",
-      "golden": false,
-      "row": 11,
-      "col": 4,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "9,3",
-      "uid": 21,
-      "kind": "chess",
-      "id": "chess_char_2_11_b",
-      "golden": true,
-      "row": 9,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "9,4",
-      "uid": 42,
-      "kind": "chess",
-      "id": "chess_char_5_11_a",
-      "golden": false,
-      "row": 9,
-      "col": 4,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "10,3",
-      "uid": 50,
-      "kind": "chess",
-      "id": "chess_char_4_27_a",
-      "golden": false,
-      "row": 10,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,5",
-      "uid": 51,
-      "kind": "chess",
-      "id": "chess_char_4_02_a",
-      "golden": false,
-      "row": 10,
-      "col": 5,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "11,5",
-      "uid": 53,
-      "kind": "chess",
-      "id": "chess_char_2_01_a",
-      "golden": false,
-      "row": 11,
-      "col": 5,
-      "dir": "DOWN",
-      "items": []
-     }
-    ],
-    "focus": "lethaniaShip",
-    "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 14,
-     "lethaniaOwned": 6,
-     "deployChess": 8,
-     "lethaniaDeploy": 4,
-     "lethaniaBases": 4,
-     "lethaniaLayers": 12,
-     "lethaniaTier": 1,
-     "lethaniaActive": true
-    }
-   }
-  },
-  {
-   "id": "a16",
-   "rank": 16,
    "seed": 1264,
-   "round": 11,
+   "round": 13,
    "source": "ai",
    "arm": "chess",
    "focus": "lethaniaShip",
    "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 13,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 13 个",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 12,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 12 个",
    "aiFight": {
-    "leaks": 13,
-    "killed": 1,
-    "total": 13,
+    "leaks": 12,
+    "killed": 44,
+    "total": 56,
     "perfect": false,
     "layerGains": {
-     "sargonShip": 22,
-     "preciShip": 16,
-     "lethaniaShip": 2
+     "arcaneShip": 23,
+     "preciShip": 23,
+     "lethaniaShip": 27
     },
-    "layerGainSum": 40,
-    "damageDealt": 119727,
+    "layerGainSum": 73,
+    "damageDealt": 2661026,
     "coins": 0
    },
    "ai": {
     "lpAfter": 0,
-    "funds": 1,
-    "level": 5,
-    "owned": 14,
+    "funds": 0,
+    "level": 4,
+    "owned": 15,
     "deploy": 8,
     "cap": 8,
     "bandId": "band_bonus",
     "board": [
      {
-      "key": "10,4",
-      "uid": 7,
-      "kind": "chess",
-      "id": "chess_char_1_02_b",
-      "golden": true,
-      "row": 10,
-      "col": 4,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "9,4",
-      "uid": 25,
-      "kind": "chess",
-      "id": "chess_char_3_01_a",
-      "golden": false,
-      "row": 9,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "11,5",
-      "uid": 30,
+      "key": "11,4",
+      "uid": 22,
       "kind": "chess",
       "id": "chess_char_2_07_b",
       "golden": true,
       "row": 11,
-      "col": 5,
+      "col": 4,
       "dir": "DOWN",
       "items": [
-       "chess_item_4_09_e_a"
+       "chess_item_4_09_e_b"
       ]
      },
      {
-      "key": "11,4",
-      "uid": 32,
+      "key": "9,3",
+      "uid": 29,
       "kind": "chess",
-      "id": "chess_char_6_12_a",
-      "golden": false,
-      "row": 11,
-      "col": 4,
+      "id": "chess_char_3_01_b",
+      "golden": true,
+      "row": 9,
+      "col": 3,
       "dir": "RIGHT",
       "items": []
      },
      {
       "key": "9,8",
-      "uid": 33,
+      "uid": 53,
       "kind": "chess",
-      "id": "chess_char_2_01_a",
+      "id": "chess_char_4_02_a",
       "golden": false,
       "row": 9,
       "col": 8,
@@ -2662,19 +3131,188 @@
       "items": []
      },
      {
-      "key": "10,3",
-      "uid": 37,
+      "key": "11,3",
+      "uid": 59,
       "kind": "chess",
-      "id": "chess_char_5_23_a",
+      "id": "chess_char_2_01_b",
+      "golden": true,
+      "row": 11,
+      "col": 3,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_4_09_e_b"
+      ]
+     },
+     {
+      "key": "10,4",
+      "uid": 64,
+      "kind": "chess",
+      "id": "chess_char_4_14_b",
+      "golden": true,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 65,
+      "kind": "token",
+      "id": "token_10032_jesca2_jckshd",
       "golden": false,
+      "row": 10,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 71,
+      "kind": "chess",
+      "id": "chess_char_4_18_b",
+      "golden": true,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_3_04_e_a"
+      ]
+     },
+     {
+      "key": "11,7",
+      "uid": 72,
+      "kind": "chess",
+      "id": "chess_char_5_01_a",
+      "golden": false,
+      "row": 11,
+      "col": 7,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "9,4",
+      "uid": 73,
+      "kind": "chess",
+      "id": "chess_char_5_11_a",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "UP",
+      "items": []
+     }
+    ],
+    "focus": "preciShip",
+    "lethania": {
+     "focus": "preciShip",
+     "ownedChess": 15,
+     "lethaniaOwned": 10,
+     "deployChess": 8,
+     "lethaniaDeploy": 6,
+     "lethaniaBases": 6,
+     "lethaniaLayers": 167,
+     "lethaniaTier": 2,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 6,
+       "arcaneShip": 4,
+       "preciShip": 2
+      },
+      "board": {
+       "lethaniaShip": 6,
+       "arcaneShip": 3,
+       "preciShip": 2
+      },
+      "plan": [
+       "preciShip:5"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "a16",
+   "rank": 16,
+   "seed": 1338,
+   "round": 9,
+   "source": "ai",
+   "arm": "chess",
+   "focus": "lethaniaShip",
+   "strategy": "lethania",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 11,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 11 个",
+   "aiFight": {
+    "leaks": 11,
+    "killed": 20,
+    "total": 31,
+    "perfect": false,
+    "layerGains": {
+     "lethaniaShip": 10
+    },
+    "layerGainSum": 10,
+    "damageDealt": 403265,
+    "coins": 0
+   },
+   "ai": {
+    "lpAfter": 2,
+    "funds": 0,
+    "level": 3,
+    "owned": 16,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "11,4",
+      "uid": 10,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 11,
+      "col": 4,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_3_04_e_a",
+       "chess_item_4_09_e_a"
+      ]
+     },
+     {
+      "key": "9,3",
+      "uid": 12,
+      "kind": "chess",
+      "id": "chess_char_1_20_b",
+      "golden": true,
+      "row": 9,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 22,
+      "kind": "chess",
+      "id": "chess_char_1_07_b",
+      "golden": true,
       "row": 10,
       "col": 3,
       "dir": "RIGHT",
       "items": []
      },
      {
+      "key": "9,8",
+      "uid": 24,
+      "kind": "chess",
+      "id": "chess_char_4_02_a",
+      "golden": false,
+      "row": 9,
+      "col": 8,
+      "dir": "UP",
+      "items": []
+     },
+     {
       "key": "11,3",
-      "uid": 38,
+      "uid": 27,
       "kind": "chess",
       "id": "chess_char_4_01_a",
       "golden": false,
@@ -2685,7 +3323,202 @@
      },
      {
       "key": "11,7",
-      "uid": 39,
+      "uid": 31,
+      "kind": "chess",
+      "id": "chess_char_1_19_a",
+      "golden": false,
+      "row": 11,
+      "col": 7,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "11,6",
+      "uid": 34,
+      "kind": "chess",
+      "id": "chess_char_2_07_a",
+      "golden": false,
+      "row": 11,
+      "col": 6,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_4_10_e_a"
+      ]
+     },
+     {
+      "key": "10,8",
+      "uid": 37,
+      "kind": "chess",
+      "id": "chess_char_3_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 8,
+      "dir": "RIGHT",
+      "items": []
+     }
+    ],
+    "focus": "arcaneShip",
+    "lethania": {
+     "focus": "arcaneShip",
+     "ownedChess": 16,
+     "lethaniaOwned": 10,
+     "deployChess": 8,
+     "lethaniaDeploy": 6,
+     "lethaniaBases": 7,
+     "lethaniaLayers": 43,
+     "lethaniaTier": 2,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 7,
+       "arcaneShip": 1,
+       "preciShip": 2
+      },
+      "board": {
+       "lethaniaShip": 6,
+       "arcaneShip": 1,
+       "preciShip": 2
+      },
+      "plan": [
+       "arcaneShip:5",
+       "preciShip:4"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "a17",
+   "rank": 17,
+   "seed": 1264,
+   "round": 11,
+   "source": "ai",
+   "arm": "chess",
+   "focus": "lethaniaShip",
+   "strategy": "lethania",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 10,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 10 个",
+   "aiFight": {
+    "leaks": 10,
+    "killed": 6,
+    "total": 13,
+    "perfect": false,
+    "layerGains": {
+     "arcaneShip": 4,
+     "preciShip": 4,
+     "lethaniaShip": 12
+    },
+    "layerGainSum": 20,
+    "damageDealt": 383498,
+    "coins": 1
+   },
+   "ai": {
+    "lpAfter": 5,
+    "funds": 0,
+    "level": 4,
+    "owned": 15,
+    "deploy": 8,
+    "cap": 8,
+    "bandId": "band_bonus",
+    "board": [
+     {
+      "key": "11,4",
+      "uid": 22,
+      "kind": "chess",
+      "id": "chess_char_2_07_b",
+      "golden": true,
+      "row": 11,
+      "col": 4,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_4_09_e_b"
+      ]
+     },
+     {
+      "key": "10,5",
+      "uid": 29,
+      "kind": "chess",
+      "id": "chess_char_3_01_b",
+      "golden": true,
+      "row": 10,
+      "col": 5,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 35,
+      "kind": "chess",
+      "id": "chess_char_4_18_a",
+      "golden": false,
+      "row": 11,
+      "col": 5,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_3_04_e_a"
+      ]
+     },
+     {
+      "key": "10,4",
+      "uid": 36,
+      "kind": "chess",
+      "id": "chess_char_4_14_a",
+      "golden": false,
+      "row": 10,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,4",
+      "uid": 37,
+      "kind": "token",
+      "id": "token_10032_jesca2_jckshd",
+      "golden": false,
+      "row": 9,
+      "col": 4,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 44,
+      "kind": "chess",
+      "id": "chess_char_4_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "9,8",
+      "uid": 53,
+      "kind": "chess",
+      "id": "chess_char_4_02_a",
+      "golden": false,
+      "row": 9,
+      "col": 8,
+      "dir": "UP",
+      "items": []
+     },
+     {
+      "key": "11,3",
+      "uid": 59,
+      "kind": "chess",
+      "id": "chess_char_2_01_b",
+      "golden": true,
+      "row": 11,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_4_09_e_b"
+      ]
+     },
+     {
+      "key": "11,7",
+      "uid": 61,
       "kind": "chess",
       "id": "chess_char_5_01_a",
       "golden": false,
@@ -2693,630 +3526,511 @@
       "col": 7,
       "dir": "LEFT",
       "items": []
-     },
-     {
-      "key": "11,6",
-      "uid": 40,
-      "kind": "token",
-      "id": "token_10026_bgsnow_subbow",
-      "golden": false,
-      "row": 11,
-      "col": 6,
-      "dir": "DOWN",
-      "items": []
      }
     ],
-    "focus": "lethaniaShip",
+    "focus": "preciShip",
     "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 14,
-     "lethaniaOwned": 6,
+     "focus": "preciShip",
+     "ownedChess": 15,
+     "lethaniaOwned": 8,
      "deployChess": 8,
-     "lethaniaDeploy": 5,
-     "lethaniaBases": 5,
-     "lethaniaLayers": 31,
-     "lethaniaTier": 2,
-     "lethaniaActive": true
-    }
-   }
-  },
-  {
-   "id": "a17",
-   "rank": 17,
-   "seed": 1196,
-   "round": 11,
-   "source": "ai",
-   "arm": "chess",
-   "focus": "lethaniaShip",
-   "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 12,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 12 个",
-   "aiFight": {
-    "leaks": 12,
-    "killed": 7,
-    "total": 19,
-    "perfect": false,
-    "layerGains": {
-     "swiftShip": 4,
-     "skillfulShip": 4,
-     "lethaniaShip": 2
-    },
-    "layerGainSum": 10,
-    "damageDealt": 686767,
-    "coins": 0
-   },
-   "ai": {
-    "lpAfter": 8,
-    "funds": 1,
-    "level": 5,
-    "owned": 14,
-    "deploy": 9,
-    "cap": 9,
-    "bandId": "band_bonus",
-    "board": [
-     {
-      "key": "12,5",
-      "uid": 1,
-      "kind": "chess",
-      "id": "chess_char_1_19_a",
-      "golden": false,
-      "row": 12,
-      "col": 5,
-      "dir": "DOWN",
-      "items": [
-       "chess_item_4_09_e_b"
-      ]
-     },
-     {
-      "key": "9,7",
-      "uid": 21,
-      "kind": "chess",
-      "id": "chess_char_1_17_b",
-      "golden": true,
-      "row": 9,
-      "col": 7,
-      "dir": "LEFT",
-      "items": [
-       "chess_item_3_04_e_b"
-      ]
-     },
-     {
-      "key": "9,4",
-      "uid": 30,
-      "kind": "chess",
-      "id": "chess_char_3_01_b",
-      "golden": true,
-      "row": 9,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": [
-       "chess_item_4_09_e_b",
-       "chess_item_3_12_e_a"
-      ]
-     },
-     {
-      "key": "10,4",
-      "uid": 34,
-      "kind": "chess",
-      "id": "chess_char_4_02_a",
-      "golden": false,
-      "row": 10,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "11,8",
-      "uid": 39,
-      "kind": "chess",
-      "id": "chess_char_2_07_a",
-      "golden": false,
-      "row": 11,
-      "col": 8,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "12,4",
-      "uid": 40,
-      "kind": "chess",
-      "id": "chess_char_1_09_a",
-      "golden": false,
-      "row": 12,
-      "col": 4,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "11,7",
-      "uid": 49,
-      "kind": "chess",
-      "id": "chess_char_3_02_a",
-      "golden": false,
-      "row": 11,
-      "col": 7,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,3",
-      "uid": 52,
-      "kind": "chess",
-      "id": "chess_char_5_18_a",
-      "golden": false,
-      "row": 10,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "9,3",
-      "uid": 53,
-      "kind": "chess",
-      "id": "chess_char_5_11_a",
-      "golden": false,
-      "row": 9,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     }
-    ],
-    "focus": "lethaniaShip",
-    "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 14,
-     "lethaniaOwned": 7,
-     "deployChess": 9,
      "lethaniaDeploy": 6,
-     "lethaniaBases": 6,
-     "lethaniaLayers": 28,
+     "lethaniaBases": 7,
+     "lethaniaLayers": 105,
      "lethaniaTier": 2,
-     "lethaniaActive": true
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 7,
+       "arcaneShip": 3,
+       "preciShip": 2
+      },
+      "board": {
+       "lethaniaShip": 6,
+       "arcaneShip": 2,
+       "preciShip": 2
+      },
+      "plan": [
+       "preciShip:5"
+      ]
+     }
     }
    }
   },
   {
    "id": "a18",
    "rank": 18,
-   "seed": 1420,
-   "round": 8,
+   "seed": 1316,
+   "round": 14,
    "source": "ai",
    "arm": "chess",
    "focus": "lethaniaShip",
    "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 12,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 12 个",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 10,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 10 个",
    "aiFight": {
-    "leaks": 12,
-    "killed": 8,
-    "total": 20,
+    "leaks": 10,
+    "killed": 5,
+    "total": 12,
     "perfect": false,
     "layerGains": {
-     "skillfulShip": 2
+     "arcaneShip": 16,
+     "preciShip": 16,
+     "lethaniaShip": 14
     },
-    "layerGainSum": 2,
-    "damageDealt": 124674,
+    "layerGainSum": 46,
+    "damageDealt": 1088920,
     "coins": 0
    },
    "ai": {
     "lpAfter": 0,
-    "funds": 0,
+    "funds": 1,
     "level": 5,
-    "owned": 10,
+    "owned": 9,
     "deploy": 8,
     "cap": 8,
     "bandId": "band_bonus",
     "board": [
      {
-      "key": "10,6",
-      "uid": 1,
+      "key": "10,5",
+      "uid": 26,
       "kind": "chess",
-      "id": "chess_char_1_11_a",
-      "golden": false,
+      "id": "chess_char_1_09_b",
+      "golden": true,
       "row": 10,
-      "col": 6,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "9,7",
-      "uid": 4,
-      "kind": "chess",
-      "id": "chess_char_1_05_a",
-      "golden": false,
-      "row": 9,
-      "col": 7,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "9,6",
-      "uid": 6,
-      "kind": "chess",
-      "id": "chess_char_1_20_a",
-      "golden": false,
-      "row": 9,
-      "col": 6,
+      "col": 5,
       "dir": "RIGHT",
       "items": []
      },
      {
       "key": "10,8",
-      "uid": 9,
+      "uid": 54,
       "kind": "chess",
-      "id": "chess_char_1_19_a",
-      "golden": false,
+      "id": "chess_char_2_07_b",
+      "golden": true,
       "row": 10,
       "col": 8,
-      "dir": "LEFT",
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_4_09_e_b",
+       "chess_item_3_02_e_a"
+      ]
+     },
+     {
+      "key": "9,8",
+      "uid": 56,
+      "kind": "chess",
+      "id": "chess_char_3_01_b",
+      "golden": true,
+      "row": 9,
+      "col": 8,
+      "dir": "RIGHT",
       "items": []
      },
      {
-      "key": "11,5",
-      "uid": 10,
+      "key": "10,7",
+      "uid": 69,
       "kind": "chess",
-      "id": "chess_char_1_09_a",
+      "id": "chess_char_3_02_b",
+      "golden": true,
+      "row": 10,
+      "col": 7,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "11,8",
+      "uid": 81,
+      "kind": "chess",
+      "id": "chess_char_2_01_b",
+      "golden": true,
+      "row": 11,
+      "col": 8,
+      "dir": "DOWN",
+      "items": [
+       "chess_item_4_09_e_b"
+      ]
+     },
+     {
+      "key": "11,7",
+      "uid": 83,
+      "kind": "chess",
+      "id": "chess_char_4_02_a",
       "golden": false,
       "row": 11,
-      "col": 5,
+      "col": 7,
       "dir": "DOWN",
       "items": []
      },
      {
-      "key": "10,4",
-      "uid": 12,
+      "key": "12,8",
+      "uid": 85,
       "kind": "chess",
-      "id": "chess_char_1_17_a",
-      "golden": false,
-      "row": 10,
-      "col": 4,
-      "dir": "RIGHT",
+      "id": "chess_char_4_01_b",
+      "golden": true,
+      "row": 12,
+      "col": 8,
+      "dir": "DOWN",
       "items": []
      },
      {
-      "key": "10,5",
-      "uid": 14,
+      "key": "10,6",
+      "uid": 89,
       "kind": "chess",
-      "id": "chess_char_2_09_a",
-      "golden": false,
+      "id": "chess_char_4_18_b",
+      "golden": true,
       "row": 10,
-      "col": 5,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "11,6",
-      "uid": 15,
-      "kind": "chess",
-      "id": "chess_char_2_01_a",
-      "golden": false,
-      "row": 11,
       "col": 6,
-      "dir": "DOWN",
-      "items": []
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_3_04_e_b",
+       "chess_item_3_04_e_b"
+      ]
      }
     ],
-    "focus": "lethaniaShip",
+    "focus": "preciShip",
     "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 10,
-     "lethaniaOwned": 2,
+     "focus": "preciShip",
+     "ownedChess": 9,
+     "lethaniaOwned": 6,
      "deployChess": 8,
-     "lethaniaDeploy": 2,
-     "lethaniaBases": 2,
-     "lethaniaLayers": 0,
-     "lethaniaTier": 0,
-     "lethaniaActive": false
+     "lethaniaDeploy": 6,
+     "lethaniaBases": 6,
+     "lethaniaLayers": 217,
+     "lethaniaTier": 2,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 6,
+       "arcaneShip": 3,
+       "preciShip": 2
+      },
+      "board": {
+       "lethaniaShip": 6,
+       "arcaneShip": 3,
+       "preciShip": 2
+      },
+      "plan": [
+       "preciShip:5"
+      ]
+     }
     }
    }
   },
   {
    "id": "a19",
    "rank": 19,
-   "seed": 1338,
-   "round": 9,
+   "seed": 1303,
+   "round": 7,
    "source": "ai",
    "arm": "chess",
    "focus": "lethaniaShip",
    "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 11,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 11 个",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 9,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 9 个",
    "aiFight": {
-    "leaks": 11,
-    "killed": 20,
-    "total": 31,
+    "leaks": 9,
+    "killed": 8,
+    "total": 11,
     "perfect": false,
-    "layerGains": {},
-    "layerGainSum": 0,
-    "damageDealt": 346451,
+    "layerGains": {
+     "lethaniaShip": 8
+    },
+    "layerGainSum": 8,
+    "damageDealt": 130351,
     "coins": 0
    },
    "ai": {
-    "lpAfter": 0,
-    "funds": 0,
-    "level": 5,
-    "owned": 13,
+    "lpAfter": 8,
+    "funds": 1,
+    "level": 2,
+    "owned": 16,
     "deploy": 8,
     "cap": 8,
     "bandId": "band_bonus",
     "board": [
      {
-      "key": "10,3",
-      "uid": 3,
+      "key": "10,4",
+      "uid": 7,
       "kind": "chess",
-      "id": "chess_char_1_07_a",
-      "golden": false,
-      "row": 10,
-      "col": 3,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "11,3",
-      "uid": 10,
-      "kind": "chess",
-      "id": "chess_char_2_01_a",
-      "golden": false,
-      "row": 11,
-      "col": 3,
-      "dir": "DOWN",
-      "items": [
-       "chess_item_3_04_e_a",
-       "chess_item_3_12_e_a"
-      ]
-     },
-     {
-      "key": "9,3",
-      "uid": 12,
-      "kind": "chess",
-      "id": "chess_char_1_20_b",
+      "id": "chess_char_1_19_b",
       "golden": true,
-      "row": 9,
-      "col": 3,
+      "row": 10,
+      "col": 4,
       "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "9,8",
-      "uid": 13,
-      "kind": "chess",
-      "id": "chess_char_3_03_a",
-      "golden": false,
-      "row": 9,
-      "col": 8,
-      "dir": "RIGHT",
-      "items": []
+      "items": [
+       "chess_item_2_10_e_a"
+      ]
      },
      {
       "key": "11,4",
-      "uid": 14,
+      "uid": 12,
       "kind": "chess",
-      "id": "chess_char_3_02_a",
+      "id": "chess_char_1_09_a",
       "golden": false,
       "row": 11,
       "col": 4,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,4",
-      "uid": 16,
-      "kind": "chess",
-      "id": "chess_char_3_01_a",
-      "golden": false,
-      "row": 10,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": [
-       "chess_item_4_09_e_b"
-      ]
-     },
-     {
-      "key": "9,4",
-      "uid": 21,
-      "kind": "chess",
-      "id": "chess_char_3_01_a",
-      "golden": false,
-      "row": 9,
-      "col": 4,
-      "dir": "RIGHT",
+      "dir": "DOWN",
       "items": []
      },
      {
       "key": "11,5",
-      "uid": 25,
+      "uid": 15,
       "kind": "chess",
-      "id": "chess_char_4_22_a",
+      "id": "chess_char_2_01_a",
       "golden": false,
       "row": 11,
       "col": 5,
       "dir": "DOWN",
+      "items": [
+       "chess_item_3_04_e_a",
+       "chess_item_4_09_e_a"
+      ]
+     },
+     {
+      "key": "11,3",
+      "uid": 23,
+      "kind": "chess",
+      "id": "chess_char_3_18_a",
+      "golden": false,
+      "row": 11,
+      "col": 3,
+      "dir": "DOWN",
       "items": []
      },
      {
-      "key": "11,8",
+      "key": "9,3",
       "uid": 27,
-      "kind": "token",
-      "id": "token_10003_cgbird_bird",
+      "kind": "chess",
+      "id": "chess_char_1_13_a",
       "golden": false,
-      "row": 11,
-      "col": 8,
+      "row": 9,
+      "col": 3,
       "dir": "RIGHT",
       "items": []
      },
      {
-      "key": "11,7",
+      "key": "10,3",
       "uid": 29,
-      "kind": "token",
-      "id": "token_10003_cgbird_bird",
-      "golden": false,
-      "row": 11,
-      "col": 7,
+      "kind": "chess",
+      "id": "chess_char_2_24_b",
+      "golden": true,
+      "row": 10,
+      "col": 3,
       "dir": "RIGHT",
       "items": []
      },
      {
-      "key": "11,6",
+      "key": "9,6",
       "uid": 30,
-      "kind": "token",
-      "id": "token_10003_cgbird_bird",
+      "kind": "chess",
+      "id": "chess_char_3_01_a",
       "golden": false,
-      "row": 11,
+      "row": 9,
       "col": 6,
+      "dir": "RIGHT",
+      "items": []
+     },
+     {
+      "key": "10,5",
+      "uid": 34,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 5,
       "dir": "RIGHT",
       "items": []
      }
     ],
-    "focus": "lethaniaShip",
+    "focus": "arcaneShip",
     "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 13,
-     "lethaniaOwned": 4,
+     "focus": "arcaneShip",
+     "ownedChess": 16,
+     "lethaniaOwned": 5,
      "deployChess": 8,
      "lethaniaDeploy": 4,
-     "lethaniaBases": 3,
-     "lethaniaLayers": 9,
+     "lethaniaBases": 4,
+     "lethaniaLayers": 0,
      "lethaniaTier": 1,
-     "lethaniaActive": true
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 4,
+       "arcaneShip": 2,
+       "preciShip": 4
+      },
+      "board": {
+       "lethaniaShip": 3,
+       "arcaneShip": 2,
+       "preciShip": 2
+      },
+      "plan": [
+       "arcaneShip:5",
+       "lethaniaShip:4"
+      ]
+     }
     }
    }
   },
   {
    "id": "a20",
    "rank": 20,
-   "seed": 1420,
-   "round": 7,
+   "seed": 1389,
+   "round": 9,
    "source": "ai",
    "arm": "chess",
    "focus": "lethaniaShip",
    "strategy": "lethania",
-   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
-   "aiLeaks": 10,
-   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 10 个",
+   "policy": "unit-score 购买臂 chess（bot-unit-score.mjs createUnitScoreBot rerank=chess, band=band_bonus, base=legacy） + 强制 plan focus = lethaniaShip（莱塔尼亚线：目标序 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6；买人按当前目标加偏置；升本按人类节奏 R2/6/9/11 上限且核心齐了才升；自选编队空）（selfPlan 的 _botSelf.plan.bonds[0]）+ legacy 布阵/rehearsal",
+   "aiLeaks": 9,
+   "why": "AI（莱塔尼亚线 · unit-score 臂 chess · focus lethaniaShip + legacy 布阵）这回合漏了 9 个",
    "aiFight": {
-    "leaks": 10,
-    "killed": 16,
-    "total": 26,
+    "leaks": 9,
+    "killed": 7,
+    "total": 16,
     "perfect": false,
     "layerGains": {
-     "skillfulShip": 2
+     "swiftShip": 4,
+     "skillfulShip": 4
     },
-    "layerGainSum": 2,
-    "damageDealt": 229671,
-    "coins": 0
+    "layerGainSum": 8,
+    "damageDealt": 296033,
+    "coins": 1
    },
    "ai": {
-    "lpAfter": 2,
+    "lpAfter": 0,
     "funds": 0,
-    "level": 4,
-    "owned": 11,
+    "level": 3,
+    "owned": 13,
     "deploy": 8,
     "cap": 8,
     "bandId": "band_bonus",
     "board": [
      {
-      "key": "10,6",
-      "uid": 1,
+      "key": "11,3",
+      "uid": 10,
       "kind": "chess",
-      "id": "chess_char_1_11_a",
+      "id": "chess_char_2_14_a",
+      "golden": false,
+      "row": 11,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_2_10_e_a"
+      ]
+     },
+     {
+      "key": "10,7",
+      "uid": 15,
+      "kind": "chess",
+      "id": "chess_char_1_17_b",
+      "golden": true,
+      "row": 10,
+      "col": 7,
+      "dir": "LEFT",
+      "items": [
+       "chess_item_3_04_e_a"
+      ]
+     },
+     {
+      "key": "9,3",
+      "uid": 18,
+      "kind": "chess",
+      "id": "chess_char_3_26_a",
+      "golden": false,
+      "row": 9,
+      "col": 3,
+      "dir": "DOWN",
+      "items": []
+     },
+     {
+      "key": "10,3",
+      "uid": 23,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
       "golden": false,
       "row": 10,
-      "col": 6,
+      "col": 3,
+      "dir": "RIGHT",
+      "items": [
+       "chess_item_4_09_e_b"
+      ]
+     },
+     {
+      "key": "10,5",
+      "uid": 24,
+      "kind": "chess",
+      "id": "chess_char_2_01_a",
+      "golden": false,
+      "row": 10,
+      "col": 5,
+      "dir": "LEFT",
+      "items": []
+     },
+     {
+      "key": "9,7",
+      "uid": 26,
+      "kind": "chess",
+      "id": "chess_char_1_19_b",
+      "golden": true,
+      "row": 9,
+      "col": 7,
+      "dir": "UP",
+      "items": []
+     },
+     {
+      "key": "11,5",
+      "uid": 31,
+      "kind": "chess",
+      "id": "chess_char_2_07_a",
+      "golden": false,
+      "row": 11,
+      "col": 5,
       "dir": "DOWN",
       "items": []
      },
      {
       "key": "9,4",
-      "uid": 4,
+      "uid": 33,
       "kind": "chess",
-      "id": "chess_char_1_05_a",
+      "id": "chess_char_3_01_a",
       "golden": false,
       "row": 9,
       "col": 4,
       "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "9,5",
-      "uid": 6,
-      "kind": "chess",
-      "id": "chess_char_1_20_a",
-      "golden": false,
-      "row": 9,
-      "col": 5,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "11,5",
-      "uid": 9,
-      "kind": "chess",
-      "id": "chess_char_1_19_a",
-      "golden": false,
-      "row": 11,
-      "col": 5,
-      "dir": "DOWN",
-      "items": []
-     },
-     {
-      "key": "10,8",
-      "uid": 10,
-      "kind": "chess",
-      "id": "chess_char_1_09_a",
-      "golden": false,
-      "row": 10,
-      "col": 8,
-      "dir": "LEFT",
-      "items": []
-     },
-     {
-      "key": "10,4",
-      "uid": 12,
-      "kind": "chess",
-      "id": "chess_char_1_17_a",
-      "golden": false,
-      "row": 10,
-      "col": 4,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "10,5",
-      "uid": 14,
-      "kind": "chess",
-      "id": "chess_char_2_09_a",
-      "golden": false,
-      "row": 10,
-      "col": 5,
-      "dir": "RIGHT",
-      "items": []
-     },
-     {
-      "key": "11,6",
-      "uid": 15,
-      "kind": "chess",
-      "id": "chess_char_2_01_a",
-      "golden": false,
-      "row": 11,
-      "col": 6,
-      "dir": "DOWN",
       "items": []
      }
     ],
-    "focus": "lethaniaShip",
+    "focus": "arcaneShip",
     "lethania": {
-     "focus": "lethaniaShip",
-     "ownedChess": 11,
-     "lethaniaOwned": 2,
+     "focus": "arcaneShip",
+     "ownedChess": 13,
+     "lethaniaOwned": 7,
      "deployChess": 8,
-     "lethaniaDeploy": 2,
-     "lethaniaBases": 2,
-     "lethaniaLayers": 0,
-     "lethaniaTier": 0,
-     "lethaniaActive": false
+     "lethaniaDeploy": 5,
+     "lethaniaBases": 5,
+     "lethaniaLayers": 43,
+     "lethaniaTier": 1,
+     "lethaniaActive": true,
+     "line": {
+      "counts": {
+       "lethaniaShip": 5,
+       "arcaneShip": 0,
+       "preciShip": 4
+      },
+      "board": {
+       "lethaniaShip": 4,
+       "arcaneShip": 0,
+       "preciShip": 2
+      },
+      "plan": [
+       "arcaneShip:5",
+       "lethaniaShip:4"
+      ]
+     }
     }
    }
   }

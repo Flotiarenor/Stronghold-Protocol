@@ -128,7 +128,12 @@ export async function startLayoutLab(opts = {}) {
     port, host, quiet: opts.quiet === true,
     seedFn: () => { const s = seeds[seedIdx % seeds.length]; seedIdx++; return s; },
     versions: { enabled: [TARGET_VERSION], default: TARGET_VERSION },
-    matchHost: { matchModule: queue ? (queue.ai ? AI_QUEUE_MATCH_MODULE : QUEUE_MATCH_MODULE) : MATCH_MODULE },
+    // Queue modes: loading an AI-worst entry replays the whole AI match synchronously inside the match-host worker
+    // (a01 ≈ 4–8 s, slower on a loaded machine). The host's default watchdog (10 s without a worker heartbeat) would
+    // kill that worker mid-replay (worker heartbeats are setInterval timers: blocked during the sync loop) → the room
+    // ends with the queue stuck at the old entry. Give the lab server's hosts a generous watchdog so the replay finishes
+    // (tools-side server option only; the watchdogs of a normal server are untouched).
+    matchHost: { matchModule: queue ? (queue.ai ? AI_QUEUE_MATCH_MODULE : QUEUE_MATCH_MODULE) : MATCH_MODULE, ...(queue ? { watchdogMs: 120000 } : {}) },
   });
   const testEnabled = srv.lobby?.testEnabled === true;
 

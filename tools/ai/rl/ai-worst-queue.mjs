@@ -39,7 +39,7 @@ if (!process.argv.slice(2).includes('--version')) process.argv.push('--version',
 const { toolVersion } = await import('../../versions/runtime.mjs');
 const { Match } = await import('../../../server/match/Match.js');
 const { VirtualScheduler } = await import('../../../server/match/scheduler.js');
-const { AI_ARM_DEFAULT, AI_BAND, AI_ROOM, AI_SEAT, AI_NOOP_LOG, AI_FOCUS_DEFAULT, AI_STRATEGY_DEFAULT, aiData, aiModeOf, buildAiOpponent, aiPolicyLabel, snapBoard, normalizeFocus, focusStats, chessHasBond } = await import('./lab/ai-arm.mjs');
+const { AI_ARM_DEFAULT, AI_BAND, AI_ROOM, AI_SEAT, AI_NOOP_LOG, AI_FOCUS_DEFAULT, AI_STRATEGY_DEFAULT, aiData, aiModeOf, buildAiOpponent, aiPolicyLabel, snapBoard, normalizeFocus, focusStats, chessHasBond, forceEmptyDiyBring } = await import('./lab/ai-arm.mjs');
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -77,6 +77,9 @@ function runSeed(seed) {
     botStrategy: strategy, botStrategySeats: {},
     send: () => true, broadcast: () => {}, onEnd: (s) => { summary = s; },
   });
+  // 自选编队空（人类 g.diyBring { slots: [] }）—— 与 layout-lab-ai-queue-match.mjs 的重放同一个补丁，否则 bot 的自选会进状态。
+  // 只对莱塔尼亚线（focus = lethaniaShip）；旧的 --focus auto 线保持 bot 自选（这样旧 non-lethania 队列文件仍可原样重放）。
+  if (FOCUS === AI_FOCUS_DEFAULT) forceEmptyDiyBring(m, pid);
   const ps = m.players.get(pid);
   const rounds = [];
   const captured = new Set();
@@ -185,6 +188,47 @@ const lethaniaStats = {
   matches: dump.matches.map((m) => ({ seed: m.seed, victory: m.victory, rounds: m.rounds.length, roundsPassed: m.roundsPassed, focus: [...new Set(m.rounds.map((r) => r.lethania?.focus).filter(Boolean))],
     endOwned: [m.end?.lethaniaOwned ?? null, m.end?.ownedChess ?? null], endTier: m.end?.lethaniaTier ?? null, bought: [m.purchases?.lethaniaChess ?? 0, m.purchases?.chess ?? 0, m.purchases?.items ?? 0] })),
 };
+// 莱塔尼亚线 goal milestones (owned distinct counts at the ready-time snapshot) and the shop levels reached, for the report
+{
+  const lineOf = (r) => r.lethania?.line?.counts || {};
+  const firstRound = (pred) => { let best = null; for (const r of all) if (pred(r) && (best == null || r.round < best)) best = r.round; return best; };
+  const perMatch = dump.matches.map((m) => {
+    const rs = m.rounds;
+    const first = (pred) => { const r = rs.find(pred); return r ? r.round : null; };
+    return { seed: m.seed, victory: m.victory, rounds: rs.length,
+      firstLethania3: first((r) => (r.lethania?.line?.counts?.lethaniaShip ?? 0) >= 3),
+      firstArcane3: first((r) => (r.lethania?.line?.counts?.arcaneShip ?? 0) >= 3),
+      firstPreci3: first((r) => (r.lethania?.line?.counts?.preciShip ?? 0) >= 3),
+      firstLethania6: first((r) => (r.lethania?.line?.counts?.lethaniaShip ?? 0) >= 6),
+      firstLevel2: first((r) => (r.level ?? 0) >= 2), firstLevel3: first((r) => (r.level ?? 0) >= 3),
+      firstLevel4: first((r) => (r.level ?? 0) >= 4), firstLevel5: first((r) => (r.level ?? 0) >= 5),
+      maxLevel: Math.max(0, ...rs.map((r) => r.level ?? 0)) };
+  });
+  const med = (xs) => { const v = xs.filter((x) => Number.isFinite(x)).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
+  lethaniaStats.milestones = {
+    firstRoundOverall: {
+      lethania3: firstRound((r) => (lineOf(r).lethaniaShip ?? 0) >= 3), arcane3: firstRound((r) => (lineOf(r).arcaneShip ?? 0) >= 3),
+      preci3: firstRound((r) => (lineOf(r).preciShip ?? 0) >= 3), lethania6: firstRound((r) => (lineOf(r).lethaniaShip ?? 0) >= 6),
+      level2: firstRound((r) => (r.level ?? 0) >= 2), level3: firstRound((r) => (r.level ?? 0) >= 3),
+      level4: firstRound((r) => (r.level ?? 0) >= 4), level5: firstRound((r) => (r.level ?? 0) >= 5),
+    },
+    matchesReaching: {
+      lethania3: perMatch.filter((m) => m.firstLethania3 != null).length, arcane3: perMatch.filter((m) => m.firstArcane3 != null).length,
+      preci3: perMatch.filter((m) => m.firstPreci3 != null).length, lethania6: perMatch.filter((m) => m.firstLethania6 != null).length,
+      level2: perMatch.filter((m) => m.firstLevel2 != null).length, level3: perMatch.filter((m) => m.firstLevel3 != null).length,
+      level4: perMatch.filter((m) => m.firstLevel4 != null).length, level5: perMatch.filter((m) => m.firstLevel5 != null).length,
+    },
+    medianFirstRound: {
+      lethania3: med(perMatch.map((m) => m.firstLethania3)), arcane3: med(perMatch.map((m) => m.firstArcane3)),
+      preci3: med(perMatch.map((m) => m.firstPreci3)), lethania6: med(perMatch.map((m) => m.firstLethania6)),
+      level2: med(perMatch.map((m) => m.firstLevel2)), level3: med(perMatch.map((m) => m.firstLevel3)),
+      level4: med(perMatch.map((m) => m.firstLevel4)), level5: med(perMatch.map((m) => m.firstLevel5)),
+    },
+    rounds: { lethania3: all.filter((r) => (lineOf(r).lethaniaShip ?? 0) >= 3).length, arcane3: all.filter((r) => (lineOf(r).arcaneShip ?? 0) >= 3).length,
+      preci3: all.filter((r) => (lineOf(r).preciShip ?? 0) >= 3).length, lethania6: all.filter((r) => (lineOf(r).lethaniaShip ?? 0) >= 6).length },
+    perMatch,
+  };
+}
 
 // ranking: AI leaks DESC → seed ASC → round ASC
 all.sort((a, b) => (b.leaks - a.leaks) || (a.seed - b.seed) || (a.round - b.round));
@@ -230,4 +274,9 @@ const ls = lethaniaStats;
 console.log(`\nrecord: ${wins} wins / ${SEEDS.length} games (${SEEDS.length - wins} losses)`);
 console.log(`focus=${FOCUS ?? 'auto'} strategy=${STRATEGY} · 莱塔尼亚 evidence over ${all.length} rounds: plan focus = lethaniaShip in ${ls.roundsWithFocusLethania}/${ls.rounds}; owned 莱塔尼亚 share avg ${ls.avgLethaniaOwnedShare} (avg ${ls.avgLethaniaOwned} chess, ${ls.avgLethaniaBases} distinct bases); deployed share avg ${ls.avgLethaniaDeployShare}; active ${ls.roundsWithLethaniaActive}/${ls.rounds} rounds, tier≥2 ${ls.roundsWithLethaniaTierAtLeast2}/${ls.rounds}; layers avg ${ls.avgLethaniaLayers}`);
 console.log(`purchases: ${ls.purchases.lethaniaChess}/${ls.purchases.chess} bought chess are 莱塔尼亚 (${Math.round((ls.purchases.lethaniaShareOfChess ?? 0) * 100)}%), items ${ls.purchases.items}`);
+try {
+  const mi = ls.milestones; const fr = mi.firstRoundOverall, mr = mi.matchesReaching, mf = mi.medianFirstRound;
+  console.log(`goal milestones (first round: 莱3 R${fr.lethania3} · 奥3 R${fr.arcane3} · 精3 R${fr.preci3} · 莱6 R${fr.lethania6}; reached by ${mr.lethania3}/${mr.arcane3}/${mr.preci3}/${mr.lethania6} of ${SEEDS.length} games; median R${mf.lethania3}/R${mf.arcane3}/R${mf.preci3}/R${mf.lethania6})`);
+  console.log(`shop levels (first round: L2 R${fr.level2} · L3 R${fr.level3} · L4 R${fr.level4} · L5 R${fr.level5}; reached by ${mr.level2}/${mr.level3}/${mr.level4}/${mr.level5} of ${SEEDS.length}; median R${mf.level2}/R${mf.level3}/R${mf.level4}/R${mf.level5})`);
+} catch { /* ignore */ }
 

@@ -809,3 +809,167 @@ node tools/ai/rl/layout-lab.mjs --queue tools/ai/rl/layout-worst-queue.json   # 
   ready 盘。逐局 `end` 是比赛结束时（多数是战败后 0/0）；看 `endOwned` 只对活到最后的局有意义。
 - `--focus` 与 `--arm` 只在生成时决定；队列文件带 `focus/strategy`，host 按条目重放（旧文件无字段 → 旧线）。两队列表的 `botStrategyId` 不同
   （`unit-score-chess` vs `unit-score-chess-lethaniash`），所以不要把两个队列的 benchmark 互相当成同一条线。
+
+## 11. 第三轮玩家反馈：失败记录 / 自选编队空 / **莱塔尼亚线 v2**（目标序 莱3 → 奥3 → 精3 → 莱6；人类升本节奏；核心齐了才升）
+
+玩家用 §10 的队列（focus-only 的莱塔尼亚线：1 胜 19 负）试玩后反馈三件事：① 失败（LP 掉 0、对局结束、界面离开游戏屏）后
+dock 的「接受 / 重新摆放」点不到 → `ready → result` 之后没有 `decision/attempt`；② AI 回放座位是 bot → 自选编队（DIY）是 bot 自己
+选的，而人类录制是 `g.diyBring { slots: [] }`；③ 策略本身不对：不是单推 莱塔尼亚6，人类的真实顺序是
+**莱塔尼亚3（人数，tier 1）→ 奥术3（tier 2）→ 精准3（tier 2）→ 莱塔尼亚6（tier 2）**，而且升本更晚、看核心。§11 是这一轮的实现。
+
+### 11.1 失败也落盘 attempt / decision；结算屏仍可「重新摆放」「接受 → 下一个」（`layout-lab-ai-queue-match.mjs`）
+
+- **原因**：旧代码只在 `_decide`（按钮/放弃）时写 `attempt`；阵亡后 `finish()` → `onEnd`，`_onEnd` 只补了 `pending.result`
+  没有定案，界面已切到结算屏（`game.js` 的 `<AiLabDock active=${!hasResult && mode !== 'result'}>`，结算屏 `active=false` →
+  `LayoutLabDock` 不渲染），所以 `result` 行之后再无 `decision/attempt`。证据：`lab-ai-queue-1797848678099.jsonl`（skip→result 后无记录）、
+  `lab-ai-queue-1797849125388.jsonl`（ready→result 后无记录）。
+- **`_autoFinalize(reason)`**（新）：结算后 `_afterSettle` 发现 `!ps.alive`（阵亡）或 `inner.ended`；或 `_onEnd(summary)`（含
+  `'defeat' / 'victory' / 'ended'`）→ 若 `_lab.pending` 还在：先把没落盘的 result 补上（`result` 行，幂等），然后
+  `_decide('defeat', 'auto', { reason })` → 写 **`decision` 行** `{accepted:false, by:'auto', decision:'defeat', reason:'defeat', result, queue}`
+  \+ **`attempt` 行**（完整：`id, sampleId, seed, round, arm, layout`（ready 时快照，含棋子位置/方向/装备）, `result`, `accepted:false`,
+  `reason:'defeat'`, `decidedBy:'auto', decidedAt, decision:'defeat', queue`）。同时 `_lab.autoDecided = {qi, entryId, attemptId, round,
+  sampleId, reason, result, layout, queue}`。幂等（pending 已清即返回）。
+- **`labInfo`**：没有 pending 但当前条目的 `autoDecided` 在且队列未跑完 → `pending` 仍给出那次结果
+  `{id, sampleId, round, hasResult:true, result, layout, queue, decided:'defeat', auto:true, accepted:false, reason:'defeat'}`，另有
+  `autoDecided:{attempt, reason}`。→ dock 的 `pendingResult` 仍为真，显示 leaks/killed/layerGains/damage + 两个按钮。
+- **`labAccept`**：有 pending → 照旧 `_decide('accept')`；无 pending 但有 `autoDecided`（阵亡自动定案）且未耗尽 →
+  `{ok:true, accepted:false, attempt, round, alreadyDecided:'defeat'}` 并继续 `_openEntry(i+1)`（`next` 行）；耗尽/无 pending → `NO_PENDING`。
+  → 阵亡后点「接受 → 下一个最漏局面」能进下一条（attempt 仍是 `accepted:false, reason:'defeat'`，不会被改写成 accepted）。
+- **`labRearrange`**：本来就不需要 pending；清掉 `autoDecided` → 同一条重放 + digest 校验（`handoverDigests` 是条目级的，阵亡不影响）→
+  `resync` → awaiting 回到同一题挂起。`_openEntry` 成功时重置 `autoDecided = null`。
+- **public view**：`aiLab: { ...publicAiLab('layout', ['accept','rearrange','skip']), queue: true }`（标记队列模式）。
+- **dock（`public/js/ui/aiLabDock.js`）**：① `AiLabDock`：`mode === 'layout'` 时 `active || pub?.aiLab?.queue === true` → 队列模式在**结算屏也保留**
+  「布局」dock（`game.js` 没改）；② `LayoutPanel.post()` 返回 `j`；AI 队列（`j.info.live.mode === 'ai-queue'`）且
+  `j.advanced === true`（接受）或 `j.round != null` 的 `/__lab/rearrange` 成功 → 若 `store.get().match.result` 还在则
+  `store.patch('match', { result: null })` → 界面离开结算屏回到游戏屏（host 已 resync 新的 m.public/m.private：下一条 / 同一题的原盘）；
+  ③ 状态行：`pendingResult` 且 `matchEnded` → 「这次摆放的结果（a01）（本局已结束 · 阵亡 —— 已记入 attempt；仍可「重新摆放（同一状态）」重试这一题，
+  或「接受 → 下一个最漏局面」）：」。`skipped`（耗尽）时不显示 pending（`!this._exhausted`），照旧「队列已跑完」。
+- **验证**（selftest [3]/[4]/[7]/[8]）：a01（seed 1196 R13，AI 当时 LP→0 的回合）不改盘 Ready → 结果 == AI 记录（leaks 31、killed 15/46、
+  layerGains 0、damage 2470397）→ **阵亡自动定案**：`attempt#1 accepted=false reason=defeat (decision by=auto)`，attempt 行带 9 个棋子的
+  ready layout + result；`labInfo.pending.decided==='defeat'`；随后 `POST /__lab/accept` → `{ok:true, accepted:false, alreadyDecided:'defeat',
+  advanced:true}` → a02（1100 R11）handover；a02 改盘 → result 变了 → rearrange（`digestOk:true ms≈3.3 s`，board 还原）→ 再改 → Ready → 接受 → a03；
+  JSONL：`queue-open=1 handover=4 ready=3 result=3 decision=3 attempt=3 rearrange=1 next=2`，3 个 attempt 全带 result 与 ready layout，
+  `accepted=false` 的分别带 `decidedBy:'auto', reason:'defeat'`（阵亡那次）或 `decidedBy:'button', decision:'rearrange'`；mini 2 条队列跑完
+  `advanced=false exhausted=true ended=true`。
+
+### 11.2 自选编队（DIY）= 人类同款空列表（`g.diyBring { slots: [] }`）
+
+- `lab/ai-arm.mjs` 新增 `forceEmptyDiyBring(inner, pid)`：把 `inner._diyChoice` 包一层 → 本座位恒返回 `[]`。`enterCustomCheck` →
+  `_applyDiyBring(ps, [])` → `ps.diyBring = []` → `buildDiyStock(off)` → `diyStock.entries` 空、`diyBanned` 空；`_diyChoice` 的 bot 分支
+  （`synthesizeBotRoster` + `botPickDiy` 自选名册）不再执行 → `ps.diy` / `_diyRecords` 保持空。副作用（正好）：`bot.diyOpensAt(ps, lv+1)` 恒 false →
+  bot 不再为了「开自选的下一级槽位」而提前升本（`levelUp()` 里的 `diyOpensAt` 分支）。
+- **两处都用**：生成器 `ai-worst-queue.mjs`（`new Match(...)` 后 `forceEmptyDiyBring(m, pid)`）与 AI 队列重放
+  `layout-lab-ai-queue-match.mjs` 的 `_openEntry`（`forceEmptyDiyBring(inner, this._pid)`，在 `inner.start()` 之前）。第一次只改了重放 → 生成器的
+  记录里 bot 自选进了盘 → 重放 `BOARD_MISMATCH`（同一批 uid、位置/朝向不同，seed 1466 R13）→ 才发现生成器也要打同一个补丁。**此后两边同构。**
+  **只对莱塔尼亚线**（`FOCUS === 'lethaniaShip'` / 条目 `focus === 'lethaniaShip'`）：旧的非莱塔尼亚队列文件是带 bot 自选录的，不打补丁 → 实测
+  `--ai-queue tools/ai/rl/layout-worst-queue-ai-nonlethania.json` 仍是 a01 seed 1100 R11、aiLeaks 47、board 9、awaiting（`focus:null`、`diag.diy={bring:4,roster:4,stock:4}` 原样）；
+  `--focus auto` 也保持旧行为（不装 plan/闸门/bias、bot 自选），所以旧线仍可原样重建。
+- `labInfo.diag.diy = { bring: <diyBring.length>, roster: Object.keys(ps.diy).length, stock: diyStock.entries.size, banned: diyBanned.length }`；
+  selftest [2] 断言全 0：`DIY: bring=0 slots, roster=0, stock=0, banned=0 (human-style 禁用自选)`。
+- **其它 auto pick 的核对**：引擎里座位是 bot 时的自动项只有「自选编队」（已按人类改成空）与两类「草案」：
+  `autoPickPersonalChoice(ps,'bot')`（机变悬赏卡，`botPickCard`；prepBegin 开头 / prepEnd 结尾各调一次）与 `autoPickCommands()`（战术令草案随机选，
+  `rngMeta.int`）。这两类是** AI 自己那一局的草案选择**（生成器与重放都走同一引擎同一策略、同一 rng → 一致；它们属于「AI 当时的状态」），
+  而人类录制队列（§8）重放的是人类自己的 `g.choice / g.command` intent。除 DIY 外没有发现别的 bot 专属自选进入盘/库存的路径
+  （`takeOffers`/`offer` 是奖励三选一，legacy 一直按自己的规则拿；`pickBand` 固定 band_bonus）。
+- 效果（生成器同 20 seeds，其他不变）：seed 1466 的 R13 漏数 37 → 22，整队列 1 胜 → 0 胜（见 11.4）。
+
+### 11.3 策略：**目标序 plan（莱3 → 奥3 → 精3 → 莱6）+ 人类升本节奏 + 核心卫冕 + 购买偏置**（`lab/ai-arm.mjs`、`bot-unit-score.mjs`）
+
+人类规格（8 局胜局 `finals.jsonl` 的 bonds.count 与 shopLevel，lead 给的，tier 口径来自 data）：莱塔尼亚 `lethaniaShip` thresholds [3,6]（3= tier 1，
+countMode BOARD、不算手牌）、`isCore true`；奥术 `arcaneShip` thresholds [2,3]（**人数 3 = tier 2**）、`preciShip` [2,3]（人数 3 = tier 2）、二者
+`isCore false`。8 局首次达到：莱3 R4–6 中位 R5 8/8；奥3 R6–9 中位 R8 8/8；精3 R4–10 中位 R7 7/8；莱6 仅 3/8（R8/R12/R14）→ 不必须。
+商铺等级：L2 中位 R3（R2–4）8/8；L3 R6（R4–7）8/8；L4 R9（R7–10）8/8；L5 仅 4/8（R11–13）；L6 3/8。复奏 = 二重奏（band_bonus，不变）。
+
+- **计划内计数** `lineCounts(ps)` = 自己拥有的（allChess：盘+手+temp）chess 的**不同 base** 中带该盟约的个数（`gd.baseIdOf`）；`lineBoardCounts(ps)` 另记
+  引擎计数的盘上数（`ps.bonds[id].count`，人类 finals 口径）。生成器每回合 `lethania.line = { counts, board, plan }`。
+- **`linePlan(ps)`**（每次读 `_botSelf` 时现算，随买卖/布阵变化）：按目标序找到**第一个未达标**的目标 → 该盟约 priority 5；其后未达标目标的盟约 4、3；
+  已达标盟约从 plan 里退出（直到轮为下一个目标：莱塔尼亚只有在 奥3、精3 都到了才回来冲 6）。全达标 → 固定 `莱5、奥4、精3`。例：开局
+  `莱塔尼亚5, 奥术4, 精准3`；莱3 达标后 `奥术5, 精准4, 莱塔尼亚3`（…奥3 达标后 `精准5, 莱塔尼亚4`，…之后 `莱塔尼亚5`）。→ `aiPlan.planUnitWeight`（每个 plan bond 的
+  priority×6 买人权重 / +7.5 阵容）与 `bondPlan` 的 `planMain → focus/second` 都跟着这个顺序走；`_botSelf` 的访问器（§10.1）把 getter 换成
+  `{ round, plan: linePlan(ps) }`（selfPlan 的写入被忽略）。
+- **购买偏置** `lineBuyBias(m, ps, c)`：unit-score 的 `scoreShop` 之后、argmax 之前给每个候选 chess 的 `c.score` 加上：当前目标盟约的**新 base**
+  `+1.2`；后面未达标目标的盟约新 base `+0.2`；某盟约目标已达标而当前目标是别的盟约时，它的新 base `−0.8`（别在没凑齐前追 莱塔尼亚4/5/6）；
+  已有 base 的复制/升星 `0`。`bot-unit-score.mjs`：`createUnitScoreBot({ ... , bias = null })`，`ctx.bias` 在 `rerankBuy` 里应用（`stats.biasErrors`
+  兜底）；无 bias 的其它调用者（所有旧实验）不受影响。模型自己给三个盟约的 one-hot 权重：莱 +1.131、奥 +0.794、精 +0.849（本来就有偏好），偏置是在其上
+  加**顺序/门槛**。
+- **升本** `LINE_LEVEL_TARGET = [1,2,2,2,2,3,3,3,4,4,5,5,5,5,5,5]`（回合→商铺等级上限：L2 R2+、L3 R6+、L4 R9+、L5 R11+、**不升 L6**）+
+  **核心闸门** `lineLevelAllowed(m, ps)`（`next = shop.level+1`，`next ≤ target(round)`，且 →L3 要 莱塔尼亚 count≥3；→L4 要 莱3 + 奥术 count≥3；
+  →L5 要 莱3 + 奥3 + 精准 count≥3；被模式禁用的盟约跳过）。`installLineLevelGate(ps, m)` 把该座位的 `ps.levelUp` 包一层：不允许时返回
+  `{ok:false,error:'LINE_LEVEL_GATE'}` → legacy `levelUp()` 的 `tryDo(() => ps.levelUp())` 失败即停止本次 prep 的升本（免费升本也拦）；
+  legacy 自己的 `boardReady / 资金 / spare` 条件照旧在闸门之上生效（闸门只收紧，不放宽）。L1→L2 不设盟约闸门（人类 R2–4 就首升）。
+- 数据记录：每回合 `lethania` 增 `line: { counts, board, plan }`；队列头 `lethaniaStats.milestones = { firstRoundOverall, matchesReaching,
+  medianFirstRound, perMatch:[{firstLethania3, firstArcane3, firstPreci3, firstLethania6, firstLevel2..5, maxLevel}] }`，生成器结尾打印。
+- `--focus auto`（旧非莱塔尼亚线）不装这些（无 bias、无闸门、静态 plan），行为与 §10.4 一样。
+
+### 11.4 新队列（默认 `--arm chess --focus lethaniaShip`，act3autochess@V3_1_1 · coop1:ABYSS · 复奏 band_bonus · 自选空）
+
+`node tools/ai/rl/ai-worst-queue.mjs --seeds 20 --top 20 --per-seed 2`（~104 s）→ **20 局、234 回合：0 胜 20 负**；leaks 合计 **540**，有漏回合 76。
+（对照：§9 的启发式 focus 线 3 胜 17 负 / 226 回合 / 496 漏；§10 的 focus-only 线 1 胜 19 负 / 217 回合 / 588 漏；人类同一批 8 局 8 胜。）
+**AI（莱塔尼亚线 v2）最漏 top 10**（seed / 回合 / AI leaks / killed-total / layerGains / damage / deploy；a01 = 1196 R13）：
+
+| rank | id | seed | round | AI leaks | killed/total | layerGains | damage | deploy |
+|---|---|---|---|---|---|---|---|---|
+| 1 | a01 | 1196 | 13 | **31** | 15/46 | 0 | 2470397 | 9 |
+| 2 | a02 | 1100 | 11 | **25** | 35/19 | 8 | 532611 | 8 |
+| 3 | a03 | 1483 | 12 | **24** | 11/35 | 10 | 2021175 | 8 |
+| 4 | a04 | 1381 | 13 | **23** | 68/40 | 32 | 1900215 | 8 |
+| 5 | a05 | 1466 | 13 | **22** | 12/18 | 38 | 1616445 | 8 |
+| 6 | a06 | 1435 | 12 | **21** | 17/38 | 8 | 551591 | 8 |
+| 7 | a07 | 1435 | 13 | **19** | 18/37 | 8 | 1848372 | 8 |
+| 8 | a08 | 1472 | 9 | **19** | 7/15 | 22 | 360357 | 8 |
+| 9 | a09 | 1030 | 11 | **15** | 17/28 | 16 | 756009 | 8 |
+| 10 | a10 | 1196 | 11 | **15** | 4/19 | 0 | 373478 | 9 |
+
+（a01 1196 R13：ready 盘 9 子、6/9 是莱塔尼亚（6 个不同 id）、owned 7/13、tier 2 active、layers 110、L3、lp 7→0；
+a02 1100 R11：5/8 部署、L4；a03 1483 R12：6/8、L3 …；完整 20 条与 `ai.lethania.line` 在 `layout-worst-queue-ai.json`。
+12/20 条的 `ai.lpAfter=0` 是死亡回合（handover 仍在它摆好未 Ready 时）。）
+`lethaniaStats`：plan 以莱塔尼亚领头 138/234 回合（其余回合领头的是当前目标 奥术/精准）；owned 莱塔尼亚占比 avg **29%**（3.76 个、3.13 个 base），
+deployed avg **41.2%**，购买 197/603 chess = **33%**，tier≥1 active 131/234 回合、tier≥2 52/234、层数 avg 26.5。
+
+**策略节奏验收**（`lethaniaStats.milestones`，20 局）：达到 **莱3 20/20**（首次 R5，中位 **R6**）· 奥3 15/20（中位 **R8**）· 精3 19/20（中位 **R6**）·
+莱6 15/20（中位 R10）；商铺等级 **L2 20/20**（中位 R4）· **L3 20/20**（中位 R7）· **L4 11/20**（中位 R11）· **L5 3/20**（中位 R11）。
+人类：莱3 R5（中位）· 奥3 R8 · 精3 R7 · 莱6 3/8；L2 R3 · L3 R6 · L4 R9（8/8）· L5 4/8（R11–13）。→ **盟约达成节奏与人类接近**（莱3/奥3/精3 的中位都在
+人类区间；莱6 多数也到了 6 人但不该是「硬追」）。**升本**：L2/L3 节奏接近人类（稍晚一回合），**L4 只有 11/20、L5 只有 3/20**（比人类少且更晚）——
+闸门「核心齐了才升」生效了（没再出现「L5 但核心没齐」：a01 1196 R13 → L3；……带 L5 的只有 3 局），代价是 bot 的升级被卡在 L3/L4，单位池/人数上限更小。
+**结论（如实）**：这一版把「AI 在按人类的盟约次序和升本逻辑打」这件事做对了（莱3 → 奥3 → 精3 → 莱6；核心齐了才升；自选空），**但这条线仍然打不出像样的盘**：
+0/20 胜（比 focus-only 的 1/20 还差；人类 8/8），234 回合只撑到中位 R9–R10 死亡，top 漏数 31/25/24… 仍高。根因不在盟约顺序或升本（两者已对齐人类），
+而在 bot 自己的经济/购买/阵容强度（legacy 购买循环 + unit-score 重排远不如人类抓干员与滚雪球；它买进 603 个 chess 才 33% 是莱塔尼亚，owned 仅
+29%，40%+ 的钱花在非本线棋子和刷新上）。→ **这条队列目前没有布局训练价值**；保留它作为「莱塔尼亚线 v2 的 AI 最漏回放」，但若要当训练题，需要先有
+更强的经济/采购臂（不是本轮的 plan 顺序能解决的）。旧的非莱塔尼亚队列 `layout-worst-queue-ai-nonlethania.json` 仍在（§10.4），`--focus auto` 可重建。
+
+### 11.5 验证
+
+- `node tools/ai/rl/layout-lab-ai-queue.selftest.mjs` → **ALL OK（52.5 s）**：
+  `[1] … 20 entries · arm chess · 20 AI games / 234 rounds; first a01 seed 1196 R13 AI leaks 31`；`record 0/20 wins`；goals：reached 莱3 20/20 · 奥3 15 · 精3 19 · 莱6 15 · levels L2 20 L3 20 L4 11 L5 3。
+  `[2] a01 handover: live board: 6/9 deployed chess are 莱塔尼亚 (6 distinct ids); record: owned 7/13, tier 2, layers 110`；`DIY: bring=0 slots, roster=0, stock=0, banned=0`；
+  `inner identity: cs=ad731026eef5… == opts.cs == room.content.cs; version=act3autochess@V3_1_1 == opts.version; requireCs=true; vs=null; rules=0 offers=0`；`awaiting=true round=13 board=9 pieces (== AI board) funds=0 level=3 lp=7 band=band_bonus test=true queue.aiLeaks=31 arm=chess`。
+  `[3] 不改盘 Ready → 结果 == AI 记录：leaks=31 killed=15/46 layerGains=0 damage=2470397`；**defeat (LP → 0): auto-finalized attempt#1 accepted=false reason=defeat (decision by=auto) · ready layout 9 pieces + result leaks=31 are in the attempt row; pending still shown (decided:defeat)**；`b.start spec.cs/version`、`b.result.cs` 同上。
+  `[4] accept after defeat → advanced → a02 seed 1100 R11 AI leaks 25, board 8`；`[5] move uid 46 → (12,5) UP → Ready → leaks=29 killed=30/19 layerGains=8 damage=560673（AI 25/35-19/532611 → 变了）→ rearrange digestOk=true ms=3299 round=11, awaiting, attempts=2, board restored (8)`；`[6] a03 seed 1483 R12 board 8 queue.aiLeaks=24`；`[7] JSONL queue-open=1 handover=4 ready=3 result=3 decision=3 attempt=3 rearrange=1 next=2`（3 个 attempt 全有 result+layout；`accepted` 全 false：分别是 defeat(auto) / rearrange(button) / defeat(auto)）；`[8] mini 2 条跑到尾：advanced=false exhausted=true ended=true queue.exhausted=true position=2/2 awaiting=false; leaks=25 == AI record`。
+- selftest 新增断言：§11.1 的 `pending.decided==='defeat' / auto / accepted===false / reason==='defeat'`、`decision` 行 `by='auto', accepted:false, reason:'defeat', attempt:1`、`attempt` 行 `accepted:false, reason:'defeat', decidedBy:'auto'` 且带 ready layout + result；
+  `labAccept` 的 `alreadyDecided:'defeat'`、`accepted:false`；所有 attempt 带 result 与 layout；`decision` 行 auto ⇒ defeat；`diag.diy` 全 0；
+  队列级：`queue.focus==='lethaniaShip'` / `strategy==='lethania'`、每条 `ai.lethania.line.plan` 非空且 bonds ⊂ {lethaniaShip, arcaneShip, preciShip}、
+  `plan[0] === ai.lethania.focus`、`line.counts` 三键齐、`lethaniaDeploy>=1`、a01 `lethaniaDeploy>=3 && tier>=1`、`milestones.matchesReaching.lethania3 === seedsRun`、购买莱塔尼亚占比 ≥0.2。
+- 回归：`layout-lab-queue.selftest.mjs`（人类录制队列）ALL OK（14.3 s）；`layout-lab.selftest.mjs --seed 1011`（普通布局台）ALL OK（27.5 s）；
+  `node tools/i18n.mjs check --all --strict` 0 missing；全部改动 `node --check` 过。未改 `server/**`，未做 git。
+- 文件：`tools/ai/rl/lab/ai-arm.mjs`（line goals/counts/plan/bias/level gate/`forceEmptyDiyBring`/`focusStats.line`）、`tools/ai/rl/bot-unit-score.mjs`（可选 `bias`）、
+  `tools/ai/rl/ai-worst-queue.mjs`（DIY 补丁、`lethania.line`、`milestones`、打印）、`tools/ai/rl/layout-lab-ai-queue-match.mjs`（`_autoFinalize` / `autoDecided` /
+  `labAccept` / `_onEnd` / `aiLab.queue` / `diag.diy` / `forceEmptyDiyBring`）、`tools/ai/rl/layout-lab-ai-queue.selftest.mjs`（§11 断言）、
+  `public/js/ui/aiLabDock.js`（结算屏保留 dock + 清 `match.result` + 文案）、`tools/ai/rl/layout-worst-queue-ai.json`（重新生成，0 胜 20 负版）、本文件。
+
+### 11.6 附带发现：同步重放 ~7 s，撞上 match-host 10 s 看门狗 → worker 被杀（「队列卡住 / 像卡死」）
+
+- 复现：本轮 `layout-lab-ai-queue.selftest.mjs` 的一次 [8]（mini 2 条队列）等 `mini awaiting 1` 180 s 超时，`/__lab/status` 的 `live:null`，
+  而 mini 的 JSONL 只有一行 `queue-open`（`_openEntry(0)` 的 `handover`/`error` 都没写）→ 子进程是被**外部杀掉**的，不是逻辑错。
+- 原因：`_openEntry` 在 match-host **worker 子进程**里同步跑完整局重放（本轮 a01 = seed 1196 R13：生成器 4.7 s，重放/进入题目 ~7.4–7.5 s
+  （`handover` 行 ms / detprobe 计时）；比 §10 时的 4.1 s 长，因为现在多打到 R13 且 rehearsal 候选更多）。worker 的心跳是 1 s 一次的
+  `setInterval`（`server/match/host/index.js`：`heartbeatMs 1000`、`watchdogMs 10_000`）——重放期间事件循环被同步循环占住，心跳停发 →
+  超过 10 s 没心跳 → 看门狗 `h.stop(R.hang)` 杀掉 worker（对局被结束、房间的 match 变成“无 worker” → `live:null`）。玩家电脑较慢/负载高时，
+  重放 >10 s 就会在「接受 / 重新摆放」时遇到：旧的对局条目还挂着、dock 状态读不到（看起来卡住）。这是这条队列的**真实脆弱点**（与 §9.6 的
+  "同步重放阻塞" 同一根因，现在有了更硬的证据：不是慢，而是会被看门狗杀）。
+- 本轮可做的缓解（tools 侧，已做）：`layout-lab.mjs` 启动服务器时 `matchHost: { matchModule, ...(queue ? { watchdogMs: 120000 } : {}) }`
+  —— 仅队列模式的 lab 服务器把 worker 看门狗放宽到 120 s（`server/index.js` 的 `matchHost` 选项原样支持；正常服务器/其它 lab 不变）。
+  重放期间 `/__lab/status`（proxy `requestTimeoutMs` 15 s）仍可能短暂拿到 `INTERNAL`（`live:null`）——dock 下一次轮询恢复。
+- 真正的解法仍是 §9.6 写的：把重放切成可 `await` 的分片（需要 host 协议支持返回 Promise 的 match 方法 = server 改动，或 `start()` 用
+  `setImmediate` 分片 + `labAccept/labRearranged` 改成先回 accepted 再后台重放）；或者缩短重放（不可能，rehearsal 决定盘面）。
+- 另外修了 selftest [8] 的一个竞态：mini 队列第二条的 `m.private` 取到的是上一条留在 ws 日志里的旧卡片（状态 `awaiting` 先于 ws 帧到达）→
+  现在等「新的 m.private」（不同对象）再比 board（`lastMiniPriv`）。最终 `node tools/ai/rl/layout-lab-ai-queue.selftest.mjs` → **ALL OK（51.8 s）**。

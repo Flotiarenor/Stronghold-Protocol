@@ -106,7 +106,7 @@ function installBuyHook(ps) {
 }
 
 function rerankBuy(ps, orig, legacySlot, ctx) {
-  const { stats, model, rerank, m } = ctx;
+  const { stats, model, rerank, m, bias } = ctx;
   stats.buyCalls++;
   // 'off': instrumented legacy — every purchase is recorded, the slot is never changed (diagnosis control arm)
   if (rerank === 'off') return buyAndTrack(ps, orig, legacySlot, ctx, false);
@@ -119,6 +119,14 @@ function rerankBuy(ps, orig, legacySlot, ctx) {
     return buyAndTrack(ps, orig, legacySlot, ctx, false);
   }
   const legacy = scored.find((c) => c.slot === legacySlot) || null;
+  // optional tools-side prior on top of the learned score (used by the 莱塔尼亚线: the human bond-goal order
+  // 莱塔尼亚3 → 奥术3 → 精准3 → 莱塔尼亚6). `bias(m, ps, candidate)` → number added to the candidate's score.
+  // Without a bias (all other callers) the scoring is exactly the model's, untouched.
+  if (typeof bias === 'function') {
+    try {
+      for (const c of scored) { const b = bias(m, ps, c); if (Number.isFinite(b) && b !== 0) { c.score += b; c.bias = b; } }
+    } catch (e) { stats.biasErrors = (stats.biasErrors || 0) + 1; }
+  }
   let eligible = scored.filter((c) => c.price <= ps.funds);
   if (rerank === 'chess') eligible = eligible.filter((c) => c.kind === 'chess');
   else if (rerank === 'same-kind' && legacy) eligible = eligible.filter((c) => c.kind === legacy.kind);
@@ -157,7 +165,7 @@ function rerankBuy(ps, orig, legacySlot, ctx) {
  *   legacy layout search, which is the "stronger layout" control of the diagnosis.
  * @param {{ id?: string, band?: string|null, rerank?: 'all'|'chess'|'same-kind'|'off', base?: string, model?: object|null, stats?: object }} [options]
  */
-export function createUnitScoreBot({ id = 'unit-score-v0', band = 'band_bonus', rerank = 'all', base = 'legacy', model = null, stats = null } = {}) {
+export function createUnitScoreBot({ id = 'unit-score-v0', band = 'band_bonus', rerank = 'all', base = 'legacy', model = null, stats = null, bias = null } = {}) {
   const theModel = model || loadUnitScoreModel();
   const theStats = stats || EMPTY_STATS();
   const baseBot = getBotStrategy(base === 'legacy' ? 'legacy' : base);
@@ -167,7 +175,7 @@ export function createUnitScoreBot({ id = 'unit-score-v0', band = 'band_bonus', 
     prepBegin(m, ps, options) {
       installBuyHook(ps);
       const previous = ps.__unitScoreCtx;
-      ps.__unitScoreCtx = { m, ps, model: theModel, rerank, stats: theStats };
+      ps.__unitScoreCtx = { m, ps, model: theModel, rerank, stats: theStats, bias };
       const gen = base === 'legacy' ? botPrepBeginSteps(m, ps, options) : baseBot.prepBegin(m, ps, options);
       // arm for the whole prep-begin (buy loops + spend); disarmed in finally when the generator ends
       return (function* armed() {

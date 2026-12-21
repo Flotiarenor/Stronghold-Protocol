@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from '../../vendor/hooks.module.js';
 import { html } from './components.js';
-import { useStore } from '../store.js';
+import { store, useStore } from '../store.js';
 import { clampDock, dockHome, dockMetricsFromStyle, DOCK_REM } from './testDock.js';
 import { seedOptionLabel, seedStages, filterSeedItems } from './aiLabSeedFilter.js';
 
@@ -413,7 +413,15 @@ function LayoutPanel({ open, api }) {
       const j = await r.json().catch(() => ({}));
       if (j && j.ok) setMsg(`完成${j.ms != null ? ` (${j.ms} ms${j.digestOk ? '，状态一致' : ''})` : ''}`);
       else setMsg(`${(j && (j.detail || j.error)) || '失败'}`);
-    } catch (e) { setMsg(`请求失败: ${e}`); }
+      // AI 最漏局面队列：阵亡/对局结束后点「重新摆放（同一状态）」或「接受 → 下一个最漏局面」时，本地 store 里还留着上一场的
+      // match.result（界面因此一直停在结算屏；队列 host 已把同一题/下一条重放并 resync 成新的 m.public）。这里清掉本地的
+      // result，界面就回到游戏屏（题目盘已预置，可继续摆）。
+      if (j && j.ok && j.info && j.info.live && j.info.live.mode === 'ai-queue'
+        && (j.advanced === true || (j.round != null && String(path).endsWith('/__lab/rearrange')))) {
+        try { if (store.get().match.result) store.patch('match', { result: null }); } catch { /* ignore */ }
+      }
+      return j;
+    } catch (e) { setMsg(`请求失败: ${e}`); return null; }
     finally { setBusy(false); }
   };
   const L = status?.live || null;
@@ -431,7 +439,7 @@ function LayoutPanel({ open, api }) {
     ? (status && status.error ? '控制接口不可用（layout-lab 启动器在运行吗？）' : '还没有对局：在大厅创建房间（同盟 → 终极，勾选「测试房间」）并开始。')
     : Q && L.queue.exhausted ? `最漏局面队列已跑完（${L.queue.position}/${L.queue.total}）。可在游戏界面再开一局。`
       : L.ended ? `本局结束：${L.summary?.victory ? '胜利' : '结束'}。可在游戏界面再开一局（下一个 seed）。`
-        : pendingResult ? (Q ? `这次摆放的结果（${Q.id}）：` : '这次摆放的结果：')
+        : pendingResult ? (Q ? `这次摆放的结果（${Q.id}）${L.matchEnded && AQ ? `（本局已结束 · ${L.summary?.victory ? '胜利' : '阵亡'} —— 已记入 attempt；仍可「重新摆放（同一状态）」重试这一题，或「接受 → 下一个最漏局面」）` : ''}：` : '这次摆放的结果：')
           : Q && L.awaiting ? `最漏局面 ${Q.position}/${Q.total} · seed ${Q.seed} · 第 ${Q.round} 回合：${AQ ? QLINE + 'AI 当时买好并摆好的局面，棋盘已按 AI 原盘预置' : '人类当时买好的局面，棋盘已按人类原盘预置'}（${Q.boardPreset?.pieces ?? '?'} 个棋子）→ 直接在棋盘上改，改完点游戏里的「准备」。`
             : L.awaiting ? `第 ${L.round} 回合：机器人已买好（资金 ${L.funds}，手牌 ${L.hand}）→ 在棋盘上摆好阵容，点游戏里的「准备」。`
               : canSkip ? `第 ${L.round} 回合 · ${L.phase} — 战斗中：等它打完（默认），或点「跳过战斗」由服务端把这一场算完并直接结算（结果照常记录）。`
@@ -469,7 +477,13 @@ export function AiLabDock({ api = '', active = true } = {}) {
   const mode = pub?.aiLab?.mode || (pub?.recorder === true ? 'record' : (pub?.lab === true ? 'layout' : null));
   // The old recorder dock stayed available on the result screen (restart after a loss); the layout dock did not.
   if (mode === 'record') return html`<${RecorderDock} api=${api} />`;
-  if (mode === 'layout') return active ? html`<${LayoutLabDock} api=${api} />` : null;
+  if (mode === 'layout') {
+    // AI 最漏局面队列（pub.aiLab.queue）：结算屏也保留「布局」dock —— 阵亡/对局结束后 host 已把这次摆放自动定案
+    // （attempt + decision，accepted:false, reason:'defeat'），玩家在结算屏仍要点「重新摆放（同一状态）」或
+    // 「接受 → 下一个最漏局面」；点成功后 LayoutPanel 清掉本地 match.result，界面回到游戏屏继续摆盘。
+    const queued = pub?.aiLab?.queue === true;
+    return active || queued ? html`<${LayoutLabDock} api=${api} />` : null;
+  }
   if (mode === 'short4') return active ? html`<${Short4Dock} api=${api} />` : null;
   return null;
 }

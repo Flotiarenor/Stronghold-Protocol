@@ -41,7 +41,7 @@ import { SessionRuntime, FACADE_GETTERS, installFacade } from './lab/session.mjs
 import { skipAvailability, skipNormalBattle } from './lab/battle.mjs';
 import { publicAiLab } from './lab/control.mjs';
 import { summarizeResult } from './lab/result.mjs';
-import { AI_ARM_DEFAULT, AI_BAND, AI_ROOM, AI_FOCUS_DEFAULT, AI_STRATEGY_DEFAULT, aiData, aiModeOf, buildAiOpponent, aiPolicyLabel, snapBoard, boardKeys } from './lab/ai-arm.mjs';
+import { AI_ARM_DEFAULT, AI_BAND, AI_ROOM, AI_FOCUS_DEFAULT, AI_STRATEGY_DEFAULT, aiData, aiModeOf, buildAiOpponent, aiPolicyLabel, snapBoard, boardKeys, forceEmptyDiyBring } from './lab/ai-arm.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -95,6 +95,7 @@ export class Match {
       schema: 'sp-layout-lab/1', mode: 'ai-queue',
       attempts: [], pending: null, lastResult: null,
       handoverDigests: {}, handoverViews: {}, handoverExtras: {}, boardPreset: null, awaiting: false,
+      autoDecided: null,
       revisions: [], events: [], errors: [], skips: 0,
     };
     fs.mkdirSync(LAB_DIR, { recursive: true });
@@ -122,7 +123,7 @@ export class Match {
       const basePublicView = inner.publicView;
       inner.publicView = function labPublicView(...args) {
         const v = basePublicView.apply(this, args);
-        return v && typeof v === 'object' ? { ...v, lab: true, aiLab: LAYOUT_PUBLIC_AI } : v;
+        return v && typeof v === 'object' ? { ...v, lab: true, aiLab: { ...LAYOUT_PUBLIC_AI, queue: true } } : v;
       };
     }
     const origSettle = inner.settle;
@@ -183,6 +184,15 @@ export class Match {
     try {
       const ps = inner.players.get(this._pid);
       if (!ps) throw new Error('ai-queue replay: seat missing');
+      // 自选编队 (DIY) — the human recorder replays the human's `g.diyBring { slots: [] }` (禁用自选); a bot seat would
+      // instead have a self-picked 自选 roster (enterCustomCheck → _diyChoice → synthesizeBotRoster + botPickDiy) that
+      // enters its diyStock and also makes the bot level up to open 自选 slots (bot.diyOpensAt). The AI-queue replay must
+      // be the human's version: `_diyChoice` for this seat = [] → _applyDiyBring(ps, []) → ps.diyBring = [] → empty
+      // diyStock, no synthesized roster — exactly the state of a human who sent g.diyBring { slots: [] }. The queue
+      // generator (ai-worst-queue.mjs) applies the same patch before its matches, so the records stay reproducible.
+      // Only the 莱塔尼亚线 (focus = lethaniaShip): the old non-莱塔尼亚 queue file was recorded with the bot's own
+      // 自选 roster — gating keeps that file replayable as recorded (its entries carry no focus → heuristic line).
+      if (focus === AI_FOCUS_DEFAULT) forceEmptyDiyBring(inner, this._pid);
       // stop the bot exactly at its own pre-Ready moment of the queued round: its prepEnd ends with ps.setReady(true)
       const origSetReady = ps.setReady.bind(ps);
       let readyCalls = 0;
@@ -247,6 +257,7 @@ export class Match {
       this._entry = entry;
       this._lab.awaiting = true;
       this._lab.exhausted = false;
+      this._lab.autoDecided = null;
       this._lab.boardPreset = { pieces: boardNow.board.length, deploy: boardNow.deploy, cap: boardNow.cap, level: boardNow.level, funds: boardNow.funds, lp: ps.lp, bandId: aiBand };
       this._lab.handoverDigests[entry.id] = snap.digest;
       this._lab.handoverViews[entry.id] = safeJson(canonicalView(snap.view));
@@ -293,17 +304,20 @@ export class Match {
       a.accepted = null;
       this._appendLine({ kind: 'result', attempt: a.id, sampleId: a.sampleId, round: inner.round, ts: now(), result, queue: a.queue });
     }
+    // 阵亡 / 对局结束：ready 的盘 + 结果 立即定案（attempt + decision 落盘，accepted=false, reason='defeat'）。玩家在结算屏
+    // 仍可以点「重新摆放（同一状态）」（重放同一条，digest 校验）或「接受 → 下一个最漏局面」（labAccept 在已自动定案后也能推进）。
+    if (a && a.result) {
+      if (!ps.alive) this._autoFinalize('defeat');
+      else if (inner.ended) this._autoFinalize(this._endedSummary && this._endedSummary.victory ? 'victory' : 'ended');
+    }
   }
 
   _onEnd(summary) {
     this._endedSummary = summary;
     try {
       const inner = this._inner;
-      if (inner && this._lab.pending && !this._lab.pending.result) {
-        const ps = inner.players.get(this._pid);
-        const result = summarizeResult(inner.lastResults.get(ps?.playerId));
-        if (result) { this._lab.pending.result = result; this._lab.lastResult = { round: inner.round, at: now(), ...result }; }
-      }
+      const ps = inner ? inner.players.get(this._pid) : null;
+      this._autoFinalize(summary && summary.victory ? 'victory' : (ps && !ps.alive ? 'defeat' : 'ended'));
     } catch { /* ignore */ }
   }
 
@@ -341,23 +355,62 @@ export class Match {
   }
 
   // ---- decisions -------------------------------------------------------------------------------------------------
-  _decide(kind, source = 'button') {
+  _decide(kind, source = 'button', extra = {}) {
     const a = this._lab.pending;
     if (!a) return { ok: false, error: 'NO_PENDING', detail: 'no pending attempt' };
     a.accepted = kind === 'accept';
     a.decidedBy = source;
     a.decidedAt = now();
+    a.decision = kind;
+    if (extra.reason || kind === 'defeat') a.reason = extra.reason || 'defeat';
     if (kind === 'discard') a.discarded = true;
     this._lab.pending = null;
-    this._appendLine({ kind: 'decision', attempt: a.id, sampleId: a.sampleId, round: a.round, ts: now(), accepted: a.accepted, by: source, result: a.result, queue: a.queue });
+    this._appendLine({ kind: 'decision', attempt: a.id, sampleId: a.sampleId, round: a.round, ts: now(), accepted: a.accepted, by: source, decision: kind, reason: a.reason ?? null, result: a.result, queue: a.queue });
     this._appendLine({ kind: 'attempt', ...a });
-    return { ok: true, accepted: a.accepted, attempt: a.id, round: a.round };
+    return { ok: true, accepted: a.accepted, attempt: a.id, round: a.round, decision: kind };
+  }
+
+  /**
+   * 阵亡 / 对局结束：把还在 pending 的这次摆放自动定案——attempt（ready 的 layout + result + accepted:false + reason:'defeat'）
+   * 与 decision 立即落盘（旧代码只写 result 行，之后界面离开游戏屏、dock 点不到 → 没有 decision/attempt）。定案后
+   * `_lab.autoDecided` 记住这一条：labInfo.pending 仍把它作为「已定案的结果」给 dock（显示数值 + 两个按钮），labRearrange
+   * 重放同一条、labAccept 继续下一条。幂等（pending 已清就什么都不做）。
+   */
+  _autoFinalize(reason) {
+    const a = this._lab.pending;
+    if (!a) return null;
+    if (!a.result) {
+      try {
+        const inner = this._inner;
+        const p = inner && inner.players.get(this._pid);
+        const r = summarizeResult(inner && inner.lastResults.get(p && p.playerId));
+        if (r) {
+          a.result = r; a.resultRound = a.round; a.accepted = null;
+          this._appendLine({ kind: 'result', attempt: a.id, sampleId: a.sampleId, round: a.round, ts: now(), result: r, queue: a.queue });
+        }
+      } catch { /* ignore */ }
+    }
+    const r = this._decide('defeat', 'auto', { reason: reason || 'defeat' });
+    if (r.ok) {
+      this._lab.autoDecided = { qi: this._qi, entryId: this._entry?.id ?? null, attemptId: a.id, round: a.round, sampleId: a.sampleId,
+        reason: a.reason || reason || 'defeat', result: a.result || null, layout: a.layout || null, queue: a.queue || null, ts: now() };
+    }
+    return r;
   }
 
   /** 「接受 → 下一个最漏局面」: record accepted, then replay + open the next AI entry. */
   labAccept() {
-    const r = this._decide('accept', 'button');
-    if (!r.ok) return { ...r, info: this.labInfo() };
+    const pending = this._lab.pending;
+    let r;
+    if (pending) r = this._decide('accept', 'button');
+    else if (this._lab.autoDecided && this._lab.autoDecided.qi === this._qi && !this._exhausted) {
+      // the attempt of this entry was already finalized by the queue host (defeat / match end, accepted=false): the
+      // player pressed 「接受 → 下一个最漏局面」 on the result screen — move on to the next entry.
+      const ad = this._lab.autoDecided;
+      r = { ok: true, accepted: false, attempt: ad.attemptId, round: ad.round, alreadyDecided: ad.reason || 'defeat' };
+    } else {
+      return { ok: false, error: 'NO_PENDING', detail: 'no pending attempt', info: this.labInfo() };
+    }
     const next = this._qi + 1;
     if (next >= this._entries.length) {
       this._exhausted = true;
@@ -377,6 +430,7 @@ export class Match {
     if (this._exhausted || this._qi < 0) return { ok: false, error: 'QUEUE_END', detail: 'no active queue entry', info: this.labInfo() };
     const pending = this._lab.pending;
     if (pending) this._decide('rearrange', 'button');
+    this._lab.autoDecided = null;
     const t0 = now();
     let out;
     try { out = this._openEntry(this._qi, { rearrange: true }); }
@@ -408,6 +462,11 @@ export class Match {
       : { ...(this._queueMeta || {}), exhausted: !!this._exhausted, total: this._entries.length, position: 0 };
     const awaiting = !!inner && !!entry && inner === this._inner && !this._exhausted && this._lab.awaiting === true && inner.phase === PHASE.PREP && inner.round === entry.round && !inner.ended && !ps?.ready && !this._lab.pending;
     const p = this._lab.pending;
+    // an attempt the queue host finalized by itself (阵亡 / 对局结束 → decision 'defeat'): still reported as the pending
+    // result so the dock can show the numbers + 「重新摆放」/「接受 → 下一个」 on the result screen (see _autoFinalize)
+    const ad = !p && !this._exhausted && this._lab.autoDecided && this._lab.autoDecided.qi === this._qi ? this._lab.autoDecided : null;
+    const pendingView = p ? { id: p.id, sampleId: p.sampleId, round: p.round, hasResult: !!p.result, result: p.result || null, layout: p.layout, queue: p.queue }
+      : ad ? { id: ad.attemptId, sampleId: ad.sampleId, round: ad.round, hasResult: !!ad.result, result: ad.result || null, layout: ad.layout, queue: ad.queue, decided: 'defeat', auto: true, accepted: false, reason: ad.reason || 'defeat' } : null;
     return {
       ok: true, schema: this._lab.schema, mode: 'ai-queue', seed: entry ? entry.seed : 0, arm: entry ? (entry.arm || this._arm) : this._arm,
       focus: entry ? (entry.focus !== undefined ? entry.focus : this._focus) : this._focus, strategy: this._strategyKind,
@@ -419,7 +478,8 @@ export class Match {
       upgradePrice: ps ? ps.shop.upgradePrice : null, deployCap: ps ? ps.deployCap : null,
       board: ps ? ps.deployCount : null, hand: ps ? ps.hand.filter(Boolean).length : null,
       awaiting, economyRound: null,
-      pending: p ? { id: p.id, sampleId: p.sampleId, round: p.round, hasResult: !!p.result, result: p.result || null, layout: p.layout, queue: p.queue } : null,
+      pending: pendingView,
+      autoDecided: ad ? { attempt: ad.attemptId, reason: ad.reason || 'defeat' } : null,
       lastResult: this._lab.lastResult, attempts: this._lab.attempts.length,
       handoverRound: entry ? entry.round : null, historyCount: 0,
       auto: { infoReady: 0, band: 0, diy: 0, card: 0, economy: 0, errors: this._lab.errors || [] },
@@ -433,6 +493,10 @@ export class Match {
         // (the browser's battle runner needs spec.cs = the room's content set; a missing cs broke the AI queue's battles)
         cs: inner.cs ?? null, vs: inner.vs ?? null, version: inner.version ?? null, requireCs: inner.requireCs === true,
         rules: inner.rules ? Object.keys(inner.rules).length : 0, offers: Array.isArray(inner.offers) ? inner.offers.length : 0,
+        // 自选编队 (DIY): the AI-queue replay brings the human's empty list (g.diyBring { slots: [] }) — no self-picked roster
+        diy: ps ? { bring: ps.diyBring == null ? null : (Array.isArray(ps.diyBring) ? ps.diyBring.length : ps.diyBring),
+          roster: Object.keys(ps.diy || {}).length, stock: ps.diyStock && ps.diyStock.entries ? ps.diyStock.entries.size : 0,
+          banned: Array.isArray(ps.diyBanned) ? ps.diyBanned.length : 0 } : null,
         opts: { cs: this._opts.cs ?? null, vs: this._opts.vs ?? null, version: this._opts.version ?? null,
           requireCs: this._opts.requireCs === true, rules: this._opts.rules ? Object.keys(this._opts.rules).length : 0,
           offers: Array.isArray(this._opts.offers) ? this._opts.offers.length : 0, roomCode: this._opts.roomCode ?? null } } : null,
