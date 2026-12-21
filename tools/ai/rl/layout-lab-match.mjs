@@ -45,7 +45,11 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LAB_DIR = process.env.SP_LAB_OUT || path.join(HERE, 'out', 'layout-lab');
 const ARM = process.env.SP_LAB_ARM || 'all';
 const BAND = process.env.SP_LAB_BAND || 'band_bonus';
-const SKIP_TYPES = new Set(['g.emote', 'g.watch', 'g.peek', 'g.unitStats', 'g.bandFocus', 'g.pause', 'g.autoplay', 'g.pause']);
+// g.test (the test dock's commands) is NOT part of the replayed history: its rate limit counts scheduler time, so a
+// virtual replay can refuse what the live match accepted — the replay would diverge instead of matching. If the
+// player changed the match through the test dock, a later 「重新摆放」 therefore fails its state check (STATE_MISMATCH,
+// the old instance is kept) — the NOTES say "don't change state with the test dock before rearranging".
+const SKIP_TYPES = new Set(['g.emote', 'g.watch', 'g.peek', 'g.unitStats', 'g.bandFocus', 'g.pause', 'g.autoplay', 'g.test']);
 
 // loaded once (this module is imported by the host AFTER the version data is installed)
 const bot = await import('../../../server/match/bot.js');
@@ -133,6 +137,10 @@ export class Match {
       scheduler: sched,
       clientCombat,
       verify: 'off',
+      // test rooms (m.test === true, room.create test:true): their [test-input] journal (installTestTrace) swaps
+      // m.sched for a logging wrapper and logs every timer/input. The lab replays a lot, so the journal is off;
+      // nothing the lab or the test dock uses depends on it (g.test commands, m.testLog/testTimers stay).
+      journal: false,
       send: silent ? () => true : this._opts.send,
       broadcast: silent ? () => {} : this._opts.broadcast,
       onEnd: (s) => { if (self._inner === inner) self._onEnd(s); },
@@ -145,6 +153,17 @@ export class Match {
     if (inner.__labHooked) return;
     inner.__labHooked = true;
     const self = this;
+    // mark the match as a layout-lab session for the client (the lab dock: public/js/ui/testConsole.js
+    // LayoutLabDock, shown when m.public.lab === true). It is an extra key on the public view only; the
+    // engine's own test-mode fields (test / testTimers / testLog ...) are untouched.
+    if (typeof inner.publicView === 'function' && !inner.__labPublicPatched) {
+      inner.__labPublicPatched = true;
+      const basePublicView = inner.publicView;
+      inner.publicView = function labPublicView(...args) {
+        const v = basePublicView.apply(this, args);
+        return v && typeof v === 'object' ? { ...v, lab: true } : v;
+      };
+    }
     const wrap = (name, after) => {
       const orig = inner[name];
       if (typeof orig !== 'function') return;
@@ -243,6 +262,16 @@ export class Match {
     if (inner !== this._inner) return;
     const ps = inner.players.get(this._pid);
     if (!ps) return;
+    // test mode: the test dock's 「关闭计时」 holds the SETTLE deadline, so afterSettle would never fire and the lab
+    // would stall after this battle. Turn timers back on through the engine's own g.test path (documented in
+    // NOTES-layout-lab.md; the default test match has timers on and this branch never runs).
+    if (inner.test === true && inner.testTimers === false) {
+      try {
+        const r = inner.applyTestCommand(ps, { t: 'g.test', cmd: 'timers', args: { on: true } });
+        this._lab.auto.timersOn = (this._lab.auto.timersOn || 0) + 1;
+        this._appendLine({ kind: 'test-timers-on', round: inner.round, ts: now(), ok: !!(r && r.ok) });
+      } catch (e) { this._lab.auto.errors.push(`timers: ${String((e && e.message) || e)}`); }
+    }
     const pp = inner.lastResults.get(ps.playerId);
     const result = summarizeResult(pp);
     if (!result) return;
@@ -498,6 +527,7 @@ export class Match {
       lastResult: this._lab.lastResult, attempts: this._lab.attempts.length,
       handoverRound: this._lab.handoverRound, historyCount: this._history.length,
       auto: this._lab.auto, outFile: this._labFile,
+      test: inner ? { on: inner.test === true, timers: inner.testTimers !== false, actions: inner.testActions | 0, journal: false } : null,
       diag: inner ? { errorCount: inner.errorCount ?? 0, errors: (inner.errors || []).slice(-3).map((e) => String((e && e.label) || (e && e.message) || e).slice(0, 200)),
         simErrors: inner.simErrors ?? 0, fields: Array.isArray(inner.fields) ? inner.fields.length : null,
         battleSeq: inner._battleSeq ?? null, battlePrefix: inner.battlePrefix ?? null, _pubTimer: !!inner._pubTimer } : null,

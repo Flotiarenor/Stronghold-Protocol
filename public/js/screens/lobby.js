@@ -994,7 +994,11 @@ export function LobbyScreen() {
   // 设置「经典界面」: the remake's earlier 规程 screens (§37.398)
   const classicUi = useSettings().classicUi === true;
   const [code, setCode] = useState('');
-  const [asTest, setAsTest] = useState(false);
+  // layout lab (tools/ai/rl/layout-lab.mjs) opens the page with ?lab=1: pre-tick 「测试房间」 so room.create carries
+  // test: true (the checkbox is still the normal test-mode one; a session without ?lab keeps the old default)
+  const [asTest, setAsTest] = useState(() => {
+    try { return new URLSearchParams(globalThis.location?.search || '').has('lab'); } catch { return false; }
+  });
   const testMode = useStore((s) => s.testMode === true);
   const [busy, setBusy] = useState(null);
   const [recent] = useState(recentRooms);

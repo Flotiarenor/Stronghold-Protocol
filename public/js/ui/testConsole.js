@@ -366,3 +366,171 @@ function CommandEditor({sidebar}) {
     </div>` : null}
   </aside>`;
 }
+
+// ---- layout lab dock ----------------------------------------------------------------------------------------
+// tools/ai/rl/layout-lab.mjs (the 「布局采集台」): a host dock of the same kind as the classic test console —
+// the same .testconsole / __tab / __body / __head classes, the same field-panel home, drag by the header,
+// Escape closes, open state and position remembered per browser (own keys, so the two docks keep their spots).
+// Shown only when the server marks the match as a layout-lab session: m.public.lab === true (the lab's match
+// host adds that key to publicView; it is not a test-mode field). The lab's two actions — 「接受 → 下一回合」 and
+// 「重新摆放（同一状态）」 — are plain HTTP calls to the lab launcher (/__lab/accept, /__lab/rearrange); the status
+// is polled from /__lab/status. Test mode itself (m.public.test / the 测试 dock) stays as it was.
+const LAB_POS_KEY = 'sp.layoutLabPos';
+const LAB_OPEN_KEY = 'sp.layoutLabOpen';
+function labStorage(key, value) {
+  try {
+    if (value === undefined) return globalThis.localStorage?.getItem(key) ?? null;
+    globalThis.localStorage?.setItem(key, String(value));
+  } catch { /* private mode */ }
+  return null;
+}
+
+/** @param {{ api?: string }} [props] `api`: base of the lab control routes (default same origin) */
+export function LayoutLabDock({ api = '' } = {}) {
+  const pub = useStore((s) => s.match.public);
+  const allowed = pub?.lab === true;
+  const [open, setOpenState] = useState(() => labStorage(LAB_OPEN_KEY) === '1');
+  const [status, setStatus] = useState(null);
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const dock = useRef(null);
+  const [sheet, setSheet] = useState(false);
+  const [box, setBox] = useState(null);
+  const boxRef = useRef(null);
+  boxRef.current = box;
+  const dragRef = useRef(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const setOpen = (next) => {
+    setOpenState((cur) => {
+      const value = typeof next === 'function' ? next(cur) : next;
+      labStorage(LAB_OPEN_KEY, value ? '1' : '0');
+      return value;
+    });
+  };
+  useEffect(() => {
+    if (!allowed) return undefined;
+    const place = () => {
+      const vw = window.innerWidth || 0;
+      const vh = window.innerHeight || 0;
+      if (vw <= 720) { setSheet(true); setBox(null); return; }
+      let metrics = DOCK_REM;
+      try {
+        const host = document.querySelector('.gm') || dock.current;
+        if (host) metrics = dockMetricsFromStyle(getComputedStyle(host));
+      } catch { metrics = DOCK_REM; }
+      let rem;
+      try { rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 0; } catch { rem = 0; }
+      const home = dockHome({ width: vw, height: vh, rem }, metrics);
+      if (home.sheet) { setSheet(true); setBox(null); return; }
+      setSheet(false);
+      let stored = null;
+      try {
+        const raw = labStorage(LAB_POS_KEY);
+        if (raw) { const p = JSON.parse(raw); if (Number.isFinite(Number(p?.x)) && Number.isFinite(Number(p?.y))) stored = { x: Number(p.x), y: Number(p.y) }; }
+      } catch { stored = null; }
+      const width = Math.min(home.width, vw * 0.28);
+      // default: right of the test dock's home (the same row), so both tabs are reachable without dragging
+      const x0 = Math.min(home.x + home.width + (home.rem || rem || 40) * 0.12, Math.max(0, vw - width));
+      const pos = clampDock(stored || { x: x0, y: home.y }, { width: vw, height: vh }, { width, height: home.height });
+      setBox({ x: pos.x, y: pos.y, width, height: home.height });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [allowed]);
+  useEffect(() => {
+    if (!allowed) return undefined;
+    let alive = true;
+    const tick = () => {
+      fetch(api + '/__lab/status').then((r) => r.json()).then((s) => { if (alive) setStatus(s); }).catch(() => { if (alive) setStatus({ live: null, error: 'unreachable' }); });
+    };
+    tick();
+    const timer = setInterval(tick, 700);
+    return () => { alive = false; clearInterval(timer); };
+  }, [allowed, api]);
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!e || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape' && openRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+  const post = async (path, body) => {
+    if (busy) return;
+    setBusy(true);
+    setMsg('…');
+    try {
+      const r = await fetch(api + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+      const j = await r.json().catch(() => ({}));
+      if (j && j.ok) setMsg(`完成${j.ms != null ? ` (${j.ms} ms${j.digestOk ? '，状态一致' : ''})` : ''}`);
+      else setMsg(`${(j && (j.detail || j.error)) || '失败'}`);
+    } catch (e) { setMsg(`请求失败: ${e}`); }
+    finally { setBusy(false); }
+  };
+  const L = status?.live || null;
+  if (!allowed) return null;
+  const pendingResult = !!(L && !L.ended && L.pending && L.pending.hasResult && L.pending.result);
+  const style = !sheet && box ? { left: `${box.x}px`, top: `${box.y}px`, ...(open ? { width: `${box.width}px`, maxHeight: `${box.height}px` } : {}) } : undefined;
+  const onHeadDown = (e) => {
+    if (sheet || !boxRef.current || (e.button != null && e.button !== 0)) return;
+    const target = e.target;
+    if (target && typeof target.closest === 'function' && target.closest('button, a, input, select, textarea')) return;
+    const rect = dock.current?.getBoundingClientRect();
+    if (!rect) return;
+    dragRef.current = { id: e.pointerId, dx: e.clientX - rect.left, dy: e.clientY - rect.top };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    e.preventDefault();
+  };
+  const onHeadMove = (e) => {
+    const d = dragRef.current;
+    const cur = boxRef.current;
+    if (!d || e.pointerId !== d.id || !cur) return;
+    const height = dock.current?.offsetHeight || cur.height;
+    const pos = clampDock({ x: e.clientX - d.dx, y: e.clientY - d.dy }, { width: window.innerWidth, height: window.innerHeight }, { width: cur.width, height });
+    setBox({ ...cur, x: pos.x, y: pos.y });
+  };
+  const onHeadUp = (e) => {
+    const d = dragRef.current;
+    if (!d || e.pointerId !== d.id) return;
+    dragRef.current = null;
+    const cur = boxRef.current;
+    if (cur) labStorage(LAB_POS_KEY, JSON.stringify({ x: cur.x, y: cur.y }));
+  };
+  // i18n-ignore: developer tool dock of tools/ai/rl/layout-lab.mjs (not a player-facing screen)
+  const state = !L
+    ? (status && status.error ? '控制接口不可用（layout-lab 启动器在运行吗？）' : '还没有对局：在大厅创建房间（同盟 → 终极，勾选「测试房间」）并开始。')
+    : L.ended ? `本局结束：${L.summary?.victory ? '胜利' : '结束'}。可在游戏界面再开一局（下一个 seed）。`
+      : pendingResult ? '这次摆放的结果：'
+        : L.awaiting ? `第 ${L.round} 回合：机器人已买好（资金 ${L.funds}，手牌 ${L.hand}）→ 在棋盘上摆好阵容，点游戏里的「准备」。`
+          : `第 ${L.round} 回合 · ${L.phase}${L.ready ? ' · 已准备' : ''}`;
+  return html`<aside class=${cx('testconsole', open && 'is-open', sheet && 'is-sheet')} data-testid="layout-lab" ref=${dock} style=${style}>
+    <button type="button" class="testconsole__tab" aria-expanded=${open ? 'true' : 'false'} title="布局采集台（接受 / 重新摆放同一状态）" onClick=${() => setOpen(!open)}>
+      ${open ? '收起' : '布局'}
+    </button>
+    ${open ? html`<div class="testconsole__body">
+      <header class="testconsole__head" onPointerDown=${onHeadDown} onPointerMove=${onHeadMove} onPointerUp=${onHeadUp} onPointerCancel=${onHeadUp}>
+        <${TestMark} />
+        <b>布局采集台</b>
+        <span class="t-dim">${L ? `seed ${L.seed} · R${L.round} · ${L.phase} · 已尝试 ${L.attempts}` : ''}</span>
+      </header>
+      <div class="testconsole__row">${state}</div>
+      ${pendingResult ? html`<div class="testconsole__row">
+        <span>leaks: <b>${L.pending.result.leaks}</b></span>
+        <span>killed: <b>${L.pending.result.killed}/${L.pending.result.total}</b></span>
+        <span>layerGains: <b>${L.pending.result.layerGainSum}</b></span>
+        <span>damageDealt: <b>${L.pending.result.damageDealt}</b></span>
+      </div>
+      <div class="testconsole__row">
+        <button type="button" disabled=${busy} onClick=${() => post('/__lab/accept')}>接受 → 下一回合</button>
+        <button type="button" disabled=${busy} onClick=${() => post('/__lab/rearrange')}>重新摆放（同一状态）</button>
+      </div>` : null}
+      ${msg ? html`<span class="t-dim">${msg}</span>` : null}
+    </div>` : null}
+  </aside>`;
+}

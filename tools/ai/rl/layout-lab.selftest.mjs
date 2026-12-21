@@ -125,20 +125,21 @@ async function main() {
   log(`[1] spawn layout lab launcher (seed ${SEED}, ${VERSION})`);
   const srv = await startLauncher();
   log(`    up on ${srv.base}`);
-  // the game page must carry the injected panel script, and the panel must be served
-  const pageRes = await fetch(srv.base + '/');
-  const page = await pageRes.text();
-  assert.ok(page.includes('/__lab/panel.js'), 'panel script injected into the game page');
-  const panel = await (await fetch(srv.base + '/__lab/panel.js')).text();
-  assert.ok(panel.includes('spll-accept') && panel.includes('/__lab/rearrange'), 'panel script served with both buttons');
+  // test rooms are enabled by the launcher (SP_TEST_MODE=1 → lobby.testEnabled); the game page is the stock page
+  // (nothing injected), and there is no standalone lab page
   const st0 = await getStatus(srv.base);
+  assert.equal(st0.testEnabled, true, 'lobby.testEnabled (SP_TEST_MODE=1)');
   assert.equal(st0.live, null, 'no live match before room.start');
+  const page = await (await fetch(srv.base + '/')).text();
+  assert.ok(!page.includes('__lab'), 'the game page is NOT modified by the launcher (no injected panel)');
+  const labPage = await fetch(srv.base + '/__lab/');
+  assert.equal(labPage.status, 404, 'no standalone /__lab/ page');
   const c = await TestClient.connect(`ws://127.0.0.1:${srv.port}/ws`);
   c.id = (await c.hello('LayoutLab')).playerId;
   c.sim = attachWsSimClient(c, { ds: DS, pace: 'instant', speed: 40, withCs: true });
 
-  log('[2] ws: room.create coop/ABYSS/act3 → contentReady → room.start');
-  await ok(c, { t: 'room.create', mode: 'coop', difficulty: 'ABYSS', version: VERSION }, 'room.create');
+  log('[2] ws: room.create coop/ABYSS/act3 TEST room → contentReady → room.start');
+  await ok(c, { t: 'room.create', mode: 'coop', difficulty: 'ABYSS', version: VERSION, test: true }, 'room.create');
   const rs = await c.waitFor('room.state', (m) => m && m.code, 5000);
   const cs = rs.content && rs.content.cs;
   assert.ok(cs, 'room.state.content.cs');
@@ -152,7 +153,15 @@ async function main() {
   const st1 = await waitFor(async () => { const s = await getStatus(srv.base); return s.live && s.live.awaiting ? s : null; }, 'lab awaiting at R1');
   assert.equal(st1.live.round, 1);
   assert.equal(st1.live.seed, SEED);
+  assert.equal(st1.live.arm, 'all');
   assert.equal(st1.live.band, 'band_bonus');
+  // test room: m.public.test === true (the built-in 测试 dock is the host's), timers on (default), lab flag set
+  assert.equal(pub1.test, true, 'm.public.test (test room → built-in test dock)');
+  assert.equal(pub1.lab, true, 'm.public.lab (layout-lab dock)');
+  assert.equal(pub1.testTimers, true, 'test timers are on by default');
+  assert.equal(st1.live.test.on, true, 'inner match test flag');
+  assert.equal(st1.live.test.timers, true, 'timers on');
+  assert.equal(st1.live.test.journal, false, 'lab turns the [test-input] journal off');
   assert.ok(st1.live.auto.infoReady >= 1 && st1.live.auto.band >= 1 && st1.live.auto.economy >= 1, 'auto answers + economy ran');
   const priv1 = await waitFor(() => latestPrivate(c), 'm.private at handover');
   const handoverBoard = JSON.stringify((priv1.board || []).map((p) => [p.uid, p.id, p.row, p.col, p.dir, (p.items || []).map((x) => x.id ?? x)]));
@@ -273,6 +282,15 @@ async function main() {
   const lines2 = readLines(file);
   assert.equal(lines2.filter((l) => l.kind === 'attempt').length, 4, 'four attempt rows in total');
   assert.deepEqual(lines2.filter((l) => l.kind === 'attempt').map((l) => l.accepted), [false, true, true, true]);
+
+  log('[9b] the built-in test dock channel works in the lab match: g.test funds');
+  const tcmd = await c.request({ t: 'g.test', cmd: 'funds', args: { amount: 9999 } });
+  assert.equal(tcmd.t, 'ok', `g.test funds refused: ${JSON.stringify(tcmd).slice(0, 200)}`);
+  await sleep(120);
+  const pubT = latestPublic(c);
+  assert.ok(Array.isArray(pubT.testLog) && pubT.testLog.some((e) => e.cmd === 'funds' && e.ok === true), 'm.public.testLog records the g.test command');
+  assert.equal(latestPrivate(c).funds, 9999, 'the g.test funds command was applied');
+  log(`    g.test funds → 9999 ok; testLog entries=${pubT.testLog.length}; testActions=${pubT.testActions}`);
 
   log('[8] shutdown');
   try { await post(srv.base, '/__lab/shutdown', {}); } catch { /* ignore */ }
