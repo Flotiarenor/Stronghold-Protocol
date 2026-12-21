@@ -1,0 +1,137 @@
+// tools/ai/rl/bot-unit-score.mjs — plug the learned "which shop slot to buy" scorer into the legacy bot.
+//
+// WHAT IT DOES (tools-side only; server/** untouched)
+//   The strategy is the legacy bot (getBotStrategy('legacy')) with one wrapped hook: `prepBegin` arms a
+//   rewrite of the actor's `ps.buy(slotIdx)`. While the legacy buy loop (`buyLoopSteps` -> `buyOffer`)
+//   decides to buy slot `k`, the wrapper re-ranks every affordable unsold shop slot with the linear scorer
+//   from tools/ai/rl/unit-score-v0.mjs and buys the model's argmax instead; if that purchase is refused by
+//   the engine (funds / hand full / ...) it falls back to the legacy slot. Everything else — economy,
+//   refreshes, level-up, items from offers, selling, layout, rehearsal, cards — is the legacy code path
+//   verbatim (botPrepBeginSteps is still the generator that runs; it just runs with the hook armed).
+//
+//   Not intercepted: the damage-item hunt (`faItemHunt` buys a specific item and equips it immediately).
+//   The hook checks the call stack: only `buyOffer` frames inside `buyLoopSteps` are re-ranked.
+//   `pickBand` can force one strategy id (default `band_bonus` = 复奏, the band the six human demos used);
+//   pass `band: null` to keep the legacy picker.
+//
+// MODES (`rerank`)
+//   'all'        every affordable unsold slot (chess and items) — the candidate set the scorer was trained on
+//   'chess'      only affordable chess slots (items keep the legacy decision; the legacy pick is kept as-is
+//                when it was an item)
+//   'same-kind'  only same-kind (chess vs item) candidates as the legacy pick
+//
+// EXPORTS
+//   createUnitScoreBot({ id, band, rerank, model }) -> { strategy, stats }
+//   `strategy` is a frozen BotStrategy (botStrategyContract.defineBotStrategy) ready for
+//   Match opts `botStrategy` / `botStrategySeats`, or `botbench`-style wrappers.
+//   `stats` (mutable, filled during matches): see EMPTY_STATS.
+//
+// COST: one encodeObservation (obs.mjs, ~0.5 ms) + 76-dim dot products per legacy buy decision
+//   (~50 per match) — well under 50 ms per match.
+
+import { defineBotStrategy } from '../../../server/match/botStrategyContract.js';
+import { getBotStrategy } from '../../../server/match/botStrategies.js';
+import { botPrepBeginSteps } from '../../../server/match/bot.js';
+import { loadUnitScoreModel, scoreShop } from './unit-score-v0.mjs';
+
+export const EMPTY_STATS = () => ({
+  buyCalls: 0,          // ps.buy calls seen from the legacy buy loop
+  notBuyOffer: 0,       // ps.buy calls from elsewhere (faItemHunt etc.), passed through untouched
+  candidates: 0,        // buy calls with a usable candidate list (>= 2 eligible)
+  single: 0,            // only one eligible candidate -> legacy slot kept
+  same: 0,              // model argmax == legacy slot
+  changed: 0,           // model argmax != legacy slot
+  bought: 0,            // model pick was bought
+  fallback: 0,          // model pick refused by the engine -> legacy slot bought instead
+  errors: 0,            // scoring threw (falls back to legacy)
+  maxAbsZ: 0,           // largest |standardised feature| seen (training max was 8.93)
+  ood: 0,               // decisions with some |z| > 8.93 (outside anything seen in training)
+  byKind: {},           // model pick kind counts (chess / item)
+  eligHist: {},         // eligible candidate count histogram
+  gapSum: 0,            // sum of score(model pick) - score(legacy slot) over `changed`
+  examples: [],         // first few changed decisions (for the notes)
+});
+
+const STACK_FROM_BUY_LOOP = (stack) => stack.includes('buyLoopSteps') && stack.includes('buyOffer');
+const TRAINING_MAX_ABS_Z = 8.93;
+
+/** Install the ps.buy hook once per PlayerState (idempotent). */
+function installBuyHook(ps) {
+  if (ps.__unitScoreHook) return;
+  const orig = ps.buy;
+  ps.__unitScoreHook = true;
+  ps.buy = function unitScoreBuy(slotIdx) {
+    const ctx = this.__unitScoreCtx;
+    if (!ctx) return orig.call(this, slotIdx);
+    // only the legacy buy loop's pick is re-ranked; targeted purchases stay untouched
+    if (!STACK_FROM_BUY_LOOP(new Error().stack || '')) { ctx.stats.notBuyOffer++; return orig.call(this, slotIdx); }
+    return rerankBuy(this, orig, slotIdx, ctx);
+  };
+}
+
+function rerankBuy(ps, orig, legacySlot, ctx) {
+  const { stats, model, rerank, m } = ctx;
+  stats.buyCalls++;
+  let scored;
+  try {
+    scored = scoreShop(m, ps, model);
+  } catch (error) {
+    stats.errors++;
+    if (stats.errors <= 3) stats.errorSample = String(error && error.message || error);
+    return orig.call(ps, legacySlot);
+  }
+  const legacy = scored.find((c) => c.slot === legacySlot) || null;
+  let eligible = scored.filter((c) => c.price <= ps.funds);
+  if (rerank === 'chess') eligible = eligible.filter((c) => c.kind === 'chess');
+  else if (rerank === 'same-kind' && legacy) eligible = eligible.filter((c) => c.kind === legacy.kind);
+  stats.eligHist[eligible.length] = (stats.eligHist[eligible.length] || 0) + 1;
+  for (const c of scored) if (c.maxAbsZ > stats.maxAbsZ) stats.maxAbsZ = c.maxAbsZ;
+  const worst = scored.reduce((a, c) => Math.max(a, c.maxAbsZ), 0);
+  if (worst > TRAINING_MAX_ABS_Z) stats.ood++;
+  if (eligible.length <= 1) { stats.single++; return orig.call(ps, legacySlot); }
+  stats.candidates++;
+  let best = eligible[0];
+  for (const c of eligible) if (c.score > best.score) best = c;
+  if (!legacy || best.slot === legacySlot) { stats.same++; return orig.call(ps, legacySlot); }
+  stats.changed++;
+  const gap = best.score - legacy.score;
+  stats.gapSum += gap;
+  if (stats.examples.length < 6) {
+    stats.examples.push({ round: m.round, funds: ps.funds, legacySlot, pick: best.slot, legacyId: legacy.id,
+      pickId: best.id, legacyKind: legacy.kind, pickKind: best.kind, gap: Math.round(gap * 100) / 100,
+      eligible: eligible.map((c) => `${c.slot}:${c.id}${c.kind === 'item' ? '(i)' : ''}=${c.score.toFixed(1)}`) });
+  }
+  const res = orig.call(ps, best.slot);
+  if (res && res.ok) {
+    stats.bought++;
+    stats.byKind[best.kind] = (stats.byKind[best.kind] || 0) + 1;
+    return res;
+  }
+  stats.fallback++;
+  return orig.call(ps, legacySlot);
+}
+
+/**
+ * Build the integrated bot strategy.
+ * @param {{ id?: string, band?: string|null, rerank?: 'all'|'chess'|'same-kind', model?: object|null, stats?: object }} [options]
+ */
+export function createUnitScoreBot({ id = 'unit-score-v0', band = 'band_bonus', rerank = 'all', model = null, stats = null } = {}) {
+  const theModel = model || loadUnitScoreModel();
+  const theStats = stats || EMPTY_STATS();
+  const base = getBotStrategy('legacy');
+  const strategy = defineBotStrategy({
+    id, base,
+    ...(band ? { pickBand: () => String(band) } : {}),
+    prepBegin(m, ps, options) {
+      installBuyHook(ps);
+      const previous = ps.__unitScoreCtx;
+      ps.__unitScoreCtx = { m, ps, model: theModel, rerank, stats: theStats };
+      const gen = botPrepBeginSteps(m, ps, options);
+      // arm for the whole prep-begin (buy loops + spend); disarmed in finally when the generator ends
+      return (function* armed() {
+        try { return yield* gen; } finally { ps.__unitScoreCtx = previous; }
+      })();
+    },
+  });
+  return { strategy, stats: theStats };
+}
