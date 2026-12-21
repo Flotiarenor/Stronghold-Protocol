@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from '../../vendor/hooks.module.js';
 import { html } from './components.js';
 import { useStore } from '../store.js';
 import { clampDock, dockHome, dockMetricsFromStyle, DOCK_REM } from './testDock.js';
+import { seedOptionLabel, seedStages, filterSeedItems } from './aiLabSeedFilter.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
 
@@ -180,6 +181,65 @@ export function DockFrame({
   </aside>`;
 }
 
+function useSeedFilter(items, defaultMode) {
+  const [mode, setMode] = useState(defaultMode);
+  const [played, setPlayed] = useState('all');
+  const [bucket, setBucket] = useState('all');
+  const [stage, setStage] = useState('all');
+  const stages = seedStages(items);
+  const activeStage = stage === 'all' || stages.includes(stage) ? stage : 'all';
+  const filtered = filterSeedItems(items, { mode, played, bucket, stage: activeStage });
+  return { mode, setMode, played, setPlayed, bucket, setBucket, stage: activeStage, setStage, stages, filtered };
+}
+
+function SeedFilterRows({ filters }) {
+  const f = filters;
+  return html`<div class="testconsole__row">
+      <label class="testconsole__field">模式
+        <select style="pointer-events:auto" value=${f.mode} onChange=${(e) => f.setMode(e.target.value)}>
+          <option value="full">整局录制</option>
+          <option value="short4">short4</option>
+        </select>
+      </label>
+      <label class="testconsole__field">复奏难度
+        <select style="pointer-events:auto" value=${f.bucket} onChange=${(e) => f.setBucket(e.target.value)}>
+          <option value="all">全部</option>
+          <option value="win">胜</option>
+          <option value="ge13">≥13 轮</option>
+          <option value="lt13">&lt;13 轮</option>
+          <option value="lt10">&lt;10 轮</option>
+          <option value="lt7">&lt;7 轮</option>
+        </select>
+      </label>
+    </div>
+    <div class="testconsole__row">
+      <label class="testconsole__field">已打
+        <select style="pointer-events:auto" value=${f.played} onChange=${(e) => f.setPlayed(e.target.value)}>
+          <option value="all">全部</option>
+          <option value="played">已打</option>
+          <option value="unplayed">未打</option>
+        </select>
+      </label>
+      <label class="testconsole__field">地图
+        <select style="pointer-events:auto" value=${f.stage} onChange=${(e) => f.setStage(e.target.value)}>
+          <option value="all">全部</option>
+          ${f.stages.map((s) => html`<option value=${s}>${s}</option>`)}
+        </select>
+      </label>
+      <span class="t-dim">筛出 ${f.filtered.length} 个</span>
+    </div>`;
+}
+
+function SeedSelect({ items, value, mode, onChange }) {
+  return html`<select style="pointer-events:auto;max-width:190px"
+      value=${items.some((x) => x.seed === Number(value)) ? String(value) : ''}
+      onChange=${(e) => { if (e.target.value) onChange(e.target.value); }}
+      title="从可打种子清单选择（已打/未打；可先按模式/难度/地图筛选）">
+    <option value="">${items.length ? '清单…' : '（无符合条件的种子）'}</option>
+    ${items.map((it) => html`<option value=${String(it.seed)}>${seedOptionLabel(it, mode)}</option>`)}
+  </select>`;
+}
+
 function allowedMode(pub, mode, legacyKey) {
   return pub?.aiLab?.mode === mode || pub?.[legacyKey] === true;
 }
@@ -205,6 +265,7 @@ function RecorderPanel({ open, api }) {
   const seedDirtyRef = useRef(false);
   const seedAutoRef = useRef(null);
   const initialSeed = status?.selectedSeed ?? status?.live?.seed ?? status?.seed ?? null;
+  const seedFilter = useSeedFilter(status?.seedCatalog ?? status?.seeds ?? [], 'full');
 
   const pullStatus = () => fetch(api + '/__rec/status', { cache: 'no-store' })
     .then((r) => r.json()).then((s) => setStatus(s))
@@ -262,7 +323,7 @@ function RecorderPanel({ open, api }) {
     fn();
   };
   const L = status?.live || null;
-  const items = status?.seeds || [];
+  const items = seedFilter.filtered;
   const wantSeed = Number(seedText) || Number(status?.seed) || 0;
   const oldAttempts = attempts.filter((a) => Number(a.seed) === wantSeed);
   const rounds = L?.rounds || [];
@@ -271,17 +332,15 @@ function RecorderPanel({ open, api }) {
       : L ? `seed ${L.seed} · attempt ${L.attempt} · 第 ${L.round} 回合 · ${L.phase}${L.branch ? ` · 分支 ${L.branch}` : ''}${L.steps != null ? ` · 步骤 ${L.steps}` : ''}`
         : `当前没有进行中的对局${status.last ? ` · 上一个 attempt-${String(status.last.attempt).padStart(3, '0')}（seed ${status.last.seed}，${status.last.status}）` : ''}`;
   return html`<div class="testconsole__row" data-testid="recorder-dock-state">${state}</div>
+    <${SeedFilterRows} filters=${seedFilter} />
     <div class="testconsole__row">
       <label class="testconsole__field">seed
         <input type="text" inputmode="numeric" value=${seedText} style="pointer-events:auto;width:92px"
           onInput=${(e) => { seedDirtyRef.current = true; setSeedText(String(e.target.value || '').replace(/[^\d]/g, '')); }}
           onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); const n = Number(seedText); if (n > 0) confirmDo(`用 seed ${n} 开新局？当前对局会被结束并保留。`, () => post('/__rec/new-match', { seed: n }, (j) => `已开新局：seed ${j.seed}，attempt ${j.attempt}`)); } }} />
       </label>
-      <select style="pointer-events:auto;max-width:190px" value=${items.some((x) => x.seed === Number(seedText)) ? String(seedText) : ''}
-        onChange=${(e) => { if (e.target.value) { seedDirtyRef.current = true; setSeedText(String(e.target.value)); } }} title="从可打种子清单选择（已打/未打）">
-        <option value="">清单…</option>
-        ${items.map((it) => html`<option value=${String(it.seed)}>${it.seed}${it.played ? '（已打）' : '（未打）'}${it.forcedResult ? ` · 复奏${it.forcedResult} R${it.forcedRounds}` : ''}</option>`)}
-      </select>
+      <${SeedSelect} items=${items} value=${seedText} mode=${seedFilter.mode}
+        onChange=${(v) => { seedDirtyRef.current = true; setSeedText(String(v)); }} />
     </div>
     <div class="testconsole__row">
       <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => {
@@ -420,6 +479,7 @@ function Short4Panel({ open, api }) {
   const seedDirtyRef = useRef(false);
   const seedAutoRef = useRef(null);
   const initialSeed = status?.seed ?? null;
+  const seedFilter = useSeedFilter(status?.seedCatalog ?? status?.seeds ?? [], 'short4');
   useEffect(() => {
     if (!open) return undefined;
     let alive = true;
@@ -463,7 +523,7 @@ function Short4Panel({ open, api }) {
   const L = status?.live || null;
   const comp = status?.completed || null;
   const canSkip = !!(status?.can?.skip && status.can.skip.available > 0);
-  const items = status?.seeds || [];
+  const items = seedFilter.filtered;
   const state = !status ? '读取状态…'
     : status.error ? '控制接口不可用（short4 启动器还在运行吗？）'
       : comp ? `第 ${comp.afterRound ?? 4} 回合结算完成，已停止（不会进入下一回合）。`
@@ -479,17 +539,14 @@ function Short4Panel({ open, api }) {
       <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => act('skip', {}, (j) => `服务端已算完战斗（${j.skipped} 场）`)}>⏭ 跳过战斗</button>
       <span class="t-dim">同一份 BattleSpec 由服务端结算，结果照常记录</span>
     </div>` : null}
+    <${SeedFilterRows} filters=${seedFilter} />
     <div class="testconsole__row">
       <label class="testconsole__field">seed
         <input type="text" inputmode="numeric" value=${seedText} style="pointer-events:auto;width:92px"
           onInput=${(e) => { seedDirtyRef.current = true; setSeedText(String(e.target.value || '').replace(/[^\d]/g, '')); }} />
       </label>
-      <select style="pointer-events:auto;max-width:190px" value=${items.some((x) => x.seed === Number(seedText)) ? String(seedText) : ''}
-        onChange=${(e) => { if (e.target.value) { seedDirtyRef.current = true; setSeedText(String(e.target.value)); } }}
-        title="从可打种子清单选择（已打/未打）">
-        <option value="">清单…</option>
-        ${items.map((it) => html`<option value=${String(it.seed)}>${it.seed}${it.played ? '（已打）' : '（未打）'}${it.forcedResult ? ` · 复奏${it.forcedResult} R${it.forcedRounds}` : ''}</option>`)}
-      </select>
+      <${SeedSelect} items=${items} value=${seedText} mode=${seedFilter.mode}
+        onChange=${(v) => { seedDirtyRef.current = true; setSeedText(String(v)); }} />
       <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => {
         const n = Number(seedText);
         if (!(Number.isInteger(n) && n > 0)) { setMsg('请输入正整数 seed'); return; }

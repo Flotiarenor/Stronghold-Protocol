@@ -162,7 +162,9 @@ async function main() {
   assert.equal(s0.mode, 'short4');
   assert.equal(s0.live.seed, SEED);
   assert.ok(Array.isArray(s0.seeds) && s0.seeds.some((x) => x.seed === SEED), 'status exposes the playable seed list');
-  assert.ok(s0.seeds.some((x) => x.seed === 1010 && x.played === false), 'seed list keeps the configured played/untried split');
+  assert.ok(s0.seeds.every((x) => x.played && typeof x.played.full === 'boolean' && typeof x.played.short4 === 'boolean'),
+    'seed list exposes played.full and played.short4 for the mode filters');
+  assert.ok(['catalog', 'fallback'].includes(s0.seedSource), 'seed list reports its source');
   assert.equal(pub1.test, true, 'test room fixture keeps the engine test channel');
   const lpCmd = await c.request({ t: 'g.test', cmd: 'lp', args: { value: 99 } });
   assert.equal(lpCmd.t, 'ok', `raise LP for the fixture: ${JSON.stringify(lpCmd).slice(0, 200)}`);

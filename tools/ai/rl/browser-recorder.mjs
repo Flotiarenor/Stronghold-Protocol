@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { isProcessEntry, lanUrls } from '../../../server/http/boot.js';
 import { startServer } from '../../../server/index.js';
 import { sendJson, readBody, callMatch as callMatchOn, mountAiApi } from './lab/control.mjs';
+import { loadSeedCatalog, loadSeedConfig, readSeedMetadata, seedNumbers } from './lab/seeds.mjs';
 
 export const TARGET_VERSION = 'act3autochess@V3_1_1';
 export const DEFAULT_SEED = 1080;
@@ -35,7 +36,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
 const MATCH_MODULE = path.join(HERE, 'browser-recorder-match.mjs');
 const RESUME_CHECK = path.join(HERE, 'browser-recorder-resume-check.mjs');
-const SEEDS_FILE = path.join(HERE, 'browser-recorder-seeds.json');
 const CONTROL_HTML = path.join(HERE, 'browser-recorder-control.html');
 
 function parseArgs(argv) {
@@ -72,49 +72,6 @@ function parseArgs(argv) {
 export function sanitizePlayer(value) {
   const s = String(value ?? '').trim().slice(0, 32);
   return /^[\p{L}\p{N}_\- .·]{1,32}$/u.test(s) ? s : null;
-}
-
-const DEFAULT_SEED_CFG = {
-  line: '莱塔尼亚线（复奏 = band_bonus）',
-  played: [1080, 1012, 1035, 1011, 1025, 1036, 1018, 1037],
-  untried: [1010, 1014, 1038, 1007, 1039, 1030],
-  order: [1010, 1014, 1038, 1007, 1039, 1030, 1080, 1012, 1035, 1011, 1025, 1036, 1018, 1037],
-};
-
-function seedNumbers(v) {
-  const arr = Array.isArray(v) ? v : String(v ?? '').split(',');
-  const out = [];
-  for (const raw of arr) {
-    const n = Math.trunc(Number(raw));
-    if (Number.isFinite(n) && n > 0 && n <= 0xffffffff && !out.includes(n >>> 0)) out.push(n >>> 0);
-  }
-  return out;
-}
-
-/** 可打种子清单：tools/ai/rl/browser-recorder-seeds.json（没有就用内置默认；--seeds 覆盖顺序）。 */
-function loadSeedConfig() {
-  try {
-    const j = JSON.parse(fs.readFileSync(SEEDS_FILE, 'utf8'));
-    const order = seedNumbers(j.order);
-    if (order.length) {
-      return { line: j.line || DEFAULT_SEED_CFG.line, played: seedNumbers(j.played), untried: seedNumbers(j.untried), order };
-    }
-  } catch { /* fall through */ }
-  return DEFAULT_SEED_CFG;
-}
-
-/** 从 seeds-act3.md 的对照表补充 stage/boss/复奏胜负（仅展示用；文件缺失就忽略）。 */
-function readSeedMetadata() {
-  const map = new Map();
-  try {
-    const file = path.join(ROOT, 'tools', 'ai', 'rl', 'out', 'human-seeds', 'seeds-act3.md');
-    const text = fs.readFileSync(file, 'utf8');
-    for (const line of text.split(/\r?\n/)) {
-      const m = /^\|\s*(\d+)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(胜|负)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|/.exec(line);
-      if (m) map.set(Number(m[1]), { stageId: m[2].trim(), bossId: m[3].trim(), forcedResult: m[4], forcedRounds: Number(m[5]), forcedLp: Number(m[6]) });
-    }
-  } catch { /* ignore */ }
-  return map;
 }
 
 function readLastAttemptInfo(outDir) {
@@ -310,11 +267,12 @@ function sweepAttempts(outDir, reason) {
 export async function startBrowserRecorder(opts = {}) {
   const cliSeed = opts.seed != null && Number.isFinite(Number(opts.seed)) ? ((Number(opts.seed) >>> 0) || 1) : null;
   const allowAnySeed = opts.allowAnySeed === true;
+  const initialSeedCatalog = loadSeedCatalog();
   const seedCfg = loadSeedConfig();
-  let seedOrder = seedNumbers(opts.seeds);
-  if (!seedOrder.length) seedOrder = seedNumbers(seedCfg.order);
   const seedMeta = readSeedMetadata();
-  const playedSet = new Set(seedNumbers(seedCfg.played));
+  const playedSet = new Set(seedCfg.played);
+  let seedOrder = seedNumbers(opts.seeds);
+  if (!seedOrder.length) seedOrder = initialSeedCatalog.items.map((it) => it.seed);
   const port = opts.port ?? (Number(process.env.PORT) || 3000);
   const host = opts.host ?? '127.0.0.1';
   const obs = opts.obs !== false;
@@ -441,12 +399,17 @@ export async function startBrowserRecorder(opts = {}) {
 
   const sleep = (ms) => new Promise((resolve) => { const t = setTimeout(resolve, ms); t.unref?.(); });
 
+  const seedCatalogNow = () => loadSeedCatalog({
+    extraSeeds: [...seedOrder, baseSeed, activeSeed, cliSeed, pendingSeed],
+  });
+  // Legacy status.seeds shape (CLI/rotation list); the catalog-aware list for the dock is seedCatalog.
   const makeSeedItems = () => {
     const order = [...seedOrder];
     for (const s of [baseSeed, activeSeed, cliSeed]) if (s != null && !order.includes(s)) order.unshift(s);
     return order.map((s) => ({ seed: s, played: playedSet.has(s), ...(seedMeta.get(s) || {}), custom: !seedOrder.includes(s) }));
   };
-  const allowedSeed = (s) => allowAnySeed || s === cliSeed || s === baseSeed || s === activeSeed || seedOrder.includes(s);
+  const allowedSeed = (s) => allowAnySeed || s === cliSeed || s === baseSeed || s === activeSeed
+    || seedOrder.includes(s) || seedCatalogNow().items.some((it) => it.seed === s);
   const nextSeedFromList = () => {
     if (!seedOrder.length) return null;
     const cur = seedOrder.indexOf(pendingSeed != null ? pendingSeed : activeSeed);
@@ -584,10 +547,13 @@ export async function startBrowserRecorder(opts = {}) {
     let lan = [];
     try { lan = lanUrls(srv.port).map((u) => u.replace(/\/$/, '') + '/'); } catch { /* ignore */ }
     const local = (srv.url || `http://127.0.0.1:${srv.port}`).replace(/\/$/, '') + '/';
+    const seedCatalog = seedCatalogNow();
     return {
       schema: 'sp-browser/1', seed: activeSeed, initialSeed: initialSeedValue, baseSeed, selectedSeed: pendingSeed, player: profile.player,
       version: TARGET_VERSION, outDir, resume: resumeInfo, now: Date.now(), live, error, room: roomInfo,
-      last: readLastAttemptInfo(outDir), seeds: makeSeedItems(), rotation, nextSeed: rotation ? nextSeedFromList() : null,
+      last: readLastAttemptInfo(outDir), seeds: makeSeedItems(), seedCatalog: seedCatalog.items,
+      seedLine: seedCatalog.line, seedSource: seedCatalog.source,
+      rotation, nextSeed: rotation ? nextSeedFromList() : null,
       allowAnySeed, urls: { local, control: local + '__rec/', lan }, host,
     };
   }

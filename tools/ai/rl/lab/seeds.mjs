@@ -13,6 +13,7 @@ const ROOT = path.resolve(HERE, '../../../..');
 
 export const SEEDS_FILE = path.join(RL_DIR, 'browser-recorder-seeds.json');
 export const SEED_META_FILE = path.join(ROOT, 'tools', 'ai', 'rl', 'out', 'human-seeds', 'seeds-act3.md');
+export const CATALOG_FILE = path.join(RL_DIR, 'seeds-catalog.json');
 
 const DEFAULT_SEED_CFG = Object.freeze({
   line: '莱塔尼亚线（复奏 = band_bonus）',
@@ -59,6 +60,147 @@ export function readSeedMetadata(file = SEED_META_FILE) {
     }
   } catch { /* optional display data */ }
   return map;
+}
+
+const BUCKETS = new Set(['win', 'ge13', 'lt13', 'lt10', 'lt7']);
+
+/** Derive the display bucket from a 复奏 result when the catalog did not supply one. */
+export function bucketFor(victory, roundsPassed) {
+  if (victory === true) return 'win';
+  if (roundsPassed == null || !Number.isFinite(Number(roundsPassed))) return null;
+  const rounds = Number(roundsPassed);
+  if (rounds >= 13) return 'ge13';
+  if (rounds < 7) return 'lt7';
+  if (rounds < 10) return 'lt10';
+  return 'lt13';
+}
+
+function normalizeSeedEntry(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const seed = Math.trunc(Number(entry.seed));
+  if (!Number.isFinite(seed) || seed <= 0 || seed > 0xffffffff) return null;
+  const f = entry.forced && typeof entry.forced === 'object' ? entry.forced : {};
+  let victory = f.victory === true ? true : (f.victory === false ? false : null);
+  if (victory == null) victory = entry.forcedResult === '胜' ? true : (entry.forcedResult === '负' ? false : null);
+  const roundsRaw = f.roundsPassed ?? entry.roundsPassed ?? entry.forcedRounds;
+  const roundsPassed = roundsRaw != null && Number.isFinite(Number(roundsRaw)) ? Number(roundsRaw) : null;
+  const lpRaw = f.lpLeft ?? entry.lpLeft ?? entry.forcedLp;
+  const lpLeft = lpRaw != null && Number.isFinite(Number(lpRaw)) ? Number(lpRaw) : null;
+  const bucket = BUCKETS.has(entry.bucket) ? entry.bucket : bucketFor(victory, roundsPassed);
+  const p = entry.played && typeof entry.played === 'object' ? entry.played : {};
+  const stage = entry.stage ?? entry.stageId ?? null;
+  const boss = entry.boss ?? entry.bossId ?? null;
+  const item = {
+    seed: seed >>> 0, stage, boss, coreThree: entry.coreThree !== false,
+    forced: { victory, roundsPassed, lpLeft }, bucket,
+    played: { full: !!(p.full ?? entry.playedFull), short4: !!(p.short4 ?? entry.playedShort4) },
+  };
+  if (victory === true) item.forcedResult = '胜';
+  else if (victory === false) item.forcedResult = '负';
+  if (roundsPassed != null) item.forcedRounds = roundsPassed;
+  if (lpLeft != null) item.forcedLp = lpLeft;
+  if (stage != null) item.stageId = stage;
+  if (boss != null) item.bossId = boss;
+  return item;
+}
+
+function catalogEntries(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (!raw || typeof raw !== 'object') return null;
+  for (const key of ['seeds', 'items', 'entries', 'catalog']) {
+    if (Array.isArray(raw[key])) return raw[key];
+    if (raw[key] && typeof raw[key] === 'object') return Object.values(raw[key]);
+  }
+  return null;
+}
+
+/** Seeds already played by completed/stopped short4 runs (used only when no catalog supplies the flags). */
+export function readShort4PlayedSeeds(outDir) {
+  const set = new Set();
+  try {
+    const dir = path.join(outDir, 'runs');
+    for (const name of fs.readdirSync(dir)) {
+      if (!/^run-\d+\.manifest\.json$/.test(name)) continue;
+      try {
+        const j = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+        if (j && j.profile === 'short4' && ['stopped', 'ended'].includes(j.status)) set.add(Number(j.seed) >>> 0);
+      } catch { /* ignore a manifest being written */ }
+    }
+  } catch { /* no short4 output yet */ }
+  return [...set];
+}
+
+function withExtraSeeds(items, baseSeeds, extraSeeds) {
+  const out = items.map((it) => ({ ...it, played: { ...it.played }, forced: { ...it.forced } }));
+  const seen = new Set(out.map((it) => it.seed));
+  const base = new Set(baseSeeds);
+  for (const raw of extraSeeds) {
+    const n = Math.trunc(Number(raw));
+    if (!Number.isFinite(n) || n <= 0 || n > 0xffffffff) continue;
+    const seed = n >>> 0;
+    if (seen.has(seed)) continue;
+    seen.add(seed);
+    out.unshift({
+      seed, stage: null, boss: null, coreThree: true,
+      forced: { victory: null, roundsPassed: null, lpLeft: null }, bucket: null,
+      played: { full: false, short4: false }, custom: true,
+    });
+  }
+  for (const it of out) it.custom = !base.has(it.seed);
+  return out;
+}
+
+/**
+ * Read tools/ai/rl/seeds-catalog.json when present; otherwise fall back to the legacy
+ * browser-recorder-seeds.json plus optional seeds-act3.md display metadata. Every returned item has the
+ * catalog shape {seed, stage, boss, coreThree, forced:{victory,roundsPassed,lpLeft}, bucket, played:{full,short4}}.
+ * extraSeeds keeps the active/requested seeds visible even when absent from the catalog.
+ */
+export function loadSeedCatalog({
+  catalogFile = CATALOG_FILE, fallbackFile = SEEDS_FILE, metaFile = SEED_META_FILE,
+  short4OutDir = path.join(RL_DIR, 'out', 'short4'), extraSeeds = [],
+} = {}) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(catalogFile, 'utf8'));
+    const entries = catalogEntries(raw);
+    if (entries && entries.length) {
+      const bySeed = new Map();
+      for (const e of entries) {
+        if (e && e.coreThree === false) continue;
+        const it = normalizeSeedEntry(e);
+        if (it) bySeed.set(it.seed, it);
+      }
+      if (bySeed.size) {
+        const rawOrder = raw && Array.isArray(raw.order) ? raw.order : [];
+        const order = seedNumbers(rawOrder.map((x) => (x && typeof x === 'object' ? x.seed : x)));
+        for (const s of bySeed.keys()) if (!order.includes(s)) order.push(s);
+        const baseSeeds = order.filter((s) => bySeed.has(s));
+        const items = withExtraSeeds(baseSeeds.map((s) => bySeed.get(s)), baseSeeds, extraSeeds);
+        return {
+          source: 'catalog', catalogFile, fallbackFile, line: raw.line || raw.description || 'seed catalog',
+          order: baseSeeds, baseSeeds, items,
+        };
+      }
+    }
+  } catch { /* catalog missing, incomplete, or being rewritten: fall back */ }
+
+  const cfg = loadSeedConfig(fallbackFile);
+  const meta = readSeedMetadata(metaFile);
+  const playedFull = new Set(cfg.played);
+  const playedShort4 = new Set(readShort4PlayedSeeds(short4OutDir));
+  const baseSeeds = [...cfg.order];
+  const items = baseSeeds.map((seed) => {
+    const md = meta.get(seed) || {};
+    return normalizeSeedEntry({
+      seed, stage: md.stageId ?? null, boss: md.bossId ?? null, coreThree: true,
+      forcedResult: md.forcedResult, forcedRounds: md.forcedRounds, forcedLp: md.forcedLp,
+      played: { full: playedFull.has(seed), short4: playedShort4.has(seed) },
+    });
+  }).filter(Boolean);
+  return {
+    source: 'fallback', catalogFile, fallbackFile, line: cfg.line,
+    order: baseSeeds, baseSeeds, items: withExtraSeeds(items, baseSeeds, extraSeeds),
+  };
 }
 
 /**

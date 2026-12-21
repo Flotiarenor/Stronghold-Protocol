@@ -69,6 +69,20 @@ node tools/ai/rl/short4.mjs --seed 1011 --port 3000
 - 回归：`node tools/ai/rl/short4.selftest.mjs --seed 1011`（新增 status.seeds 断言）通过；
   `node --test test/client-static.test.js test/test-mode.test.js` 920 pass / 0 fail；`node --check` 相关模块通过。
 
+### 0.6 种子目录与筛选（后续）
+
+- `lab/seeds.mjs` 新增 `loadSeedCatalog`：优先读 `tools/ai/rl/seeds-catalog.json`（顶层 `order` + `seeds[]`；条目字段
+  `{seed,stage,boss,coreThree,forced:{victory,roundsPassed,lpLeft},bucket,played:{full,short4}}`，缺失 bucket 时由 forced
+  推），读取失败/文件尚未生成时退回 `browser-recorder-seeds.json` + `seeds-act3.md`。每次 `/__ai/status` 重读，所以 catalog
+  晚出现无需重启。
+- Recorder `/__rec/status` 保留旧 `seeds` 形状（兼容 CLI/轮转清单），新增 `seedCatalog` 给筛选 UI；short4 的
+  `/__ai/status` 同时给 `seeds`/`seedCatalog`、`seedLine`、`seedSource`。前端统一读 `seedCatalog ?? seeds`。
+- `Short4Dock`/`RecorderDock` 的 seed 行上方新增筛选：模式（整局录制 / short4）、复奏难度（全部 / 胜 / ≥13 / <13 /
+  <10 / <7）、已打（全部 / 已打 / 未打，按所选模式的 `played.full`/`played.short4`）、地图 stage；最终下拉只显示筛选后
+  的种子。纯筛选逻辑在 `public/js/ui/aiLabSeedFilter.js`，可脱离 Preact 测试。
+- 新增 `tools/ai/rl/seeds.selftest.mjs`（catalog 解析、回退、bucket 推导）与 `tools/ai/rl/seed-filter.selftest.mjs`
+  （模式/已打/bucket/stage 过滤、标签）。
+
 ## 1. 现状盘点
 
 ### 1.1 文件与职责

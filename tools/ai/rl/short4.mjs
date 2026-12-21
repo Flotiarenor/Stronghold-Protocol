@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { isProcessEntry } from '../../../server/http/boot.js';
 import { startServer } from '../../../server/index.js';
 import { sendJson, callMatch as callMatchOn, mountAiApi, publicAiLab } from './lab/control.mjs';
-import { loadSeedConfig, readSeedMetadata, makeSeedItems } from './lab/seeds.mjs';
+import { loadSeedCatalog } from './lab/seeds.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -61,11 +61,11 @@ export async function startShort4(opts = {}) {
 
   let nextSeed = seeds[0];
   let lastSeed = seeds[0];
-  const seedCfg = loadSeedConfig();
-  const seedMeta = readSeedMetadata();
-  const seedItems = () => makeSeedItems({
-    order: seedCfg.order, played: seedCfg.played, meta: seedMeta, extraSeeds: [...seeds, lastSeed, nextSeed],
-  });
+  // Read on every status so a catalog produced after launch is picked up without restarting the tool.
+  const seedFields = () => {
+    const c = loadSeedCatalog({ extraSeeds: [...seeds, lastSeed, nextSeed], short4OutDir: outDir });
+    return { seeds: c.items, seedCatalog: c.items, seedLine: c.line, seedSource: c.source };
+  };
   const srv = await startServer({
     port, host, quiet: opts.quiet === true,
     seedFn: () => { lastSeed = nextSeed; return lastSeed; },
@@ -98,7 +98,7 @@ export async function startShort4(opts = {}) {
     if (!room) {
       return {
         schema: 'sp-ai-status/1', mode: 'short4', seed: nextSeed, sessionId, outDir, live: null,
-        seeds: seedItems(), seedLine: seedCfg.line,
+        ...seedFields(),
         timeline: { checkpoints: [] }, can: { skip: null, restart: true, seed: true }, completed: null,
       };
     }
@@ -106,13 +106,13 @@ export async function startShort4(opts = {}) {
     if (!info || info.ok !== true) {
       return {
         schema: 'sp-ai-status/1', mode: 'short4', seed: lastSeed, sessionId, outDir, live: null,
-        seeds: seedItems(), seedLine: seedCfg.line,
+        ...seedFields(),
         timeline: { checkpoints: [] }, can: { skip: null, restart: true, seed: true }, completed: null, error: info,
       };
     }
     return {
       schema: 'sp-ai-status/1', mode: 'short4', seed: info.seed, sessionId, outDir,
-      seeds: seedItems(), seedLine: seedCfg.line,
+      ...seedFields(),
       live: {
         runId: info.runId, seed: info.seed, round: info.round, phase: info.phase, ended: info.ended,
         ready: info.ready, funds: info.funds, level: info.level, upgradePrice: info.upgradePrice, owned: info.owned,
