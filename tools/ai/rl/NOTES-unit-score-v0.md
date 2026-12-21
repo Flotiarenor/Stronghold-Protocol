@@ -1,6 +1,210 @@
-# NOTES-unit-score-v0（v2）— 候选打分：买谁 / 领谁
+# NOTES-unit-score-v0（+ §SHORT4）— 候选打分：买谁 / 领谁
 
-> **v2（本次增量重跑，最新）**：并入第 6 局 seed-1036 → **6 折 LOTO**，buy 235+53=**288**、reward 85+19=**104**；
+> **§SHORT4（最新，本次）**：用 `out/short4/runs` 的 9 个 stopped（round-limit）短局（4 回合、真人控全部经济）的
+> **90 个 g.buy** 与 8 局整局（388 buy）做重训/对照；并做 levelUp 时机统计。见下面 **§SHORT4**。
+> 之后依次是 **§V2**（v2，6 局整局，1036 已并入）、**§V1**（5 局）、**§1–§8**（v0，4 局旧表存档）。
+
+---
+
+# §SHORT4 — 短局（short4）人类购买行为对照
+
+数据/代码：`py/unit_score_short4.py`（state 特征 + 实验）、`out/unit-score-short4/`（`short4-exp.json`、`summary.txt`、
+`levelup.json`、`structure` 等）。全部数字为本次实测。
+
+## SHORT4.1 数据与口径
+
+**short4 是 4 回合的工具房**：9 个 `status=='stopped'`（reason round-limit）的 run，每个 run 的 seed：
+
+| run | 001 | 005 | 007 | 011 | 012 | 013 | 016 | 017 | 019 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| seed | 1011 | 1012 | 1216 | 1059 | 1028 | 1250 | 1451 | 1440 | 1141 |
+
+- 其余 10 个 run（run-002/008 running、003/004/006/009/010/014/015/018 aborted）**没有用**。
+- 过滤 `kind=='intent' and accepted and replayable`：9 局共 **385** 条 intent，其中 **g.buy 90 条**
+  （R1 18 / R2 27 / R3 20 / R4 25；每局 8-11 次），g.levelUp 10、g.refresh 6、g.ready 36、g.equip 17、g.move 204。
+  候选数 K：{2:13, 3:32, 4:35, 5:10}（无 6 槽），共 312 个候选行。
+- 原有整局数据 **8 局 × 388 g.buy**（1080 1012 1035 1011 1025 1036 1018 1037；1946 个候选行）保留不变。
+  MIX = 478 个 buy；按 seed 分组共 15 个 seed（1011、1012 两局在两边都出现，**留一时该 seed 的整局行和 short4 行同时剔出训练**）。
+- **short4 的 intent 没有 `obs`**（只有 `state` = `m.private`）。`unit_score_short4.py` 用 state 直接复算了
+  `unit_score_v0.featurize` 的 **76 列候选特征**（列名/列序完全相同）：用 `state.shop.slots` + 数据表 v3_1_1
+  + `state.bonds` / `board`+`hand`+`temp`，数值槽按 obs.mjs 的 pushShop 公式（tier=rec.tier/6、price=basePrice/6、
+  merges=upgradeNum/3、count=1/6、live=1、sell_price=copies=0）复算，`completes_merge` 按引擎
+  `completesChessMerge` 的逻辑复算（非 golden、同 base 非 golden 份数+1 ≥ upgradeNum）。
+- **对拍**（FULL 388 buy / 1946 候选 / 76 列 × 1946 = 147,896 格）：state 特征 vs obs 特征
+  **max|Δ| = 2.0e-6，超阈值(1e-4)格 0/147,896**，特征名一致、mask/chosen 一致。唯一一开始不一致的是
+  `slot_pos`：必须用**原始槽位下标 / (K-1)**（含已售/空槽的洞），不是候选在过滤后列表里的序号——已修。
+  short4 的 312 个候选 `dt_known` 全部 =1（无缺表）。
+- **上下文**：short4 没有 obs 的 globals 48，所以 MLP 变体用从 state+intent.round 重建的 **sctx（32 维）**：
+  round_norm、is_r1..r4、is_early(≤4)、funds/12、shop.level/6、maxLevel/6、upgradePrice/12、refreshPrice/2、
+  freeRefreshes/3、frozen、specialRefresh(Armed)、lp/32、hand/temp/stash 计数、deployCount/Cap、bonds_with_members/23、
+  bonds_active/23、sigma_tiers/40、effects_count/8、personal_choice、ready、lg(dmgDealt/kills/leaks)、owned_units/10、n_cands/6。
+  FULL 与 SHORT 用同一套 sctx。上一轮 8 局 + obs54 ctx 的 MLP（round-exp `base` = 0.768）仅作参照，不混用。
+- **模型/配方**（与 round-exp 一致）：`linear76` = 76 维候选特征上的线性打分（无 ctx，300 epoch、**1 个种子**、
+  FitCfg 默认 lr 3e-3 wd 0.05 batch 16，= 部署口径）；`linear_round10` = 再过 `round_exp.round_cand` 加
+  **10 列候选×round 交互**（is_item×r1..r4、×early、×late、×rnorm、completes_merge×r1、owned_base×r1、price×r1）
+  的线性（86 列）；`mlp_ctx` = MLP（130→64→64→1，200 epoch，dropout 0.2，**3 个初始化种子取平均**）输入 76 候选 + sctx。
+  线性/MLP 的标准差统计按训练折算。全部在 CPU（4 线程）上跑：GPU 被别的 lane 占着时每折要 27-30s，CPU 每折 4-9s。
+- **复现校验**：FULL-only 上 `linear76 = 0.760`、`linear_round10 = 0.765`，与 round-exp（obs 特征）的
+  0.760 / 0.765 完全一致 → 说明 state 复算的特征与训练配方等价。
+
+## SHORT4.2 主结果（按 seed 留一）
+
+**FULL-only（8 折，n=388）**
+
+| 变体 | top-1 [95% CI] | R1 | R2 | R3 | R4 | R5-8 | R9+ | 每折 min..max |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| linear76（部署口径） | 0.760 [.715,.800] | .500 (16) | .750 (20) | .500 (18) | .875 (24) | .680 (100) | .829 (210) | .708..849 |
+| linear_round10 | 0.765 [.721,.805] | .812 (16) | .700 (20) | .556 (18) | .875 (24) | .670 (100) | .819 (210) | .704..849 |
+| mlp_ctx（sctx 32） | **0.778** [.734,.817] | .938 (16) | .600 (20) | .944 (18) | .875 (24) | .630 (100) | .829 (210) | .729..887 |
+
+**SHORT-only（9 折，n=90）**
+
+| 变体 | top-1 [95% CI] | R1 (18) | R2 (27) | R3 (20) | R4 (25) | 每折 min..max |
+| --- | --- | --- | --- | --- | --- | --- |
+| linear76 | **0.600** [.497,.695] | .444 | .667 | .700 | .560 | .400..750 |
+| linear_round10 | 0.556 [.453,.654] | .389 | .556 | .700 | .560 | .300..727 |
+| mlp_ctx | 0.578 [.475,.675] | .556 | .481 | .800 | .520 | .400..818 |
+
+**MIXED（full+short4 一起训，15 折，n=478；整体 / full 行 / short 行）**
+
+| 变体 | 整体 top-1 [CI] | full 388 行 | short 90 行 | 整体 R1..R4 |
+| --- | --- | --- | --- | --- |
+| linear76 | 0.707 [.665,.746] | 0.735 [.688,.776] | 0.589 [.486,.685] | .500 / .553 / .632 / .837 |
+| **linear_round10** | **0.753** [.713,.790] | 0.786 [.743,.824] | 0.611 [.508,.705] | .559 / .596 / .684 / .796 |
+| mlp_ctx | 0.701 [.658,.740] | 0.729 [.683,.771] | 0.578 [.475,.675] | .647 / .574 / .632 / .694 |
+| linear76_w3（short4 ×3 加权） | 0.674 [.630,.714] | 0.698 [.651,.742] | 0.567 [.464,.664] | .471 / .553 / .579 / .816 |
+| linear_round10_w3 | 0.738 [.697,.776] | 0.771 [.726,.810] | 0.600 [.497,.695] | .618 / .532 / .684 / .755 |
+
+MIXED short 行的 R1..R4：linear76 .500/.481/.600/.760；linear_round10 .444/.556/.650/.760；mlp_ctx .500/.556/.650/.600。
+MIXED 每折 top-1 范围：linear76 .400..787、linear_round10 .400..887、mlp_ctx .250..887（15 个 seed 里有 7 个只有 8-11 个 short 决策，
+单独看它们的 acc 没有意义，只作 spread 参考）。
+
+**跨数据集（非 LOTO，诊断）**：
+
+| 训练 → 测试 | linear76 | linear_round10 | mlp_ctx |
+| --- | --- | --- | --- |
+| full（全 8 局）→ short（90） | 0.533 [.431,.633] | 0.589 [.486,.685] | 0.522 [.420,.622] |
+| short（全 9 run）→ full（388） | 0.472 [.422,.521] | 0.459 [.410,.509] | 0.361 [.315,.410] |
+
+## SHORT4.3 和「只用 8 局整局」比：有没有提升？
+
+**把 short4 混进训练，对整局行基本没有提升（按变体方向不一致，都是噪声量级）**：
+
+| 变体 | full-only（8 局训） | mixed 的 full 行 | Δ | short-only | mixed 的 short 行 | Δ |
+| --- | --- | --- | --- | --- | --- | --- |
+| linear76 | 0.760 | 0.735 | **−0.025** | 0.600 | 0.589 | −0.011 |
+| linear_round10 | 0.765 | 0.786 | +0.021 | 0.556 | 0.611 | +0.055 |
+| mlp_ctx | 0.778 | 0.729 | **−0.049** | 0.578 | 0.578 | 0.000 |
+
+- full 行 Δ 从 −0.049 到 +0.021 横跳、方向随变体翻转 → n=388、CI ±0.04，**读不出「short4 让整局模型变好」**。
+- short 行：MIXED（0.589/0.611/0.578）与 short-only（0.600/0.556/0.578）差不多，都高于「整局训 → short 测」的
+  纯迁移（0.533/0.589/0.522）：linear76 +0.056、mlp_ctx +0.056、round10 +0.022。也就是说 short4 数据对 short4 本身有用，
+  但作为整局模型的补充只有边际收益。
+- **short4-only 的表现比整局差一截**（0.56-0.60 vs 0.76-0.78）：只有 90 个决策、每折 8-11 个验证决策；R1/R2 尤其差（.39-.66）。
+  不是「short4 更难」的直接证据，主要是样本太少 + 4 回合里能学的偏好（早买干员、别买道具）在全表里占比高但方差大。
+- **short4 ×3 加权反而更差**（linear76_w3 full .698 / short .567；round10_w3 full .771 / short .600）→ 不要按「short4 重要」去加权。
+
+## SHORT4.4 人类 R1–R4 选 chess / item 的分布，以及模型是否学到
+
+**人类**（90 个 short4 buy vs 78 个整局 R1-R4 buy）：
+
+| | R1 | R2 | R3 | R4 | R1-R4 合计 item |
+| --- | --- | --- | --- | --- | --- |
+| short4（n=90） | 18 chess / **0 item** | 18 / 9（33%） | 15 / 5（25%） | 24 / 1（4%） | 15/90 = 16.7% |
+| full 8 局（n=78） | 16 / **0** | 12 / 8（40%） | 16 / 2（11%） | 19 / 5（21%） | 15/78 = 19.2% |
+
+- **「前 4 回合 0 道具」不成立**：只有 **R1 是 0 道具**（short4 0/18、整局 0/16）；人类从 R2 起就会买道具
+  （short4 R2 33%、R3 25%、R4 4%；整局 R2 40%、R3 11%、R4 21%）。short4 的 R4 几乎不买道具（1/25），整局 R4 还是 21%。
+- **模型选的 item 数（MIXED，模型 argmax 的 kind）**：
+
+| 变体 | R1 (human 0) | R2 (human 17) | R3 (human 7) | R4 (human 6) |
+| --- | --- | --- | --- | --- |
+| linear76 | **11/34**（把道具当第一选择） | 20/47 | 11/38 | 10/49 |
+| linear_round10 | **0/34** | 17/47 | 6/38 | 4/49 |
+| mlp_ctx | 1/34 | 19/47 | 7/38 | 8/49 |
+
+  → 不做回合交互的 `linear76` 会在 R1 预测买道具（11/34 = 32%，而人类 0/34；整个 full-only 也是 6/16 而人类 0/16）——
+  这和老问题一致。`linear_round10` 用 10 个交互列把这个修掉了（0/34），且 R2-R4 的 item 数与人类几乎一致；
+  `mlp_ctx` 靠 round 特征基本也修掉（1/34）。**short4 的人类 R1 同样是全 chess（18/18）**，与整局一致。
+
+## SHORT4.5 levelUp 时机（短局 / 整局）
+
+`out/unit-score-short4/levelup.json` + `levelup.txt`。对每个 accepted intent 取动作前的 state（short4 还要求 replayable），
+只看 PREP；`can_upgrade = shop.level < maxLevel 且 funds >= upgradePrice`。
+
+- **SHORT（9 run）：10 次 g.levelUp**（每局 1-2 次：run-017=1440 有 2 次）。**全部在 R3（7 次）或 R4（3 次）**；
+  8 局在 R3 升（level 1→2）、1059/1028 在 R4 升、1440 在 R3 与 R4 各一次（R4 那次 2→3）。
+  升级时：funds 3-8（中位 6）、upgradePrice 2-3（中位 3）、商店等级全是 1（除 1440 R4 的 2→3）、
+  已拥有 4-7 个干员（中位 5）、deploy 3-7/8、kills 8-26。
+- **FULL（8 局）：31 次**，每局 3-5 次；回合分布 R2 2、R3 5、R4 2、R5 1、R6 5、R7 3、R8 1、R9 3、R10 2、R11 1、R12 2、R13 3、R14 1。
+  每局**第一次升级**：R2 ×2（1011、1018）、R3 ×5、R4 ×1 → 整局也是「R3 左右第一次升级」居多。
+  升级时中位：funds 9、upgradePrice 7、商店等级 2、owned 12、round 7。
+- **机会率**：full 里 can_upgrade 的 PREP intent 358/2580（13.9%），其中只有 31 次真的 levelUp（8.7%）；
+  short 里 44/385（11.4%），其中 10 次 levelUp（22.7%）。can_upgrade 时人类最常做的仍是 g.buy
+  （short：buy 27 / levelUp 10 / move 7；full：buy 119 / refresh 70 / move 68 / levelUp 31 / equip 21 / unitStats 21 / reward 13 / sell 11 / freeze 4）
+  → **「钱够升级」远不等于「这时候该升级」**。
+- can_upgrade 状态里「这个 intent 是 levelUp」的概率（描述性）：
+  - short：R2 0/11=0.00，R3 7/18=0.39，R4 3/15=0.20。
+  - full：R2 2/10=.20、R3 5/12=.42、R4 2/14=.14、R5 1/15=.07、R6 5/13=.38、R7 3/10=.30、R8 1/20=.05、R9 3/15=.20、
+    R10 2/52=.04、R11 1/26=.04、R12 2/54=.04、R13 3/46=.07、R14 1/71=.01。
+- **小模型「是否该升级」**（只在 can_upgrade 的 PREP intent 上，22 个特征：round one-hot+norm、funds、upgradePrice、
+  slack、shopLevel、refreshPrice、freeRefreshes、owned/hand/temp/deploy 计数、lp、lg kills/dmg、bonds_active、round 内位置；
+  16 隐层 MLP，LOTO 按 seed）：
+
+| 数据 | n | 正例 | 基础率 | AUC | acc@0.5 |
+| --- | --- | --- | --- | --- | --- |
+| 全部（full+short） | 402 | 41 | 0.102 | 0.566 | 0.746（=全判「不升」） |
+| full | 358 | 31 | 0.087 | 0.616 | 0.807（=全判「不升」） |
+| short | 44 | 10 | 0.227 | 0.603 | 0.682 |
+
+  → AUC 只比随机好 0.07-0.12；acc@0.5 完全靠「多数是不升级」。**数据量不足**（全库正例 41 个；short 只有 10 个）。
+- **能给的只有描述性规则**（不是学出来的模型）：短局里把升级放在 **R3（funds≈upgradePrice，level 1→2）** 与已有 10/10 一致，
+  但「R3 且 can_upgrade」时也只有 7/18 是真的升；整局则在 R3 与 R6 两个窗口概率最高（~0.4），R10 以后即使钱够也很少升（<0.05）。
+  不建议现在把它做成一个打分头/时机分类器——正例太少。
+
+## SHORT4.6 结论与建议
+
+1. **short4 数据可用且与整局同口径**：state 复算的 76 列特征与 obs 逐格一致（2e-6）。9 个 stopped run 共 90 个 buy（R1-R4）。
+2. **short4-only：top-1 0.556-0.600**（linear76 0.600 [.497,.695] 最高，mlp_ctx 0.578、round10 0.556）——样本小，
+   **差距远小于 CI**，不能据此说哪个模型更好。纯用 8 局训的模型直接测 short4 只有 0.52-0.59，混入 short4 后 short 行回到 0.58-0.61。
+3. **对 8 局整局模型没有可靠提升**：mixed vs full-only 的 full 行 Δ 在 −0.049..+0.021 之间翻转；加权 ×3 更差。
+   建议：**整局部署模型继续只用整局数据训**；short4 数据作为「早段 / 短局」的独立数据源保存，若要用，按 short4 单独建模或只做评估。
+4. **线性 + 10 列 round 交互（linear_round10）是这批实验里最值得注意的变体**：FULL-only 0.765（vs linear76 0.760）、
+   MIXED 0.753（full 行 0.786、short 行 0.611）均为三个变体最高或并列；**并且它把「R1 买道具」的毛病修掉了**
+   （R1 选 item：linear76 11/34 → round10 0/34，人类 0/34）；代价只是加 10 个由 `round` 门控的乘积列，
+   JS 侧只需 `round`（match/obs 里已有）与 4 个候选特征（is_item、completes_merge、owned_base、price）。
+   **如果要给 JS 加一个「卡片概率/购买臂」的升级，优先考虑 round10 线性**：导入 86 列（76 + 10 交互）的线性权重即可，
+   **不需要 sctx**。MLP+ctx（需要 32 维 sctx）在 mixed 上没赢过 linear_round10，不推荐现在上。
+5. **levelUp**：short4 的 10 次全在 R3/R4；整局 31 次多在 R3 与 R6 两个窗口，「钱够」时只有 8.7%/22.7% 真的升：
+   时机主要由回合与「刚够钱」决定，现有 41 个正例不足以训分类器（AUC 0.57-0.62）。先按描述性规则（R3 优先、R6 次之）写死，
+   等有 more runs 再学。
+
+## SHORT4.7 复跑
+
+```powershell
+$py = "D:\project\html\.venvs\sp-rl\Scripts\python.exe"
+cd D:\project\html\Stronghold-Protocol\tools\ai\rl\py
+# 主实验（CPU 4 线程约 12 分钟；GPU 被占时更慢）：linear76 / linear_round10 / mlp_ctx × {full_only, short_only, mixed} + cross
+$env:OMP_NUM_THREADS="4"
+& $py unit_score_short4.py --variants linear76,linear_round10,mlp_ctx --seed-count 3 --device cpu `
+    --out ..\out\unit-score-short4\short4-exp.json
+# 注意：上面的 linear 是 3 个种子平均的旧跑法；最终 JSON 的 linear 已替换为 1 种子配方（= round-exp）：
+& $py unit_score_short4.py --variants linear76,linear_round10 --seed-count 1 --device cpu `
+    --out ..\out\unit-score-short4\short4-exp-linear1.json
+cd ..\out\unit-score-short4
+& $py merge_linear1.py ; & $py summarize_short4.py
+& $py levelup_analysis.py ; & $py human_stats.py
+```
+
+产物：`out/unit-score-short4/short4-exp.json`（合并后的最终结果）、`summary.txt`（本次所有表）、
+`short4-exp-*.json/log`（各次原始跑）、`levelup.json/.txt`、`human_kind_by_round.json`、`human-stats.txt`、
+`explore_short4.py`（run/计数）、`summarize_short4.py`、`merge_linear1.py`、`merge_w3.py`、`short4-exp-w3.json`。
+
+---
+
+# 以下为 v2 / v1 / v0 的存档
+
+> **v2**：并入第 6 局 seed-1036 → **6 折 LOTO**，buy 235+53=**288**、reward 85+19=**104**；
 > 数据表沿用 `data/versions/act3autochess-v3_1_1`；另导出 `out/unit-score-v0/model-export.json`
 > （linear + small MLP 权重 + 特征定义，给接进 bot 用）。见下面 **§V2**。
 > **§V1** 是 5 局（v3_1_1）的记录；**§1–§8** 是 v0（4 局、错用旧数据表）的存档，数字已过时。
