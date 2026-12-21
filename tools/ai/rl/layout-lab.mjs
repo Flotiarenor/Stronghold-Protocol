@@ -210,7 +210,7 @@ async function main() {
     console.log(`布局采集台 · 最漏局面队列（${TARGET_VERSION} · coop1:ABYSS · ${lab.queue.total} 个）`);
     console.log(`  队列文件          : ${lab.queue.rel}`);
     console.log(`  排序              : ${lab.queue.ranking || 'legacy leaks desc'}`);
-    for (const e of lab.queue.entries.slice(0, 8)) console.log(`  ${String(e.id).padEnd(4)} seed ${e.seed} · R${e.round} · legacy 当时漏 ${e.leaks?.legacy ?? '?'} / 人类当时漏 ${e.leaks?.human ?? '?'}`);
+    for (const e of lab.queue.entries.slice(0, 8)) console.log(`  ${String(e.id).padEnd(4)} seed ${e.seed} · R${e.round} · 人类当时漏了 ${e.leaks?.human ?? '?'} 个（legacy 当时漏 ${e.leaks?.legacy ?? '?'}）`);
     if (lab.queue.total > 8) console.log(`  … 其余 ${lab.queue.total - 8} 个在队列里`);
   } else {
     console.log(`布局采集台已启动（${TARGET_VERSION} · coop1:ABYSS · 复奏 · unit-score 购买臂 ${lab.arm}）`);

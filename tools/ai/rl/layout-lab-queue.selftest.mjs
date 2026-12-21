@@ -125,7 +125,9 @@ async function main() {
   const E = queue.entries;
   assert.ok(E.length >= 3, 'queue needs at least 3 entries');
   const e0 = E[0], e1 = E[1], e2 = E[2];
-  log(`[1] queue ${path.relative(ROOT, QUEUE)}: ${E.length} entries; first ${e0.id} seed ${e0.seed} R${e0.round} leaks legacy ${e0.leaks.legacy} / human ${e0.leaks.human}`);
+  log(`[1] queue ${path.relative(ROOT, QUEUE)}: ${E.length} entries (human-leaks ranking); first ${e0.id} seed ${e0.seed} R${e0.round} human leaks ${e0.leaks.human} (legacy ${e0.leaks.legacy})`);
+  assert.ok(E.every((e) => (e.leaks?.human ?? 0) > 0), 'only states where the HUMAN board leaked are queued');
+  for (let i = 1; i < E.length; i++) { assert.ok((E[i - 1].leaks.human > E[i].leaks.human) || (E[i - 1].leaks.human === E[i].leaks.human && (E[i - 1].seed < E[i].seed || (E[i - 1].seed === E[i].seed && E[i - 1].round <= E[i].round))), 'queue is ordered by human leaks desc then seed/round'); }
   const srv = await startLauncher();
   log(`    launcher up on ${srv.base}`);
   const st0 = await getStatus(srv.base);
@@ -163,7 +165,7 @@ async function main() {
   assert.deepEqual(privateBoardKeys(priv1), benchmarkKeys(e0), 'the browser board equals the benchmark human board (the human\'s own final arrangement, preset)');
   assert.equal(priv1.ready, false, 'handed over before Ready');
   assert.equal(L.queue.boardPreset.pieces, e0.benchmark.human.board.length);
-  log(`    awaiting=true round=${L.round} board=${benchmarkKeys(e0).length} pieces (== benchmark human board) funds=${L.funds} level=${L.level} test=${L.test.on} queue leaks legacy=${L.queue.leaks.legacy}/human=${L.queue.leaks.human}`);
+  log(`    awaiting=true round=${L.round} board=${benchmarkKeys(e0).length} pieces (== benchmark human board) funds=${L.funds} level=${L.level} test=${L.test.on} queue leaks human=${L.queue.leaks.human} (legacy=${L.queue.leaks.legacy})`);
 
   // ---- Ready on the unchanged human board → the result must equal the benchmark's humanFight ----------------------
   log('[3] Ready on the unchanged board → result must equal the benchmark humanFight (the replay is the human state)');
@@ -189,7 +191,7 @@ async function main() {
   assert.equal(L.queue.leaks.legacy, e1.leaks.legacy); assert.equal(L.queue.leaks.human, e1.leaks.human);
   const priv2 = await waitFor(() => { const p = latestPrivate(c); return p && p.playerId === c.id && p.board !== undefined && JSON.stringify(privateBoardKeys(p)) === JSON.stringify(benchmarkKeys(e1)) ? p : null; }, 'm.private board of entry 2', 15000);
   assert.deepEqual(privateBoardKeys(priv2), benchmarkKeys(e1), 'entry 2 board = its benchmark human board');
-  log(`    entry 2 handover: seed=${L.seed} R${L.round} board=${benchmarkKeys(e1).length} pieces (== benchmark human board) leaks legacy=${L.queue.leaks.legacy}/human=${L.queue.leaks.human}`);
+  log(`    entry 2 handover: seed=${L.seed} R${L.round} board=${benchmarkKeys(e1).length} pieces (== benchmark human board) leaks human=${L.queue.leaks.human} (legacy=${L.queue.leaks.legacy})`);
 
   // ---- entry 2: change the board → Ready → result → rearrange (same state) ------------------------------------------
   log('[5] entry 2: move a piece → Ready → result → rearrange (same entry replayed, board restored)');
@@ -231,7 +233,7 @@ async function main() {
   assert.equal(L.seed, e2.seed); assert.equal(L.round, e2.round);
   const priv4 = await waitFor(() => { const p = latestPrivate(c); return p && p.playerId === c.id && JSON.stringify(privateBoardKeys(p)) === JSON.stringify(benchmarkKeys(e2)) ? p : null; }, 'm.private board of entry 3', 15000);
   assert.deepEqual(privateBoardKeys(priv4), benchmarkKeys(e2), 'entry 3 board = its benchmark human board');
-  log(`    entry 3 handover: ${e2.id} seed=${L.seed} R${L.round} board=${benchmarkKeys(e2).length} pieces leaks legacy=${L.queue.leaks.legacy}/human=${L.queue.leaks.human}; result #2 leaks=${res3.leaks} damage=${res3.damageDealt}`);
+  log(`    entry 3 handover: ${e2.id} seed=${L.seed} R${L.round} board=${benchmarkKeys(e2).length} pieces leaks human=${L.queue.leaks.human} (legacy=${L.queue.leaks.legacy}); result #2 leaks=${res3.leaks} damage=${res3.damageDealt}`);
 
   // ---- JSONL ----------------------------------------------------------------------------------------------------
   log('[7] JSONL rows under out/layout-lab-queue-selftest/');

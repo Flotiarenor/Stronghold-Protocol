@@ -432,7 +432,7 @@ function LayoutPanel({ open, api }) {
               : canSkip ? `第 ${L.round} 回合 · ${L.phase} — 战斗中：等它打完（默认），或点「跳过战斗」由服务端把这一场算完并直接结算（结果照常记录）。`
                 : `第 ${L.round} 回合 · ${L.phase}${L.ready ? ' · 已准备' : ''}`;
   return html`${Q ? html`<div class="testconsole__row">
-      <span class="t-dim">为什么是这题：${Q.id} · 排名 ${Q.position}/${Q.total} · legacy 当时漏 <b>${Q.leaks?.legacy ?? '?'}</b> / 人类当时漏 <b>${Q.leaks?.human ?? '?'}</b>（seed ${Q.seed} · R${Q.round}${Q.source ? ' · ' + Q.source : ''}）</span>
+      <span class="t-dim">为什么是这题：${Q.id} · 排名 ${Q.position}/${Q.total} · <b>人类当时漏了 ${Q.leaks?.human ?? '?'} 个</b>（legacy 当时漏 ${Q.leaks?.legacy ?? '?'}）· seed ${Q.seed} · R${Q.round}${Q.source ? ' · ' + Q.source : ''}</span>
     </div>` : null}
     <div class="testconsole__row">${state}</div>
     ${pendingResult ? html`<div class="testconsole__row">
