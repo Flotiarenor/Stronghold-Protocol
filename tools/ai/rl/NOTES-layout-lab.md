@@ -252,6 +252,12 @@ R4 触发升级；R2/R3 没升（人类 8 局里 5/8 在 R3 到 L2，这一项�
 - `tools/ai/rl/py/unit_score_v0.py` — 只加了 1018/1037 两个 seed 到 `SEED_FILES` / `SEED_ORDER`（默认数据变 8 局 388 个 buy）。
 - `public/js/ui/aiLabDock.js` — `LayoutLabDock`（共用 `DockFrame`、正常指针、默认在测试 dock 右侧、小按钮可拖、右键/「↺ 复位」复位、
   战斗中「⏭ 跳过战斗」）；`public/js/screens/game.js` 渲染它；`public/js/screens/lobby.js` 的 `asTest` 初值读 `?lab=1`。
+  §8 的队列模式给 `LayoutPanel` 加了队列行（seed/回合/legacy 当时漏 / 人类当时漏）、队列文案与「接受 → 下一个最漏局面」。
+- `tools/ai/rl/layout-worst-queue.mjs` — 生成 §8 的队列文件（读 human-vs-legacy 的 result-8x12.json → 排序 → JSON）。
+- `tools/ai/rl/layout-worst-queue.json` — **队列文件（进仓库）**：`sp-layout-worst-queue/1`，20 条，schema/排序见文件头与 §8。
+- `tools/ai/rl/layout-lab-queue-match.mjs` — **新** match host：§8 的「最漏局面队列」模式（从录制重放到摆阵前 → 人类原盘预置 →
+  可改 → Ready → 结果 → 接受=下一个 / 重摆=同一状态）。
+- `tools/ai/rl/layout-lab-queue.selftest.mjs` — §8 的验证（无头 ws + simClient）。
 - 复跑：`node tools/ai/rl/layout-lab.selftest.mjs --seed 1011`（out `tools/ai/rl/out/layout-lab-selftest/` 每次重建）；
   `node tools/ai/rl/layout-lab-dryrun.mjs --seed 1001 --rounds 5`；实验 `python tools/ai/rl/py/unit_score_round_exp.py`
   （产物 `out/unit-score-round/`）。
@@ -335,3 +341,129 @@ batch 16、lr 3e-3、wd 0.05、dropout 0.2、3 个初始化种子取均值；标
 2. 中期：把 action 扩到 legacy 的「买 / 升级 / 刷新 / 冻结 / 停」并用人类 trace 训（现有 43 个 g.* intent 只抽了 buy/reward）；
    再采 30–50 局补早期标签。
 3. 别做的：硬规则 R1 定式（已撤）、只加 `is_item×r1` 一列、为前 4 回合单独训一个模型（数据不够、没收益）。
+
+## 8. 「最漏局面队列」模式（`--queue`）：按最漏的旧局直接送题
+
+玩家要求「你直接选出来漏怪最多的那些局面，让他来亲手改」。数据用现成的 `out/human-vs-legacy-layout/result-8x12.json`
+（8 局 × R2–R13 = 96 个状态：每个状态是录制的整局重放到「人类按 Ready 之前」，`human.board` 是人类当时自己的最终棋盘，
+`humanFight.leaks` / `legacyFight.leaks` 是同一状态上人类原盘 / legacy 臂最终摆位的漏怪数）。
+
+### 8.1 队列怎么排的（`layout-worst-queue.mjs` → `layout-worst-queue.json`）
+
+- 排序：**`legacyFight.leaks` 降序** → `humanFight.leaks` 降序 → `seed` 升序 → `round` 升序；96 个状态全部有 legacyFight（无跳过），
+  取前 **20** 条（`--top N` 可改，`--top 96` 即全部；`--from` / `--out` 可改）。
+- 每条：`{ id: 'qNN', rank, seed, round, attempt, source, leaks: { legacy, human }, why, benchmark: { version, human:{board,deploy,cap,level,funds},
+  humanFight:{leaks,killed,total,perfect,layerGainSum,damageDealt,coins}, legacyFight:{...}, legacyDeploy, compare } }`。
+  文件头：`schema: 'sp-layout-worst-queue/1'`、`ranking`、`source`（文件/状态数/可用数）、`totalStates`、`selected`。
+- 前几条（legacy 漏 / 人类漏）：q01 1035 R13 **15 / 0**；q02 1035 R10 **8 / 4**；q03 1037 R10 8 / 0；q04 1037 R11 7 / 0；
+  q05 1035 R12 6 / 5；q06 1018 R13 6 / 2；q07 1035 R7 6 / 0；q08 1037 R8 6 / 0；q09 1011 R3 5 / 0；q10 1037 R12 5 / 0；
+  q11 1036 R8 4 / 0；q12 1018 R12 3 / 0；其余 8 条 legacy 漏 1–2（q17–q19 有 1–5 个人类漏）。和玩家给的排序一致（并列按人类漏多者先）。
+- 重新生成：`node tools/ai/rl/layout-worst-queue.mjs`（只读 benchmark、只写队列 JSON，不触碰录制/引擎）。
+
+### 8.2 怎么启动 / 玩家流程
+
+```powershell
+node tools/ai/rl/layout-worst-queue.mjs            # 可选：重建队列（已提交 layout-worst-queue.json）
+node tools/ai/rl/layout-lab.mjs --queue tools/ai/rl/layout-worst-queue.json      # http://127.0.0.1:3000/?lab=1
+node tools/ai/rl/layout-lab.mjs --queue tools/ai/rl/layout-worst-queue.json --host ::   # 远程/朋友：同源 fetch 的 /__lab/*、/?lab=1
+```
+
+`--queue <file>` 只切换 match host 模块（`layout-lab-queue-match.mjs`，由 `SP_LAB_QUEUE` 把队列路径传给 host 子进程）；
+`--host` / `--port` / `--out` / `SP_TEST_MODE=1` / `/?lab=1`（大厅预勾「测试房间」）都和普通模式一样。队列模式下 `--seeds`/`--arm` 不参与
+（每题的 seed/回合来自队列）。启动器会打印队列总数与前 8 条（seed/回合/legacy 漏/人类漏）。
+
+玩家：打开 `http://127.0.0.1:<port>/?lab=1` → 创建房间（同盟 → 终极，测试房间已预勾）→ 开始 → **直接就是第 1 题**：
+游戏界面已经是那一局那个回合、人类当时的商店/手牌/资金和**人类当时的最终棋盘（预置在棋盘上，可以直接改）**。
+游戏页的「布局」dock（`AiLabDock` → `LayoutLabDock`，`m.public.lab/aiLab` 标记照旧）显示：
+`为什么是这题：q01 · 排名 1/20 · legacy 当时漏 15 / 人类当时漏 0（seed 1035 · R13 · source …）`，以及
+「最漏局面 1/20 · seed 1035 · 第 13 回合：人类当时买好的局面，棋盘已按人类原盘预置（9 个棋子）→ 直接在棋盘上改，改完点游戏里的「准备」」。
+然后：改盘（游戏本身的行棋/装备/购买操作；此刻是人类当时的商店状态，可买/卖/刷新）→ Ready → 战斗（浏览器 sim，可看；或中点 dock 的
+「⏭ 跳过战斗」→ 服务端用同一份 BattleSpec 算完即时结算，§2.2）→ dock 显示 `leaks / killed / layerGains / damageDealt` →
+「**接受 → 下一个最漏局面**」（记 accepted=true，然后自动打开队列下一条：重新重放 + resync 到浏览器）或
+「**重新摆放（同一状态）**」（记 accepted=false，把这**同一条**重放回摆阵前，棋盘回到人类原盘再改）。最后一条接受后
+`ended=true` / `queue.exhausted=true`，dock 显示「最漏局面队列已跑完（20/20）」；要在游戏界面再开一局才会重新从第 1 题开始。
+
+### 8.3 实现（`layout-lab-queue-match.mjs`，tools 侧；未改 server）
+
+- `SP_LAB_QUEUE` 读队列；`start()` → `_openEntry(0)`。`_openEntry(i)`：
+  1. `readRecord(seed)`：同 `human-vs-legacy-layout.mjs` —— 取该 seed 录制里可用的 attempt（`out/browser-recorder/seed-<seed>/attempts/attempt-*.jsonl`
+     的 accepted 且非 discarded 的 intent，step 连续），`prefix` = 回合 < R 的全部 intent + 回合 R 里 step < 该回合 `g.ready` 的 intent。
+  2. 用 `PacedScheduler`（虚拟时钟，`start` = 录制的 `manifest.startedAt`）+ 真正的 `server/match/Match.js` 新建影子实例：
+     `clientCombat:false`、`verify:'off'`、`journal:false`、`test:true`、静默 send/broadcast；opts 从**录制的 manifest** 取
+     `roomCode/mode/difficulty/modeId/matchNo/seed`，座位用录制里的 loadout/ops/skins，但 `playerId` = 本房间的浏览器座位（`this._pid`），
+     `hostId` = `this._pid`（测试 dock 的 `g.test` 仍要房主）；`data/log/offers/...` 用 host 给的。不跑 bot 经济、不自动作答
+     （`_openEntry` 不再 hook enterPrep/enterSpDraft）：历史全靠录制 intent（含 `g.infoReady/g.band/g.diyBring/g.buy/g.refresh/g.freeze/
+     g.levelUp/g.sell/g.move/g.equip/g.choice/g.reward/g.ready`；跳过 `g.unitStats` 等）按 `inner._handle(ps, row.msg)` 逐条喂入，
+     时间用 `sched.runNext()` 推进到 intents 的 `(round, phase)`，方式与 human-vs-legacy 的 `replayPrefix` 相同。
+  3. 到 `(round=R, PREP)` 且 `ps.ready===false`：`snapshotState` 取 digest；**棋盘与队列里的 `benchmark.human.board` 逐棋子核对**
+     （`uid|kind|id@row,col:dir:items` 排序后比较；不一致 → `BOARD_MISMATCH`，不接管）。把 digest/视图存 `handoverDigests[entry.id]`。
+  4. live 化：`_battleSeq += 1000×epoch`（避免复用已打过的 battleId）→ `SessionRuntime.liveify({inner, scheduler, old:{clientCombat:true,
+     verifyMode:'off', botSliceMs, headlessSliceMs}})`（恢复真实计时器 / deadline 平移 / send/broadcast 接回 host）→ 换掉旧 inner
+     （dispose 旧的 + 旧 sched）→ `_runtime.resync(inner)` 给浏览器重发 m.public + m.private（= 画面变成该题摆阵前、人类原盘）。
+     返回 `{ok, round, digestOk, ms, entry, position, total}`。
+- `handle(playerId,msg)`：g.* 直接 `inner.handle`；在 `(round===entry.round, PREP)` 且 `awaiting` 时收到 `g.ready{ready:true}` → 先
+  `snapBoard(ps)` 记 `layout` → 建 attempt（`sampleId: <seed>:R<round>`，`arm:'queue'`，带 `queue: {file,schema,id,rank,index,position,total,
+  seed,round,leaks,why,source}`）→ `ready` 行；`g.ready{ready:false}` → discard。`settle` 钩子抓 `lastResults` → `result` 行（同 `lab/result.mjs`：
+  `damageDealt` 取整）→ `lastResult`。此后引擎照常进下一回合 PREP（本模式不再把它当新题：`awaiting=false`、不再建 attempt；
+  只有「接受」会打开队列下一条）。
+- `labAccept()`：`_decide('accept','button')` → `_openEntry(i+1)`（成功 `advanced:true, next:{index,id,round}`）；没有下一条 →
+  `exhausted:true, ended:true`，JSONL 记 `queue-end`。`labRearrange()`：`_decide('rearrange','button')` → `_openEntry(同一条, {rearrange:true})`
+  → digest 必须等于存的 handover digest（不等 → `STATE_MISMATCH`，旧实例保留）→ 换新 + resync（实测 `digestOk:true, ms≈650`）。
+  `labSkip()` = `skipNormalBattle(inner, pid)`（同 §2.2）。`labInfo()` 原有字段照旧（`seed/round/phase/awaiting/ended/pending/lastResult/
+  attempts/test/skip/outFile…`，`ended` 只表示队列跑完，另有 `matchEnded`），新增 `mode:'queue'`、`queue:{id,rank,index,position,total,
+  seed,round,leaks:{legacy,human},why,source,exhausted,boardPreset}`。
+- 测试模式：内层 `test:true` → `m.public.test===true`（内置「测试」dock 可用，`g.test` 走 hostId=本座位）；`journal:false`（同 §2.1）。
+  `m.public.lab===true` + `aiLab:{mode:'layout',actions:['accept','rearrange','skip']}` 由 publicView 补丁加上（同普通布局 lab）。
+- 复用：`lab/clock.mjs` PacedScheduler、`lab/digest.mjs` snapshotState/canonicalView、`lab/session.mjs` SessionRuntime+installFacade、
+  `lab/battle.mjs` skipNormalBattle、`lab/result.mjs` summarizeResult、`lab/control.mjs` publicAiLab；launcher 的 `/__lab/*` 与 `/__ai/*` 路由原样。
+
+### 8.4 验证（`node tools/ai/rl/layout-lab-queue.selftest.mjs`，13.7 s；默认队列前 3 条）
+
+输出要点：
+```
+[2] awaiting=true round=13 board=9 pieces (== benchmark human board) funds=0 level=4 test=true queue leaks legacy=15/human=0
+[3] result: leaks=0 killed=56/56 layerGains=49 damage=3214988  (benchmark humanFight: leaks=0 killed=56/56 layerGains=49 damage=3214988)
+[4] accept → entry 2 handover: seed=1035 R10 board=9 pieces (== benchmark human board) leaks legacy=8/human=4
+[5] moved uid 16 chess_char_2_01_a → (12,5) UP; result attempt #2: leaks=4 killed=21/14 layerGains=57 damage=846201
+    rearrange ok: digestOk=true ms=646 round=10; awaiting=true attempts=2 board restored (9 pieces)
+[6] entry 3 handover: q03 seed=1037 R10 board=8 pieces leaks legacy=8/human=0; result #2 leaks=4 damage=846201
+[7] lab-queue-*.jsonl: queue-open=1 handover=4 ready=3 result=3 decision=3 attempt=3 rearrange=1 next=2
+    attempts: #1 q01 R13 accepted=true leaks=0 | #2 q02 R10 accepted=false leaks=4 | #3 q02 R10 accepted=true leaks=4
+ALL OK — queue lab: entry 1 handover(replayed human board) → Ready → result == humanFight → accept → entry 2 handover → move → Ready → result → rearrange(digestOk) → move → Ready → result → accept → entry 3 handover
+```
+断言的内容：(1) 第一条 q01（seed 1035 R13，board 9 子）直接以摆阵前 handover 出现：`labInfo.mode==='queue'`、`awaiting`、
+`round===13`、`seed===1035`、`queue.leaks {legacy:15,human:0}`、`queue.position===1/20`、`test.on===true`、`skip.available===0`；
+浏览器 `m.private.board` 与队列 `benchmark.human.board` **逐棋子相等**（人类原盘已预置）；`m.public` 帧 `round===13 && phase==='PREP'`
+且 `test===true && lab===true && aiLab.mode==='layout'`（两个 dock 的条件都在）。(2) 不改盘直接 Ready → 结果五个数与
+benchmark 的 `humanFight` **完全相同**（leaks 0、killed 56、total 56、layerGainSum 49、damageDealt 3214988）——证明重放状态就是
+人类当时的状态。(3) 接受 → 第二条 q02（seed 1035 R10，legacy 8 / human 4，board 9 子）handover，`m.private.board` 等于它的
+benchmark 人类盘。(4) 第二条：`g.move`（uid 16 → (12,5) UP）被接受、棋盘变了 → Ready → 结果（leaks 4、killed 21/14、layerGains 57、
+damage 846201）→ `POST /__lab/rearrange` → `{ok:true, digestOk:true, ms:646, round:10, entry:'q02'}`、`awaiting`、pending 清空、
+新的 m.public/m.private 到达、棋盘回到人类原盘、attempts 仍 2。(5) 再动 → Ready → 结果 → 接受 → 第三条 q03（1037 R10，board 8 子）
+handover 且棋盘等于其 benchmark 人类盘。(6) JSONL 行数与内容：attempt#1 accepted=true（q01）、#2 accepted=false（q02，被重摆）、
+#3 accepted=true（q02）；`attempt.queue` 带 id/leaks/source；attempt#1 的 layout 就是交付时的人类盘（9 子），attempt#2 的 layout
+含移动后的 uid 16；`rearrange` 行 ok+digestOk；`next` 行 2 条都 ok。
+另用一个 2 条的小队列探过**队列跑完**：第二条接受后 `{advanced:false, exhausted:true}`，`live.ended=true`、`queue.exhausted=true`、
+`position 2/2`、`awaiting=false`（且第二条不改盘 Ready 的 humanFight 也完全对上：leaks 4、damage 909896）。
+回归：原 `node tools/ai/rl/layout-lab.selftest.mjs --seed 1011` 仍 `ALL OK`（26.3 s，bot 经济 + 改盘 + rearrange + skip + 接受→R2 → R3）；
+`node tools/i18n.mjs check --all --strict` 0 missing；`unit-score-v0.mjs --selftest` 288/288、argmax 0 mismatch。
+
+### 8.5 限制
+
+- 队列模式只重放**录制的整局**（8 个 seed 的 96 个状态）；从摆阵前开始，玩家改盘/买/卖后打出的结果不会再影响该局后续（本模式不继续那一局）
+  ——「接受」打开的是队列里的**下一条**，不是原局的下一回合。原局后续没有在本题录制里；需要更多题请改 `--top`/换 result 文件/重生成队列。
+- 每条都从录制**重新重放**（虚拟时钟；q02 一次重组 ~0.5–0.7 s，q01 R13 第一次重放 ~几秒），不是缓存快照。录制目录
+  `out/browser-recorder/seed-<seed>` 必须在（`--queue` 启动时会检查，缺了报错）；`out/` 不进仓库，所以换机器需先有录制。
+- 只有「普通回合」「Boss 关」等只要 `g.ready` 后引擎自己会打的都能玩；「跳过战斗」仍只支持 `kind==='normal'`（boss/hidden 场不显示该按钮）。
+- 本模式不跑购买臂/模型，也不自动作答任何阶段（录制 intents 已答完历史）；摆阵前用测试 dock 改状态后「重新摆放」会 `STATE_MISMATCH`（同 §5）。
+- 没做真浏览器自动化：dock 的队列文案只做了 `node --check` 与 i18n 检查（`aiLabDock.js` 无新增 t() 文案）；队列握手/改盘/重摆/下一题
+  均由 ws + simClient 的无头 selftest 覆盖。`--host ::` 远程由 launcher 原样支持（同源 `fetch('/__lab/status')`、`POST /__lab/*`）。
+
+### 8.6 复跑
+
+```powershell
+node tools/ai/rl/layout-worst-queue.mjs                       # → tools/ai/rl/layout-worst-queue.json（20 条）
+node tools/ai/rl/layout-lab-queue.selftest.mjs                # → out/layout-lab-queue-selftest/（每次重建；13.7 s；ALL OK）
+node tools/ai/rl/layout-lab.selftest.mjs --seed 1011          # 原模式回归（26 s；ALL OK）
+node tools/ai/rl/layout-lab.mjs --queue tools/ai/rl/layout-worst-queue.json --host 127.0.0.1 --port 3000
+```

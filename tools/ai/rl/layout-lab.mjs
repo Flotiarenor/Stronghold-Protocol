@@ -51,10 +51,11 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
 export const TARGET_VERSION = 'act3autochess@V3_1_1';
 const MATCH_MODULE = path.join(HERE, 'layout-lab-match.mjs');
+const QUEUE_MATCH_MODULE = path.join(HERE, 'layout-lab-queue-match.mjs');
 
 function parseArgs(argv) {
   const o = { port: 3000, host: '127.0.0.1', seeds: '1011,1012,1018,1025,1035,1036,1037,1080', arm: 'chess', band: 'band_bonus',
-    out: null, quiet: false, help: false };
+    out: null, quiet: false, help: false, queue: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--help' || a === '-h') o.help = true;
@@ -65,16 +66,34 @@ function parseArgs(argv) {
     else if (a === '--arm') o.arm = String(argv[++i]);
     else if (a === '--band') o.band = String(argv[++i]);
     else if (a === '--out') o.out = String(argv[++i]);
+    else if (a === '--queue') o.queue = String(argv[++i]);
+    else if (a.startsWith('--queue=')) o.queue = a.slice(8);
     else if (a === '--quiet') o.quiet = true;
   }
   return o;
 }
 
-/** @param {{port?:number,host?:string,seeds?:string,arm?:string,band?:string,out?:string,quiet?:boolean,force?:boolean}} [opts] */
+/** @param {{port?:number,host?:string,seeds?:string,arm?:string,band?:string,out?:string,quiet?:boolean,force?:boolean,queue?:string}} [opts] */
 export async function startLayoutLab(opts = {}) {
   const host = opts.host ?? '127.0.0.1';
   const port = opts.port ?? (Number(process.env.PORT) || 3000);
-  const seeds = String(opts.seeds ?? '1011,1012,1018,1025,1035,1036,1037,1080').split(',').map((s) => Math.trunc(Number(s)) >>> 0).filter((n) => n > 0);
+  // 「最漏局面队列」 mode: --queue <file> → layout-lab-queue-match.mjs (recorded human games replayed to the queued
+  // round's pre-ready state; human's board preset; Accept = next queue entry). Without --queue: the bot-economy lab.
+  let queue = null;
+  if (opts.queue) {
+    const qp = path.resolve(ROOT, String(opts.queue));
+    const q = JSON.parse(fs.readFileSync(qp, 'utf8'));
+    const entries = Array.isArray(q.entries) ? q.entries.filter((e) => e && Number.isFinite(Number(e.seed)) && Number.isFinite(Number(e.round))) : [];
+    if (!entries.length) throw new Error(`layout-lab: --queue ${qp} has no usable entries`);
+    for (const e of entries) if (!fs.existsSync(path.join(ROOT, 'tools', 'ai', 'rl', 'out', 'browser-recorder', `seed-${Number(e.seed)}`))) throw new Error(`layout-lab: queue entry ${e.id ?? e.seed + ':' + e.round} needs the recording of seed ${e.seed}`);
+    process.env.SP_LAB_QUEUE = qp;
+    queue = { file: qp, rel: path.relative(ROOT, qp).replace(/\\/g, '/'), schema: q.schema ?? null, ranking: q.ranking ?? null, total: entries.length,
+      entries: entries.map((e) => ({ id: e.id ?? null, rank: e.rank ?? null, seed: Number(e.seed), round: Number(e.round), leaks: e.leaks ?? null })) };
+  } else {
+    delete process.env.SP_LAB_QUEUE;
+  }
+  const seedList = String(opts.seeds ?? '1011,1012,1018,1025,1035,1036,1037,1080').split(',').map((s) => Math.trunc(Number(s)) >>> 0).filter((n) => n > 0);
+  const seeds = queue ? [...new Set(queue.entries.map((e) => e.seed))] : seedList;
   if (!seeds.length) throw new Error('layout-lab: --seeds needs at least one seed');
   const arm = String(opts.arm ?? 'chess');
   if (!['all', 'chess', 'same-kind', 'off'].includes(arm)) throw new Error(`layout-lab: --arm must be all|chess|same-kind|off (got ${arm})`);
@@ -92,7 +111,7 @@ export async function startLayoutLab(opts = {}) {
     port, host, quiet: opts.quiet === true,
     seedFn: () => { const s = seeds[seedIdx % seeds.length]; seedIdx++; return s; },
     versions: { enabled: [TARGET_VERSION], default: TARGET_VERSION },
-    matchHost: { matchModule: MATCH_MODULE },
+    matchHost: { matchModule: queue ? QUEUE_MATCH_MODULE : MATCH_MODULE },
   });
   const testEnabled = srv.lobby?.testEnabled === true;
 
@@ -160,6 +179,7 @@ export async function startLayoutLab(opts = {}) {
       schema: 'sp-ai-status/1', mode: 'layout', seed: l?.seed ?? null, sessionId: null, outDir,
       live: l ? { runId: null, seed: l.seed ?? null, round: l.round ?? null, phase: l.phase ?? null, ended: !!l.ended, lineage: null } : null,
       timeline: { checkpoints: [] },
+      queue: l?.queue ?? null,
       can: { accept: !!(l && l.pending && l.pending.hasResult), rearrange: !!(l && !l.ended), skip: l?.skip ?? null },
       completed: l?.ended ? { reason: 'engine-ended' } : null,
     };
@@ -173,24 +193,41 @@ export async function startLayoutLab(opts = {}) {
     },
   });
 
-  return { srv, port: srv.port, host, url: `http://${host}:${srv.port}/?lab=1`, testEnabled, outDir, seeds, arm, status, callMatch, close: () => srv.close() };
+  // URL host: brackets for IPv6 literals (`--host ::` → http://[::]:3000/?lab=1; the page/DockFrame use relative URLs)
+  const urlHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+  const baseUrl = `http://${urlHost}:${srv.port}`;
+  return { srv, port: srv.port, host, url: `${baseUrl}/?lab=1`, baseUrl, testEnabled, outDir, seeds, arm, queue, status, callMatch, close: () => srv.close() };
 }
 
 async function main() {
   const o = parseArgs(process.argv.slice(2));
-  if (o.help) { console.log('用法: node tools/ai/rl/layout-lab.mjs [--port 3000] [--host 127.0.0.1] [--seeds 1011,1012,...] [--arm all|chess] [--out dir]'); return; }
+  if (o.help) { console.log('用法: node tools/ai/rl/layout-lab.mjs [--port 3000] [--host 127.0.0.1] [--seeds 1011,1012,...] [--arm chess] [--queue tools/ai/rl/layout-worst-queue.json] [--out dir]'); return; }
   if (!Number.isInteger(o.port) || o.port < 0 || o.port > 65535) { console.error('--port 必须是 0..65535'); process.exitCode = 2; return; }
   let lab = null;
   try { lab = await startLayoutLab(o); }
   catch (e) { console.error('layout-lab 启动失败:', (e && e.stack) || e); process.exitCode = 1; return; }
-  console.log(`布局采集台已启动（${TARGET_VERSION} · coop1:ABYSS · 复奏 · unit-score 购买臂 ${lab.arm}）`);
+  if (lab.queue) {
+    console.log(`布局采集台 · 最漏局面队列（${TARGET_VERSION} · coop1:ABYSS · ${lab.queue.total} 个）`);
+    console.log(`  队列文件          : ${lab.queue.rel}`);
+    console.log(`  排序              : ${lab.queue.ranking || 'legacy leaks desc'}`);
+    for (const e of lab.queue.entries.slice(0, 8)) console.log(`  ${String(e.id).padEnd(4)} seed ${e.seed} · R${e.round} · legacy 当时漏 ${e.leaks?.legacy ?? '?'} / 人类当时漏 ${e.leaks?.human ?? '?'}`);
+    if (lab.queue.total > 8) console.log(`  … 其余 ${lab.queue.total - 8} 个在队列里`);
+  } else {
+    console.log(`布局采集台已启动（${TARGET_VERSION} · coop1:ABYSS · 复奏 · unit-score 购买臂 ${lab.arm}）`);
+  }
   console.log(`  游戏页 (带 ?lab=1) : ${lab.url}`);
   console.log(`  测试模式          : ${lab.testEnabled ? '已开启（SP_TEST_MODE=1；大厅创建房间时「测试房间」已预勾，内置「测试」dock 会出现）' : '未开启 —— --host 需要是回环地址（127.0.0.1）；否则房间不是 test 房，内置「测试」dock 不会出现（布局 dock 仍显示）'}`);
-  console.log(`  状态接口          : http://${lab.host}:${lab.port}/__lab/status`);
+  console.log(`  状态接口          : ${lab.baseUrl}/__lab/status`);
   console.log(`  数据目录          : ${lab.outDir}`);
-  console.log(`  seeds             : ${lab.seeds.join(',')}（每开一局取下一个）`);
-  console.log('玩家步骤：打开游戏页 → 创建房间（同盟 / 终极；「测试房间」已预勾）→ 开始 → 机器人买好后在棋盘上摆阵 → 准备 →');
-  console.log('          看结果 → 游戏页里「布局」dock（和「测试」dock 同一套样式，可拖拽、Esc 收起）上点「接受」或「重新摆放」。');
+  if (lab.queue) {
+    console.log('玩家步骤：打开游戏页 → 创建房间（同盟 / 终极；「测试房间」已预勾）→ 开始 → 直接就是第 1 题：人类当时的棋盘已预置');
+    console.log('          （面板显示 seed/回合 + legacy 当时漏几个 / 人类当时漏几个）→ 在棋盘上改 → 准备 → 看结果/跳过 →');
+    console.log('          点「接受 → 下一个最漏局面」或「重新摆放（同一状态）」。');
+  } else {
+    console.log(`  seeds             : ${lab.seeds.join(',')}（每开一局取下一个）`);
+    console.log('玩家步骤：打开游戏页 → 创建房间（同盟 / 终极；「测试房间」已预勾）→ 开始 → 机器人买好后在棋盘上摆阵 → 准备 →');
+    console.log('          看结果 → 游戏页里「布局」dock（和「测试」dock 同一套样式，可拖拽、Esc 收起）上点「接受」或「重新摆放」。');
+  }
   process.on('SIGINT', () => { try { lab.srv.close().catch(() => {}).finally(() => process.exit(0)); } catch { process.exit(0); } });
 }
 

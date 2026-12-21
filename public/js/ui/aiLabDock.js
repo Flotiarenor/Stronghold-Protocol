@@ -417,16 +417,24 @@ function LayoutPanel({ open, api }) {
     finally { setBusy(false); }
   };
   const L = status?.live || null;
+  // 「最漏局面队列」 mode (layout-lab.mjs --queue): live.queue carries the current entry { id, rank, seed, round,
+  // leaks:{legacy,human}, position, total, why, boardPreset, exhausted }. Normal bot-economy sessions have no queue.
+  const Q = L && L.queue && L.queue.id ? L.queue : null;
   const pendingResult = !!(L && !L.ended && L.pending && L.pending.hasResult && L.pending.result);
   const canSkip = !!(L && !L.ended && L.skip && L.skip.available > 0);
   const state = !L
     ? (status && status.error ? '控制接口不可用（layout-lab 启动器在运行吗？）' : '还没有对局：在大厅创建房间（同盟 → 终极，勾选「测试房间」）并开始。')
-    : L.ended ? `本局结束：${L.summary?.victory ? '胜利' : '结束'}。可在游戏界面再开一局（下一个 seed）。`
-      : pendingResult ? '这次摆放的结果：'
-        : L.awaiting ? `第 ${L.round} 回合：机器人已买好（资金 ${L.funds}，手牌 ${L.hand}）→ 在棋盘上摆好阵容，点游戏里的「准备」。`
-          : canSkip ? `第 ${L.round} 回合 · ${L.phase} — 战斗中：等它打完（默认），或点「跳过战斗」由服务端把这一场算完并直接结算（结果照常记录）。`
-            : `第 ${L.round} 回合 · ${L.phase}${L.ready ? ' · 已准备' : ''}`;
-  return html`<div class="testconsole__row">${state}</div>
+    : Q && L.queue.exhausted ? `最漏局面队列已跑完（${L.queue.position}/${L.queue.total}）。可在游戏界面再开一局。`
+      : L.ended ? `本局结束：${L.summary?.victory ? '胜利' : '结束'}。可在游戏界面再开一局（下一个 seed）。`
+        : pendingResult ? (Q ? `这次摆放的结果（${Q.id}）：` : '这次摆放的结果：')
+          : Q && L.awaiting ? `最漏局面 ${Q.position}/${Q.total} · seed ${Q.seed} · 第 ${Q.round} 回合：人类当时买好的局面，棋盘已按人类原盘预置（${Q.boardPreset?.pieces ?? '?'} 个棋子）→ 直接在棋盘上改，改完点游戏里的「准备」。`
+            : L.awaiting ? `第 ${L.round} 回合：机器人已买好（资金 ${L.funds}，手牌 ${L.hand}）→ 在棋盘上摆好阵容，点游戏里的「准备」。`
+              : canSkip ? `第 ${L.round} 回合 · ${L.phase} — 战斗中：等它打完（默认），或点「跳过战斗」由服务端把这一场算完并直接结算（结果照常记录）。`
+                : `第 ${L.round} 回合 · ${L.phase}${L.ready ? ' · 已准备' : ''}`;
+  return html`${Q ? html`<div class="testconsole__row">
+      <span class="t-dim">为什么是这题：${Q.id} · 排名 ${Q.position}/${Q.total} · legacy 当时漏 <b>${Q.leaks?.legacy ?? '?'}</b> / 人类当时漏 <b>${Q.leaks?.human ?? '?'}</b>（seed ${Q.seed} · R${Q.round}${Q.source ? ' · ' + Q.source : ''}）</span>
+    </div>` : null}
+    <div class="testconsole__row">${state}</div>
     ${pendingResult ? html`<div class="testconsole__row">
       <span>leaks: <b>${L.pending.result.leaks}</b></span>
       <span>killed: <b>${L.pending.result.killed}/${L.pending.result.total}</b></span>
@@ -434,7 +442,7 @@ function LayoutPanel({ open, api }) {
       <span>damageDealt: <b>${L.pending.result.damageDealt}</b></span>
     </div>
     <div class="testconsole__row">
-      <button type="button" disabled=${busy} onClick=${() => post('/__lab/accept')}>接受 → 下一回合</button>
+      <button type="button" disabled=${busy} onClick=${() => post('/__lab/accept')}>${Q ? '接受 → 下一个最漏局面' : '接受 → 下一回合'}</button>
       <button type="button" disabled=${busy} onClick=${() => post('/__lab/rearrange')}>重新摆放（同一状态）</button>
     </div>` : null}
     ${canSkip ? html`<div class="testconsole__row">

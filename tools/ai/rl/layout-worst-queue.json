@@ -1,0 +1,2624 @@
+{
+ "schema": "sp-layout-worst-queue/1",
+ "version": "act3autochess@V3_1_1",
+ "generatedAt": "2026-12-21T09:08:15.331Z",
+ "source": {
+  "file": "tools/ai/rl/out/human-vs-legacy-layout/result-8x12.json",
+  "schema": "sp-human-vs-legacy-layout/1",
+  "states": 96,
+  "usable": 96,
+  "skipped": 0
+ },
+ "ranking": "legacyFight.leaks desc → humanFight.leaks desc → seed asc → round asc",
+ "totalStates": 96,
+ "selected": 20,
+ "entries": [
+  {
+   "id": "q01",
+   "rank": 1,
+   "seed": 1035,
+   "round": 13,
+   "attempt": 2,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1035, round 13)",
+   "leaks": {
+    "legacy": 15,
+    "human": 0
+   },
+   "why": "legacy 臂摆出来的阵容漏了 15 个；同一状态人类原盘漏 0 个（差 15）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 42,
+       "kind": "chess",
+       "id": "chess_char_3_16_b",
+       "row": 11,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_a",
+        "chess_item_2_10_e_b"
+       ]
+      },
+      {
+       "uid": 43,
+       "kind": "chess",
+       "id": "chess_char_5_20_a",
+       "row": 12,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 44,
+       "kind": "chess",
+       "id": "chess_char_5_11_a",
+       "row": 12,
+       "col": 5,
+       "dir": "DOWN",
+       "items": [
+        "chess_item_3_13_e_a"
+       ]
+      },
+      {
+       "uid": 45,
+       "kind": "chess",
+       "id": "chess_char_4_18_a",
+       "row": 11,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 46,
+       "kind": "token",
+       "id": "token_10050_monstr_prosts",
+       "row": 11,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 49,
+       "kind": "chess",
+       "id": "chess_char_3_02_b",
+       "row": 10,
+       "col": 5,
+       "dir": "UP",
+       "items": [
+        "chess_item_4_14_e_a"
+       ]
+      },
+      {
+       "uid": 53,
+       "kind": "chess",
+       "id": "chess_char_5_01_a",
+       "row": 12,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_07_e_a",
+        "chess_item_1_01_e_b"
+       ]
+      },
+      {
+       "uid": 66,
+       "kind": "chess",
+       "id": "chess_char_2_01_b",
+       "row": 9,
+       "col": 5,
+       "dir": "UP",
+       "items": [
+        "chess_item_3_07_e_a"
+       ]
+      },
+      {
+       "uid": 72,
+       "kind": "chess",
+       "id": "chess_char_4_02_a",
+       "row": 10,
+       "col": 6,
+       "dir": "UP",
+       "items": []
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 4,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 0,
+     "killed": 56,
+     "total": 56,
+     "perfect": true,
+     "layerGainSum": 49,
+     "damageDealt": 3214988,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 15,
+     "killed": 41,
+     "total": 56,
+     "perfect": false,
+     "layerGainSum": 35,
+     "damageDealt": 2786821,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 0,
+     "both": 6
+    }
+   }
+  },
+  {
+   "id": "q02",
+   "rank": 2,
+   "seed": 1035,
+   "round": 10,
+   "attempt": 2,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1035, round 10)",
+   "leaks": {
+    "legacy": 8,
+    "human": 4
+   },
+   "why": "legacy 臂摆出来的阵容漏了 8 个；同一状态人类原盘漏 4 个（差 4）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 16,
+       "kind": "chess",
+       "id": "chess_char_2_01_a",
+       "row": 12,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 24,
+       "kind": "chess",
+       "id": "chess_char_1_09_a",
+       "row": 10,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 42,
+       "kind": "chess",
+       "id": "chess_char_3_16_b",
+       "row": 11,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_a",
+        "chess_item_2_10_e_a"
+       ]
+      },
+      {
+       "uid": 43,
+       "kind": "chess",
+       "id": "chess_char_5_20_a",
+       "row": 10,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 44,
+       "kind": "chess",
+       "id": "chess_char_5_11_a",
+       "row": 9,
+       "col": 5,
+       "dir": "UP",
+       "items": []
+      },
+      {
+       "uid": 45,
+       "kind": "chess",
+       "id": "chess_char_4_18_a",
+       "row": 11,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 46,
+       "kind": "token",
+       "id": "token_10050_monstr_prosts",
+       "row": 11,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 49,
+       "kind": "chess",
+       "id": "chess_char_3_02_b",
+       "row": 10,
+       "col": 6,
+       "dir": "UP",
+       "items": []
+      },
+      {
+       "uid": 53,
+       "kind": "chess",
+       "id": "chess_char_5_01_a",
+       "row": 9,
+       "col": 4,
+       "dir": "UP",
+       "items": [
+        "chess_item_1_01_e_a"
+       ]
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 4,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 4,
+     "killed": 25,
+     "total": 14,
+     "perfect": false,
+     "layerGainSum": 57,
+     "damageDealt": 909896,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 8,
+     "killed": 13,
+     "total": 14,
+     "perfect": false,
+     "layerGainSum": 34,
+     "damageDealt": 737834,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 0,
+     "both": 5
+    }
+   }
+  },
+  {
+   "id": "q03",
+   "rank": 3,
+   "seed": 1037,
+   "round": 10,
+   "attempt": 1,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1037, round 10)",
+   "leaks": {
+    "legacy": 8,
+    "human": 0
+   },
+   "why": "legacy 臂摆出来的阵容漏了 8 个；同一状态人类原盘漏 0 个（差 8）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 13,
+       "kind": "chess",
+       "id": "chess_char_3_16_a",
+       "row": 11,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_b",
+        "chess_item_1_01_e_b"
+       ]
+      },
+      {
+       "uid": 17,
+       "kind": "chess",
+       "id": "chess_char_2_14_a",
+       "row": 12,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_14_e_b"
+       ]
+      },
+      {
+       "uid": 19,
+       "kind": "chess",
+       "id": "chess_char_1_09_a",
+       "row": 12,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_13_e_a"
+       ]
+      },
+      {
+       "uid": 26,
+       "kind": "chess",
+       "id": "chess_char_3_02_a",
+       "row": 10,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 53,
+       "kind": "chess",
+       "id": "chess_char_2_07_b",
+       "row": 11,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 56,
+       "kind": "chess",
+       "id": "chess_char_4_18_b",
+       "row": 11,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_b"
+       ]
+      },
+      {
+       "uid": 65,
+       "kind": "chess",
+       "id": "chess_char_5_11_a",
+       "row": 12,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 66,
+       "kind": "chess",
+       "id": "chess_char_5_07_a",
+       "row": 10,
+       "col": 6,
+       "dir": "UP",
+       "items": []
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 4,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 0,
+     "killed": 16,
+     "total": 9,
+     "perfect": true,
+     "layerGainSum": 46,
+     "damageDealt": 563242,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 8,
+     "killed": 4,
+     "total": 9,
+     "perfect": false,
+     "layerGainSum": 50,
+     "damageDealt": 207690,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 1,
+     "both": 5
+    }
+   }
+  },
+  {
+   "id": "q04",
+   "rank": 4,
+   "seed": 1037,
+   "round": 11,
+   "attempt": 1,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1037, round 11)",
+   "leaks": {
+    "legacy": 7,
+    "human": 0
+   },
+   "why": "legacy 臂摆出来的阵容漏了 7 个；同一状态人类原盘漏 0 个（差 7）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 17,
+       "kind": "chess",
+       "id": "chess_char_2_14_a",
+       "row": 12,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_14_e_b"
+       ]
+      },
+      {
+       "uid": 26,
+       "kind": "chess",
+       "id": "chess_char_3_02_a",
+       "row": 10,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 56,
+       "kind": "chess",
+       "id": "chess_char_4_18_b",
+       "row": 11,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_b"
+       ]
+      },
+      {
+       "uid": 57,
+       "kind": "chess",
+       "id": "chess_char_4_01_a",
+       "row": 11,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 65,
+       "kind": "chess",
+       "id": "chess_char_5_11_a",
+       "row": 12,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_13_e_a",
+        "chess_item_1_05_e_a"
+       ]
+      },
+      {
+       "uid": 66,
+       "kind": "chess",
+       "id": "chess_char_5_07_a",
+       "row": 10,
+       "col": 6,
+       "dir": "UP",
+       "items": [
+        "chess_item_4_10_e_a",
+        "chess_item_4_09_e_b"
+       ]
+      },
+      {
+       "uid": 70,
+       "kind": "chess",
+       "id": "chess_char_4_26_a",
+       "row": 12,
+       "col": 4,
+       "dir": "DOWN",
+       "items": []
+      },
+      {
+       "uid": 74,
+       "kind": "chess",
+       "id": "chess_char_3_16_b",
+       "row": 11,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": []
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 4,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 0,
+     "killed": 25,
+     "total": 14,
+     "perfect": true,
+     "layerGainSum": 95,
+     "damageDealt": 1412945,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 7,
+     "killed": 9,
+     "total": 14,
+     "perfect": false,
+     "layerGainSum": 52,
+     "damageDealt": 590986,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 2,
+     "both": 4
+    }
+   }
+  },
+  {
+   "id": "q05",
+   "rank": 5,
+   "seed": 1035,
+   "round": 12,
+   "attempt": 2,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1035, round 12)",
+   "leaks": {
+    "legacy": 6,
+    "human": 5
+   },
+   "why": "legacy 臂摆出来的阵容漏了 6 个；同一状态人类原盘漏 5 个（差 1）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 24,
+       "kind": "chess",
+       "id": "chess_char_1_09_a",
+       "row": 10,
+       "col": 6,
+       "dir": "UP",
+       "items": []
+      },
+      {
+       "uid": 42,
+       "kind": "chess",
+       "id": "chess_char_3_16_b",
+       "row": 11,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_a",
+        "chess_item_2_10_e_b"
+       ]
+      },
+      {
+       "uid": 43,
+       "kind": "chess",
+       "id": "chess_char_5_20_a",
+       "row": 12,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 44,
+       "kind": "chess",
+       "id": "chess_char_5_11_a",
+       "row": 9,
+       "col": 5,
+       "dir": "UP",
+       "items": [
+        "chess_item_3_13_e_a"
+       ]
+      },
+      {
+       "uid": 45,
+       "kind": "chess",
+       "id": "chess_char_4_18_a",
+       "row": 11,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 46,
+       "kind": "token",
+       "id": "token_10050_monstr_prosts",
+       "row": 11,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 49,
+       "kind": "chess",
+       "id": "chess_char_3_02_b",
+       "row": 10,
+       "col": 5,
+       "dir": "UP",
+       "items": [
+        "chess_item_4_14_e_a"
+       ]
+      },
+      {
+       "uid": 53,
+       "kind": "chess",
+       "id": "chess_char_5_01_a",
+       "row": 10,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_07_e_a",
+        "chess_item_1_01_e_b"
+       ]
+      },
+      {
+       "uid": 66,
+       "kind": "chess",
+       "id": "chess_char_2_01_b",
+       "row": 9,
+       "col": 4,
+       "dir": "UP",
+       "items": []
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 4,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 5,
+     "killed": 34,
+     "total": 39,
+     "perfect": false,
+     "layerGainSum": 43,
+     "damageDealt": 3003293,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 6,
+     "killed": 33,
+     "total": 39,
+     "perfect": false,
+     "layerGainSum": 61,
+     "damageDealt": 2678335,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 0,
+     "both": 5
+    }
+   }
+  },
+  {
+   "id": "q06",
+   "rank": 6,
+   "seed": 1018,
+   "round": 13,
+   "attempt": 1,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1018, round 13)",
+   "leaks": {
+    "legacy": 6,
+    "human": 2
+   },
+   "why": "legacy 臂摆出来的阵容漏了 6 个；同一状态人类原盘漏 2 个（差 4）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 5,
+       "kind": "chess",
+       "id": "chess_char_2_14_a",
+       "row": 10,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_02_e_a"
+       ]
+      },
+      {
+       "uid": 33,
+       "kind": "chess",
+       "id": "chess_char_4_02_a",
+       "row": 10,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 41,
+       "kind": "chess",
+       "id": "chess_char_5_18_a",
+       "row": 11,
+       "col": 6,
+       "dir": "DOWN",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 50,
+       "kind": "chess",
+       "id": "chess_char_4_27_b",
+       "row": 10,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_b",
+        "chess_item_4_10_e_a"
+       ]
+      },
+      {
+       "uid": 54,
+       "kind": "chess",
+       "id": "chess_char_4_18_b",
+       "row": 9,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_b"
+       ]
+      },
+      {
+       "uid": 62,
+       "kind": "chess",
+       "id": "chess_char_3_16_b",
+       "row": 9,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_1_01_e_b"
+       ]
+      },
+      {
+       "uid": 63,
+       "kind": "chess",
+       "id": "chess_char_5_01_a",
+       "row": 12,
+       "col": 6,
+       "dir": "DOWN",
+       "items": [
+        "chess_item_4_09_e_a"
+       ]
+      },
+      {
+       "uid": 83,
+       "kind": "chess",
+       "id": "chess_char_5_11_a",
+       "row": 9,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_05_e_a",
+        "chess_item_1_02_e_b"
+       ]
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 6,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 2,
+     "killed": 119,
+     "total": 38,
+     "perfect": false,
+     "layerGainSum": 73,
+     "damageDealt": 1123517,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 6,
+     "killed": 115,
+     "total": 38,
+     "perfect": false,
+     "layerGainSum": 73,
+     "damageDealt": 1123283,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 3,
+     "both": 6
+    }
+   }
+  },
+  {
+   "id": "q07",
+   "rank": 7,
+   "seed": 1035,
+   "round": 7,
+   "attempt": 2,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1035, round 7)",
+   "leaks": {
+    "legacy": 6,
+    "human": 0
+   },
+   "why": "legacy 臂摆出来的阵容漏了 6 个；同一状态人类原盘漏 0 个（差 6）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 5,
+       "kind": "chess",
+       "id": "chess_char_1_20_a",
+       "row": 11,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 10,
+       "kind": "chess",
+       "id": "chess_char_3_03_a",
+       "row": 9,
+       "col": 5,
+       "dir": "UP",
+       "items": []
+      },
+      {
+       "uid": 11,
+       "kind": "chess",
+       "id": "chess_char_3_01_a",
+       "row": 10,
+       "col": 5,
+       "dir": "UP",
+       "items": []
+      },
+      {
+       "uid": 13,
+       "kind": "chess",
+       "id": "chess_char_2_14_a",
+       "row": 11,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_2_10_e_a",
+        "chess_item_4_09_e_a"
+       ]
+      },
+      {
+       "uid": 16,
+       "kind": "chess",
+       "id": "chess_char_2_01_a",
+       "row": 12,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 17,
+       "kind": "chess",
+       "id": "chess_char_2_07_a",
+       "row": 10,
+       "col": 6,
+       "dir": "UP",
+       "items": []
+      },
+      {
+       "uid": 25,
+       "kind": "chess",
+       "id": "chess_char_3_16_a",
+       "row": 11,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 26,
+       "kind": "chess",
+       "id": "chess_char_3_16_a",
+       "row": 12,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": []
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 3,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 0,
+     "killed": 24,
+     "total": 24,
+     "perfect": true,
+     "layerGainSum": 0,
+     "damageDealt": 522428,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 6,
+     "killed": 18,
+     "total": 24,
+     "perfect": false,
+     "layerGainSum": 0,
+     "damageDealt": 447167,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 2,
+     "both": 6
+    }
+   }
+  },
+  {
+   "id": "q08",
+   "rank": 8,
+   "seed": 1037,
+   "round": 8,
+   "attempt": 1,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1037, round 8)",
+   "leaks": {
+    "legacy": 6,
+    "human": 0
+   },
+   "why": "legacy 臂摆出来的阵容漏了 6 个；同一状态人类原盘漏 0 个（差 6）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 2,
+       "kind": "chess",
+       "id": "chess_char_1_19_a",
+       "row": 10,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 13,
+       "kind": "chess",
+       "id": "chess_char_3_16_a",
+       "row": 11,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_b"
+       ]
+      },
+      {
+       "uid": 15,
+       "kind": "chess",
+       "id": "chess_char_2_20_a",
+       "row": 10,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 17,
+       "kind": "chess",
+       "id": "chess_char_2_14_a",
+       "row": 12,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 19,
+       "kind": "chess",
+       "id": "chess_char_1_09_a",
+       "row": 12,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 35,
+       "kind": "chess",
+       "id": "chess_char_4_01_a",
+       "row": 12,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 42,
+       "kind": "chess",
+       "id": "chess_char_3_01_b",
+       "row": 11,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 47,
+       "kind": "chess",
+       "id": "chess_char_4_18_a",
+       "row": 11,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_b"
+       ]
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 3,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 0,
+     "killed": 12,
+     "total": 12,
+     "perfect": true,
+     "layerGainSum": 27,
+     "damageDealt": 197478,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 6,
+     "killed": 6,
+     "total": 12,
+     "perfect": false,
+     "layerGainSum": 9,
+     "damageDealt": 146145,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 2,
+     "both": 4
+    }
+   }
+  },
+  {
+   "id": "q09",
+   "rank": 9,
+   "seed": 1011,
+   "round": 3,
+   "attempt": 1,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1011, round 3)",
+   "leaks": {
+    "legacy": 5,
+    "human": 0
+   },
+   "why": "legacy 臂摆出来的阵容漏了 5 个；同一状态人类原盘漏 0 个（差 5）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 1,
+       "kind": "chess",
+       "id": "chess_char_1_07_a",
+       "row": 10,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 2,
+       "kind": "chess",
+       "id": "chess_char_1_16_a",
+       "row": 9,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 5,
+       "kind": "chess",
+       "id": "chess_char_1_16_a",
+       "row": 9,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 7,
+       "kind": "chess",
+       "id": "chess_char_2_01_a",
+       "row": 10,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": []
+      }
+     ],
+     "deploy": 4,
+     "cap": 8,
+     "level": 2,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 0,
+     "killed": 7,
+     "total": 7,
+     "perfect": true,
+     "layerGainSum": 0,
+     "damageDealt": 66874,
+     "coins": 1
+    },
+    "legacyFight": {
+     "leaks": 5,
+     "killed": 2,
+     "total": 7,
+     "perfect": false,
+     "layerGainSum": 0,
+     "damageDealt": 26560,
+     "coins": 0
+    },
+    "legacyDeploy": 4,
+    "compare": {
+     "humanDeploy": 4,
+     "legacyDeploy": 4,
+     "sameTile": 0,
+     "both": 4
+    }
+   }
+  },
+  {
+   "id": "q10",
+   "rank": 10,
+   "seed": 1037,
+   "round": 12,
+   "attempt": 1,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1037, round 12)",
+   "leaks": {
+    "legacy": 5,
+    "human": 0
+   },
+   "why": "legacy 臂摆出来的阵容漏了 5 个；同一状态人类原盘漏 0 个（差 5）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 17,
+       "kind": "chess",
+       "id": "chess_char_2_14_a",
+       "row": 12,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_14_e_b"
+       ]
+      },
+      {
+       "uid": 26,
+       "kind": "chess",
+       "id": "chess_char_3_02_a",
+       "row": 11,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 56,
+       "kind": "chess",
+       "id": "chess_char_4_18_b",
+       "row": 11,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_b"
+       ]
+      },
+      {
+       "uid": 57,
+       "kind": "chess",
+       "id": "chess_char_4_01_a",
+       "row": 12,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 65,
+       "kind": "chess",
+       "id": "chess_char_5_11_a",
+       "row": 12,
+       "col": 6,
+       "dir": "DOWN",
+       "items": [
+        "chess_item_3_13_e_a",
+        "chess_item_1_05_e_b"
+       ]
+      },
+      {
+       "uid": 66,
+       "kind": "chess",
+       "id": "chess_char_5_07_a",
+       "row": 10,
+       "col": 6,
+       "dir": "UP",
+       "items": [
+        "chess_item_4_10_e_a",
+        "chess_item_4_09_e_b"
+       ]
+      },
+      {
+       "uid": 70,
+       "kind": "chess",
+       "id": "chess_char_4_26_a",
+       "row": 12,
+       "col": 5,
+       "dir": "DOWN",
+       "items": []
+      },
+      {
+       "uid": 74,
+       "kind": "chess",
+       "id": "chess_char_3_16_b",
+       "row": 11,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_2_10_e_a",
+        "chess_item_3_14_e_a"
+       ]
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 4,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 0,
+     "killed": 45,
+     "total": 45,
+     "perfect": true,
+     "layerGainSum": 75,
+     "damageDealt": 1214856,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 5,
+     "killed": 40,
+     "total": 45,
+     "perfect": false,
+     "layerGainSum": 65,
+     "damageDealt": 952676,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 0,
+     "both": 3
+    }
+   }
+  },
+  {
+   "id": "q11",
+   "rank": 11,
+   "seed": 1036,
+   "round": 8,
+   "attempt": 1,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1036, round 8)",
+   "leaks": {
+    "legacy": 4,
+    "human": 0
+   },
+   "why": "legacy 臂摆出来的阵容漏了 4 个；同一状态人类原盘漏 0 个（差 4）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 12,
+       "kind": "chess",
+       "id": "chess_char_2_01_a",
+       "row": 11,
+       "col": 6,
+       "dir": "DOWN",
+       "items": []
+      },
+      {
+       "uid": 17,
+       "kind": "chess",
+       "id": "chess_char_3_01_a",
+       "row": 9,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 20,
+       "kind": "chess",
+       "id": "chess_char_2_17_a",
+       "row": 10,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 21,
+       "kind": "token",
+       "id": "token_10037_mitm_trshrb",
+       "row": 9,
+       "col": 7,
+       "dir": "UP",
+       "items": []
+      },
+      {
+       "uid": 23,
+       "kind": "chess",
+       "id": "chess_char_1_07_b",
+       "row": 9,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 24,
+       "kind": "chess",
+       "id": "chess_char_4_01_a",
+       "row": 9,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_b"
+       ]
+      },
+      {
+       "uid": 25,
+       "kind": "chess",
+       "id": "chess_char_4_02_a",
+       "row": 10,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 27,
+       "kind": "chess",
+       "id": "chess_char_2_14_a",
+       "row": 9,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_2_10_e_a"
+       ]
+      },
+      {
+       "uid": 32,
+       "kind": "chess",
+       "id": "chess_char_1_09_b",
+       "row": 10,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 3,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 0,
+     "killed": 14,
+     "total": 8,
+     "perfect": true,
+     "layerGainSum": 11,
+     "damageDealt": 327388,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 4,
+     "killed": 7,
+     "total": 8,
+     "perfect": false,
+     "layerGainSum": 7,
+     "damageDealt": 179824,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 2,
+     "both": 4
+    }
+   }
+  },
+  {
+   "id": "q12",
+   "rank": 12,
+   "seed": 1018,
+   "round": 12,
+   "attempt": 1,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1018, round 12)",
+   "leaks": {
+    "legacy": 3,
+    "human": 0
+   },
+   "why": "legacy 臂摆出来的阵容漏了 3 个；同一状态人类原盘漏 0 个（差 3）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 5,
+       "kind": "chess",
+       "id": "chess_char_2_14_a",
+       "row": 10,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_02_e_a"
+       ]
+      },
+      {
+       "uid": 33,
+       "kind": "chess",
+       "id": "chess_char_4_02_a",
+       "row": 10,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 41,
+       "kind": "chess",
+       "id": "chess_char_5_18_a",
+       "row": 11,
+       "col": 6,
+       "dir": "DOWN",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 50,
+       "kind": "chess",
+       "id": "chess_char_4_27_b",
+       "row": 10,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_b",
+        "chess_item_4_10_e_a"
+       ]
+      },
+      {
+       "uid": 54,
+       "kind": "chess",
+       "id": "chess_char_4_18_b",
+       "row": 9,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_b"
+       ]
+      },
+      {
+       "uid": 62,
+       "kind": "chess",
+       "id": "chess_char_3_16_b",
+       "row": 9,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_1_01_e_b"
+       ]
+      },
+      {
+       "uid": 63,
+       "kind": "chess",
+       "id": "chess_char_5_01_a",
+       "row": 12,
+       "col": 6,
+       "dir": "DOWN",
+       "items": [
+        "chess_item_4_09_e_a"
+       ]
+      },
+      {
+       "uid": 83,
+       "kind": "chess",
+       "id": "chess_char_5_11_a",
+       "row": 9,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_05_e_a",
+        "chess_item_1_02_e_b"
+       ]
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 5,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 0,
+     "killed": 37,
+     "total": 37,
+     "perfect": true,
+     "layerGainSum": 73,
+     "damageDealt": 3036611,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 3,
+     "killed": 34,
+     "total": 37,
+     "perfect": false,
+     "layerGainSum": 100,
+     "damageDealt": 2956106,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 3,
+     "both": 6
+    }
+   }
+  },
+  {
+   "id": "q13",
+   "rank": 13,
+   "seed": 1011,
+   "round": 4,
+   "attempt": 1,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1011, round 4)",
+   "leaks": {
+    "legacy": 2,
+    "human": 0
+   },
+   "why": "legacy 臂摆出来的阵容漏了 2 个；同一状态人类原盘漏 0 个（差 2）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 1,
+       "kind": "chess",
+       "id": "chess_char_1_07_a",
+       "row": 10,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_2_10_e_a"
+       ]
+      },
+      {
+       "uid": 2,
+       "kind": "chess",
+       "id": "chess_char_1_16_a",
+       "row": 9,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_1_02_e_a"
+       ]
+      },
+      {
+       "uid": 5,
+       "kind": "chess",
+       "id": "chess_char_1_16_a",
+       "row": 11,
+       "col": 5,
+       "dir": "DOWN",
+       "items": []
+      },
+      {
+       "uid": 7,
+       "kind": "chess",
+       "id": "chess_char_2_01_a",
+       "row": 10,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 8,
+       "kind": "chess",
+       "id": "chess_char_2_07_a",
+       "row": 9,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 9,
+       "kind": "chess",
+       "id": "chess_char_2_14_a",
+       "row": 11,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": []
+      }
+     ],
+     "deploy": 6,
+     "cap": 8,
+     "level": 2,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 0,
+     "killed": 9,
+     "total": 9,
+     "perfect": true,
+     "layerGainSum": 0,
+     "damageDealt": 74276,
+     "coins": 1
+    },
+    "legacyFight": {
+     "leaks": 2,
+     "killed": 7,
+     "total": 9,
+     "perfect": false,
+     "layerGainSum": 0,
+     "damageDealt": 67634,
+     "coins": 1
+    },
+    "legacyDeploy": 6,
+    "compare": {
+     "humanDeploy": 6,
+     "legacyDeploy": 6,
+     "sameTile": 3,
+     "both": 6
+    }
+   }
+  },
+  {
+   "id": "q14",
+   "rank": 14,
+   "seed": 1012,
+   "round": 10,
+   "attempt": 1,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1012, round 10)",
+   "leaks": {
+    "legacy": 2,
+    "human": 0
+   },
+   "why": "legacy 臂摆出来的阵容漏了 2 个；同一状态人类原盘漏 0 个（差 2）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 19,
+       "kind": "chess",
+       "id": "chess_char_4_22_a",
+       "row": 10,
+       "col": 5,
+       "dir": "UP",
+       "items": []
+      },
+      {
+       "uid": 29,
+       "kind": "chess",
+       "id": "chess_char_2_01_b",
+       "row": 12,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 30,
+       "kind": "chess",
+       "id": "chess_char_5_11_a",
+       "row": 11,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 36,
+       "kind": "chess",
+       "id": "chess_char_4_26_a",
+       "row": 11,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 38,
+       "kind": "chess",
+       "id": "chess_char_4_18_a",
+       "row": 11,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_a"
+       ]
+      },
+      {
+       "uid": 39,
+       "kind": "chess",
+       "id": "chess_char_3_02_a",
+       "row": 12,
+       "col": 6,
+       "dir": "DOWN",
+       "items": []
+      },
+      {
+       "uid": 43,
+       "kind": "token",
+       "id": "token_10003_cgbird_bird",
+       "row": 12,
+       "col": 7,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 45,
+       "kind": "chess",
+       "id": "chess_char_3_16_b",
+       "row": 11,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_11_e_a"
+       ]
+      },
+      {
+       "uid": 49,
+       "kind": "chess",
+       "id": "chess_char_4_02_a",
+       "row": 10,
+       "col": 6,
+       "dir": "UP",
+       "items": [
+        "chess_item_3_04_e_a"
+       ]
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 4,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 0,
+     "killed": 30,
+     "total": 30,
+     "perfect": true,
+     "layerGainSum": 28,
+     "damageDealt": 1256193,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 2,
+     "killed": 28,
+     "total": 30,
+     "perfect": false,
+     "layerGainSum": 28,
+     "damageDealt": 1067674,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 1,
+     "both": 6
+    }
+   }
+  },
+  {
+   "id": "q15",
+   "rank": 15,
+   "seed": 1018,
+   "round": 10,
+   "attempt": 1,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1018, round 10)",
+   "leaks": {
+    "legacy": 2,
+    "human": 0
+   },
+   "why": "legacy 臂摆出来的阵容漏了 2 个；同一状态人类原盘漏 0 个（差 2）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 5,
+       "kind": "chess",
+       "id": "chess_char_2_14_a",
+       "row": 10,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_02_e_a"
+       ]
+      },
+      {
+       "uid": 13,
+       "kind": "chess",
+       "id": "chess_char_3_02_a",
+       "row": 11,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 21,
+       "kind": "chess",
+       "id": "chess_char_3_01_a",
+       "row": 9,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_1_02_e_a"
+       ]
+      },
+      {
+       "uid": 33,
+       "kind": "chess",
+       "id": "chess_char_4_02_a",
+       "row": 10,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 37,
+       "kind": "chess",
+       "id": "chess_char_3_16_a",
+       "row": 9,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 40,
+       "kind": "chess",
+       "id": "chess_char_1_09_b",
+       "row": 11,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 50,
+       "kind": "chess",
+       "id": "chess_char_4_27_b",
+       "row": 10,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_a"
+       ]
+      },
+      {
+       "uid": 54,
+       "kind": "chess",
+       "id": "chess_char_4_18_b",
+       "row": 9,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_b"
+       ]
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 4,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 0,
+     "killed": 21,
+     "total": 14,
+     "perfect": true,
+     "layerGainSum": 32,
+     "damageDealt": 904316,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 2,
+     "killed": 28,
+     "total": 14,
+     "perfect": false,
+     "layerGainSum": 32,
+     "damageDealt": 1046062,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 0,
+     "both": 6
+    }
+   }
+  },
+  {
+   "id": "q16",
+   "rank": 16,
+   "seed": 1035,
+   "round": 11,
+   "attempt": 2,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1035, round 11)",
+   "leaks": {
+    "legacy": 2,
+    "human": 0
+   },
+   "why": "legacy 臂摆出来的阵容漏了 2 个；同一状态人类原盘漏 0 个（差 2）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 16,
+       "kind": "chess",
+       "id": "chess_char_2_01_a",
+       "row": 12,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 24,
+       "kind": "chess",
+       "id": "chess_char_1_09_a",
+       "row": 10,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 42,
+       "kind": "chess",
+       "id": "chess_char_3_16_b",
+       "row": 11,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_4_09_e_a",
+        "chess_item_2_10_e_a"
+       ]
+      },
+      {
+       "uid": 43,
+       "kind": "chess",
+       "id": "chess_char_5_20_a",
+       "row": 10,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 44,
+       "kind": "chess",
+       "id": "chess_char_5_11_a",
+       "row": 9,
+       "col": 5,
+       "dir": "UP",
+       "items": [
+        "chess_item_3_13_e_a"
+       ]
+      },
+      {
+       "uid": 45,
+       "kind": "chess",
+       "id": "chess_char_4_18_a",
+       "row": 11,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_04_e_b"
+       ]
+      },
+      {
+       "uid": 46,
+       "kind": "token",
+       "id": "token_10050_monstr_prosts",
+       "row": 11,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 49,
+       "kind": "chess",
+       "id": "chess_char_3_02_b",
+       "row": 10,
+       "col": 6,
+       "dir": "UP",
+       "items": [
+        "chess_item_4_14_e_a"
+       ]
+      },
+      {
+       "uid": 53,
+       "kind": "chess",
+       "id": "chess_char_5_01_a",
+       "row": 9,
+       "col": 4,
+       "dir": "UP",
+       "items": [
+        "chess_item_4_07_e_a",
+        "chess_item_1_01_e_b"
+       ]
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 4,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 0,
+     "killed": 24,
+     "total": 24,
+     "perfect": true,
+     "layerGainSum": 49,
+     "damageDealt": 1728043,
+     "coins": 1
+    },
+    "legacyFight": {
+     "leaks": 2,
+     "killed": 22,
+     "total": 24,
+     "perfect": false,
+     "layerGainSum": 43,
+     "damageDealt": 1846437,
+     "coins": 1
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 0,
+     "both": 5
+    }
+   }
+  },
+  {
+   "id": "q17",
+   "rank": 17,
+   "seed": 1011,
+   "round": 8,
+   "attempt": 1,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1011, round 8)",
+   "leaks": {
+    "legacy": 1,
+    "human": 5
+   },
+   "why": "legacy 漏 1 个，人类原盘漏 5 个",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 7,
+       "kind": "chess",
+       "id": "chess_char_2_01_a",
+       "row": 11,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 9,
+       "kind": "chess",
+       "id": "chess_char_2_14_a",
+       "row": 11,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 15,
+       "kind": "chess",
+       "id": "chess_char_3_02_a",
+       "row": 10,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_04_e_a"
+       ]
+      },
+      {
+       "uid": 21,
+       "kind": "chess",
+       "id": "chess_char_4_02_a",
+       "row": 11,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_2_10_e_b",
+        "chess_item_1_01_e_a"
+       ]
+      },
+      {
+       "uid": 22,
+       "kind": "chess",
+       "id": "chess_char_4_27_a",
+       "row": 10,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 25,
+       "kind": "chess",
+       "id": "chess_char_2_11_a",
+       "row": 11,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 30,
+       "kind": "chess",
+       "id": "chess_char_2_20_a",
+       "row": 12,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 33,
+       "kind": "chess",
+       "id": "chess_char_3_16_a",
+       "row": 10,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_3_02_e_a",
+        "chess_item_4_09_e_a"
+       ]
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 3,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 5,
+     "killed": 24,
+     "total": 29,
+     "perfect": false,
+     "layerGainSum": 6,
+     "damageDealt": 508979,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 1,
+     "killed": 28,
+     "total": 29,
+     "perfect": false,
+     "layerGainSum": 0,
+     "damageDealt": 523644,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 0,
+     "both": 4
+    }
+   }
+  },
+  {
+   "id": "q18",
+   "rank": 18,
+   "seed": 1012,
+   "round": 8,
+   "attempt": 1,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1012, round 8)",
+   "leaks": {
+    "legacy": 1,
+    "human": 2
+   },
+   "why": "legacy 漏 1 个，人类原盘漏 2 个",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 3,
+       "kind": "chess",
+       "id": "chess_char_1_19_a",
+       "row": 12,
+       "col": 6,
+       "dir": "DOWN",
+       "items": []
+      },
+      {
+       "uid": 11,
+       "kind": "chess",
+       "id": "chess_char_2_07_a",
+       "row": 12,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 17,
+       "kind": "chess",
+       "id": "chess_char_1_20_b",
+       "row": 11,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 19,
+       "kind": "chess",
+       "id": "chess_char_4_22_a",
+       "row": 11,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 21,
+       "kind": "token",
+       "id": "token_10003_cgbird_bird",
+       "row": 11,
+       "col": 7,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 23,
+       "kind": "chess",
+       "id": "chess_char_3_16_a",
+       "row": 10,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 29,
+       "kind": "chess",
+       "id": "chess_char_2_01_b",
+       "row": 10,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 30,
+       "kind": "chess",
+       "id": "chess_char_5_11_a",
+       "row": 12,
+       "col": 7,
+       "dir": "DOWN",
+       "items": []
+      },
+      {
+       "uid": 36,
+       "kind": "chess",
+       "id": "chess_char_4_26_a",
+       "row": 10,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": []
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 4,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 2,
+     "killed": 21,
+     "total": 23,
+     "perfect": false,
+     "layerGainSum": 13,
+     "damageDealt": 448068,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 1,
+     "killed": 22,
+     "total": 23,
+     "perfect": false,
+     "layerGainSum": 15,
+     "damageDealt": 476068,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 0,
+     "both": 7
+    }
+   }
+  },
+  {
+   "id": "q19",
+   "rank": 19,
+   "seed": 1035,
+   "round": 8,
+   "attempt": 2,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1035, round 8)",
+   "leaks": {
+    "legacy": 1,
+    "human": 1
+   },
+   "why": "legacy 与人类原盘都漏 1 个（并列时按人类漏怪数、seed/round 排）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 10,
+       "kind": "chess",
+       "id": "chess_char_3_03_a",
+       "row": 10,
+       "col": 5,
+       "dir": "UP",
+       "items": []
+      },
+      {
+       "uid": 11,
+       "kind": "chess",
+       "id": "chess_char_3_01_a",
+       "row": 12,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 13,
+       "kind": "chess",
+       "id": "chess_char_2_14_a",
+       "row": 11,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": [
+        "chess_item_2_10_e_a",
+        "chess_item_4_09_e_a"
+       ]
+      },
+      {
+       "uid": 16,
+       "kind": "chess",
+       "id": "chess_char_2_01_a",
+       "row": 10,
+       "col": 6,
+       "dir": "UP",
+       "items": []
+      },
+      {
+       "uid": 24,
+       "kind": "chess",
+       "id": "chess_char_1_09_a",
+       "row": 12,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 25,
+       "kind": "chess",
+       "id": "chess_char_3_16_a",
+       "row": 11,
+       "col": 3,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 35,
+       "kind": "chess",
+       "id": "chess_char_1_20_b",
+       "row": 11,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 36,
+       "kind": "chess",
+       "id": "chess_char_4_01_a",
+       "row": 12,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": []
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 3,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 1,
+     "killed": 17,
+     "total": 18,
+     "perfect": false,
+     "layerGainSum": 14,
+     "damageDealt": 341542,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 1,
+     "killed": 17,
+     "total": 18,
+     "perfect": false,
+     "layerGainSum": 12,
+     "damageDealt": 358296,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 1,
+     "both": 6
+    }
+   }
+  },
+  {
+   "id": "q20",
+   "rank": 20,
+   "seed": 1012,
+   "round": 6,
+   "attempt": 1,
+   "source": "out/human-vs-legacy-layout/result-8x12.json (seed 1012, round 6)",
+   "leaks": {
+    "legacy": 1,
+    "human": 0
+   },
+   "why": "legacy 臂摆出来的阵容漏了 1 个；同一状态人类原盘漏 0 个（差 1）",
+   "benchmark": {
+    "version": "act3autochess@V3_1_1",
+    "human": {
+     "board": [
+      {
+       "uid": 1,
+       "kind": "chess",
+       "id": "chess_char_1_09_a",
+       "row": 10,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 3,
+       "kind": "chess",
+       "id": "chess_char_1_19_a",
+       "row": 11,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 11,
+       "kind": "chess",
+       "id": "chess_char_2_07_a",
+       "row": 12,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 12,
+       "kind": "chess",
+       "id": "chess_char_2_11_a",
+       "row": 12,
+       "col": 7,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 17,
+       "kind": "chess",
+       "id": "chess_char_1_20_b",
+       "row": 11,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 19,
+       "kind": "chess",
+       "id": "chess_char_4_22_a",
+       "row": 11,
+       "col": 4,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 21,
+       "kind": "token",
+       "id": "token_10003_cgbird_bird",
+       "row": 11,
+       "col": 7,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 22,
+       "kind": "chess",
+       "id": "chess_char_2_01_a",
+       "row": 12,
+       "col": 6,
+       "dir": "RIGHT",
+       "items": []
+      },
+      {
+       "uid": 23,
+       "kind": "chess",
+       "id": "chess_char_3_16_a",
+       "row": 12,
+       "col": 5,
+       "dir": "RIGHT",
+       "items": []
+      }
+     ],
+     "deploy": 8,
+     "cap": 8,
+     "level": 3,
+     "funds": 0
+    },
+    "humanFight": {
+     "leaks": 0,
+     "killed": 19,
+     "total": 19,
+     "perfect": true,
+     "layerGainSum": 10,
+     "damageDealt": 268834,
+     "coins": 0
+    },
+    "legacyFight": {
+     "leaks": 1,
+     "killed": 18,
+     "total": 19,
+     "perfect": false,
+     "layerGainSum": 10,
+     "damageDealt": 268829,
+     "coins": 0
+    },
+    "legacyDeploy": 8,
+    "compare": {
+     "humanDeploy": 8,
+     "legacyDeploy": 8,
+     "sameTile": 0,
+     "both": 6
+    }
+   }
+  }
+ ]
+}
