@@ -1,11 +1,11 @@
-"""unit_score_v0 / v1 —— 给干员打分：购买选择 / 奖励选择的行为克隆（候选打分）。
+"""unit_score_v0 / v2 —— 给干员打分：购买选择 / 奖励选择的行为克隆（候选打分）。
 
-v1 增量（2026 本次）：并入第 5 局 seed-1025（314 条 intent，buy 44、reward 16），
-数据表改用与录制 manifest 一致的版本 data/versions/act3autochess-v3_1_1
-（v0 错用了顶层旧表 data/*.json：少了 27 个候选 id 的盟约/属性、盟约表 23 vs 26）。
-LOTO 从 4 折变成 5 折（4 局训、1 局验）。数据与数字见 NOTES-unit-score-v0.md 的 v1 节。
+v2 增量（本次）：并入第 6 局 seed-1036（376 条 retained intent，buy 53、reward 19；manifest
+act3autochess@V3_1_1，胜，LP18，14 回合）→ 6 折 LOTO。数据表沿用 v1 的 v3_1_1。
+v1 增量：并入第 5 局 seed-1025，数据表从旧顶层 data/*.json 换成 data/versions/act3autochess-v3_1_1。
+数据与数字见 NOTES-unit-score-v0.md 的 §V2 / §V1 节。
 
-数据：5 局莱塔尼亚线胜局的浏览器录制 intent（1080 / 1012 / 1035 / 1011 / 1025），
+数据：6 局莱塔尼亚线胜局的浏览器录制 intent（1080 / 1012 / 1035 / 1011 / 1025 / 1036），
 取 kind=='intent' && accepted && !discarded。
 
 口径（详见 NOTES-unit-score-v0.md）：
@@ -15,7 +15,7 @@ LOTO 从 4 折变成 5 折（4 局训、1 局验）。数据与数字见 NOTES-u
     标签 = args.idx。
   - 输入 = 该 intent 行的 obs（实体记录 + globals 48）派生的候选特征与上下文特征；
     模型对每个候选打分，K 个候选上做 softmax，CE 对真人选择。
-  - 评估 = 按 seed 留一（LOTO）：默认 5 折（4 局训、1 局验）；报每折与 pooled OOF top-1
+  - 评估 = 按 seed 留一（LOTO）：默认 6 折（5 局训、1 局验）；报每折与 pooled OOF top-1
     准确率 + Wilson 95% CI，并与若干确定性启发式基线比较（基线并列时按均匀随机打破，
     报「期望准确率」）。
 
@@ -30,7 +30,7 @@ LOTO 从 4 折变成 5 折（4 局训、1 局验）。数据与数字见 NOTES-u
 能合成 / 优先道具 / 合成所需份数少 / 距下一档阈值近 / 攻击 / 生命 / 阻挡数 / 费用 / 稀有度。
 
 用法：
-  python unit_score_v0.py                 # 全流程（5 折 × 4 模型 × 3 初始化种子），~6 分钟（4090）
+  python unit_score_v0.py                 # 全流程（6 折 × 4 模型 × 3 初始化种子），~7 分钟（4090）
   python unit_score_v0.py --epochs 1 --seeds 0 --out ../out/unit-score-v0/smoke.json   # 冒烟
   python unit_score_v0.py --seed-subset 1080,1012,1035,1011 --out ../out/unit-score-v0/results-4seeds.json
 """
@@ -77,9 +77,11 @@ SEED_FILES = {
     "1035": "attempt-002.jsonl",
     "1011": "attempt-001.jsonl",
     "1025": "attempt-001.jsonl",
+    "1036": "attempt-001.jsonl",
 }
-# 1025 = 第 5 局（莱塔尼亚线胜局，LP18，14 回合，314 条保留 intent；finals 已导出）
-SEED_ORDER = ["1080", "1012", "1035", "1011", "1025"]
+# 1025 = 第 5 局（莱塔尼亚线胜局，LP18，14 回合，314 条保留 intent）
+# 1036 = 第 6 局（莱塔尼亚线胜局，LP18，14 回合，376 条保留 intent，0 漏怪，层数 722）
+SEED_ORDER = ["1080", "1012", "1035", "1011", "1025", "1036"]
 TASK = ("buy", "reward")
 # lin5：v0 事后挑出来的 5 个可解释特征（买：拥有同名/同 base、能合成、道具偏好、合成所需份数；
 # 奖：拥有同名/同 base、能合成、阻挡数、tier）。v1 起作为固定基线进入主表。
@@ -152,7 +154,7 @@ def _entity_index(obs: dict, kind: str) -> list[dict]:
 
 def build_decisions(rec_dir: str = REC_DIR, verbose: bool = True,
                     seeds: Optional[list[str]] = None) -> dict[str, list[Decision]]:
-    """解析录制局 → 每个 g.buy / g.reward 一条 Decision（默认全部 5 局）。
+    """解析录制局 → 每个 g.buy / g.reward 一条 Decision（默认全部 6 局）。
     候选与状态逐一核对（缺一个就抛错，不静默跳过）；并核对每局 manifest 的版本与数据表版本一致。"""
     seeds = list(seeds) if seeds else list(SEED_ORDER)
     out: dict[str, list[Decision]] = {"buy": [], "reward": []}
@@ -832,7 +834,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--out", default=os.path.join(OUT_DIR, "results.json"))
     ap.add_argument("--tasks", default="buy,reward")
     ap.add_argument("--seed-subset", default="",
-                    help="只用这些录制局（逗号分隔），默认全部 5 局。用于 4 局 vs 5 局的对照")
+                    help="只用这些录制局（逗号分隔），默认全部 6 局。用于 n 局 vs n+1 局的对照")
     ap.add_argument("--data-dir", default="", help="覆盖数据表目录（默认 data/versions/act3autochess-v3_1_1）")
     args = ap.parse_args(argv)
     device = torch.device("cuda" if (args.device == "auto" and torch.cuda.is_available()) else
