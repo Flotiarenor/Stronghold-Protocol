@@ -160,12 +160,11 @@ export function DockFrame({
 
   if (!allowed) return null;
   const style = {
-    pointerEvents: 'none',
     ...(sheet || !anchor ? {} : pos ? { left: `${pos.x}px`, top: `${pos.y}px` } : { left: `${anchor.x}px`, top: `${anchor.y}px` }),
     ...(!sheet && anchor && open ? { width: `${Math.max(anchor.width, 280)}px` } : {}),
   };
   return html`<aside class=${cx('testconsole', open && 'is-open', sheet && 'is-sheet')} data-testid=${testId} ref=${dock} style=${style}>
-    <button type="button" class="testconsole__tab" style="pointer-events:auto" aria-expanded=${open ? 'true' : 'false'}
+    <button type="button" class="testconsole__tab" aria-expanded=${open ? 'true' : 'false'}
       title=${`${title}（可拖动 · 右键复位）`} onPointerDown=${onTabDown} onPointerMove=${onDragMove} onPointerUp=${onDragUp}
       onPointerCancel=${onDragUp} onContextMenu=${onTabContextMenu} onClick=${onTabClick}>
       ${open ? closeLabel : tabLabel}
@@ -174,7 +173,7 @@ export function DockFrame({
       <header class="testconsole__head" onPointerDown=${onHeadDown} onPointerMove=${onDragMove} onPointerUp=${onDragUp} onPointerCancel=${onDragUp}>
         <span class="testmark" data-testid="test-mark">测试</span>
         <b>${title}</b>
-        <button type="button" style="pointer-events:auto" onClick=${resetPos} title="复位到默认位置（也可右键页签）">↺ 复位</button>
+        <button type="button" onClick=${resetPos} title="复位到默认位置（也可右键页签）">↺ 复位</button>
       </header>
       ${typeof children === 'function' ? children({ open }) : children}
     </div>` : null}
@@ -196,13 +195,13 @@ function SeedFilterRows({ filters }) {
   const f = filters;
   return html`<div class="testconsole__row">
       <label class="testconsole__field">模式
-        <select style="pointer-events:auto" value=${f.mode} onChange=${(e) => f.setMode(e.target.value)}>
+        <select value=${f.mode} onChange=${(e) => f.setMode(e.target.value)}>
           <option value="full">整局录制</option>
           <option value="short4">short4</option>
         </select>
       </label>
       <label class="testconsole__field">复奏难度
-        <select style="pointer-events:auto" value=${f.bucket} onChange=${(e) => f.setBucket(e.target.value)}>
+        <select value=${f.bucket} onChange=${(e) => f.setBucket(e.target.value)}>
           <option value="all">全部</option>
           <option value="win">胜</option>
           <option value="ge13">≥13 轮</option>
@@ -214,14 +213,14 @@ function SeedFilterRows({ filters }) {
     </div>
     <div class="testconsole__row">
       <label class="testconsole__field">已打
-        <select style="pointer-events:auto" value=${f.played} onChange=${(e) => f.setPlayed(e.target.value)}>
+        <select value=${f.played} onChange=${(e) => f.setPlayed(e.target.value)}>
           <option value="all">全部</option>
           <option value="played">已打</option>
           <option value="unplayed">未打</option>
         </select>
       </label>
       <label class="testconsole__field">地图
-        <select style="pointer-events:auto" value=${f.stage} onChange=${(e) => f.setStage(e.target.value)}>
+        <select value=${f.stage} onChange=${(e) => f.setStage(e.target.value)}>
           <option value="all">全部</option>
           ${f.stages.map((s) => html`<option value=${s}>${s}</option>`)}
         </select>
@@ -231,7 +230,7 @@ function SeedFilterRows({ filters }) {
 }
 
 function SeedSelect({ items, value, mode, onChange }) {
-  return html`<select style="pointer-events:auto;max-width:190px"
+  return html`<select style="max-width:190px"
       value=${items.some((x) => x.seed === Number(value)) ? String(value) : ''}
       onChange=${(e) => { if (e.target.value) onChange(e.target.value); }}
       title="从可打种子清单选择（已打/未打；可先按模式/难度/地图筛选）">
@@ -335,7 +334,7 @@ function RecorderPanel({ open, api }) {
     <${SeedFilterRows} filters=${seedFilter} />
     <div class="testconsole__row">
       <label class="testconsole__field">seed
-        <input type="text" inputmode="numeric" value=${seedText} style="pointer-events:auto;width:92px"
+        <input type="text" inputmode="numeric" value=${seedText} style="width:92px"
           onInput=${(e) => { seedDirtyRef.current = true; setSeedText(String(e.target.value || '').replace(/[^\d]/g, '')); }}
           onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); const n = Number(seedText); if (n > 0) confirmDo(`用 seed ${n} 开新局？当前对局会被结束并保留。`, () => post('/__rec/new-match', { seed: n }, (j) => `已开新局：seed ${j.seed}，attempt ${j.attempt}`)); } }} />
       </label>
@@ -343,17 +342,17 @@ function RecorderPanel({ open, api }) {
         onChange=${(v) => { seedDirtyRef.current = true; setSeedText(String(v)); }} />
     </div>
     <div class="testconsole__row">
-      <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => {
+      <button type="button" disabled=${busy} onClick=${() => {
         const n = Number(seedText);
         if (!(Number.isInteger(n) && n > 0)) { setMsg('请输入/选择清单里的 seed'); return; }
         confirmDo(`用 seed ${n} 开新局？当前对局会被结束并保留（旧 attempt 标 discarded）。`, () => post('/__rec/new-match', { seed: n }, (j) => `已开新局：seed ${j.seed}，attempt ${j.attempt}`));
       }}>用这个 seed 开新局</button>
-      <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => confirmDo('重开当前 seed？当前对局会被结束并保留（旧 attempt 标 discarded）。', () => post('/__rec/new-match', { mode: 'same' }, (j) => `重开当前 seed ${j.seed}：attempt ${j.attempt}`))}>
+      <button type="button" disabled=${busy} onClick=${() => confirmDo('重开当前 seed？当前对局会被结束并保留（旧 attempt 标 discarded）。', () => post('/__rec/new-match', { mode: 'same' }, (j) => `重开当前 seed ${j.seed}：attempt ${j.attempt}`))}>
         重开当前 seed
       </button>
     </div>
     <div class="testconsole__row">⟲ 回合回退：
-      ${rounds.length ? rounds.map((c) => html`<button type="button" style="pointer-events:auto" disabled=${busy || !L.canRollback}
+      ${rounds.length ? rounds.map((c) => html`<button type="button" disabled=${busy || !L.canRollback}
         title=${c.round === L.round ? '回到当前回合开始（机变前/休整期）' : `回到第 ${c.round} 回合开始`}
         onClick=${() => confirmDo(`回到第 ${c.round} 回合开始？第 ${c.round} 回合之后的当前分支会标 discarded。`, () => post('/__rec/rollback', { round: c.round }, (j) => `已回到 R${j.round}（${j.phase}），分支 ${j.branch}；重放 ${j.replayMs} ms，digest 一致`))}>
         R${c.round}${c.round === L.round ? '·当前' : ''}${c.phase === 'SP_DRAFT' ? '·机变前' : ''}
@@ -361,17 +360,17 @@ function RecorderPanel({ open, api }) {
       ${L && !L.canRollback ? html`<span class="t-dim">（回到休整期/机变阶段才可回退）</span>` : null}
     </div>
     <div class="testconsole__row">
-      <button type="button" style="pointer-events:auto" onClick=${() => { setShowResume(!showResume); setTick((x) => x + 1); }}>
+      <button type="button" onClick=${() => { setShowResume(!showResume); setTick((x) => x + 1); }}>
         ${showResume ? '▲ 收起旧 attempt' : '▼ 从旧 attempt 的回合续跑'}
       </button>
       ${status?.player ? html`<span class="t-dim">玩家 ${status.player}</span>` : null}
     </div>
-    ${showResume ? html`<div data-testid="recorder-dock-attempts" style="pointer-events:auto;max-height:190px;overflow:auto">
+    ${showResume ? html`<div data-testid="recorder-dock-attempts" style="max-height:190px;overflow:auto">
       <div class="t-dim">seed ${wantSeed || '-'} 的 attempt（点回合按钮 = 从该 attempt 的该回合 checkpoint 重放续跑，新开一个 attempt）：</div>
-      ${oldAttempts.length ? oldAttempts.map((a) => html`<div class="testconsole__row" style="pointer-events:auto">
+      ${oldAttempts.length ? oldAttempts.map((a) => html`<div class="testconsole__row">
         <b>attempt-${String(a.attempt).padStart(3, '0')}</b>
         <span class="t-dim">seed ${a.seed}${a.player ? ` · ${a.player}` : ''} · ${a.status || ''}${a.discarded ? ' · 旧' : ''}${a.outcome?.victory === true ? ' · 胜' : a.outcome?.reason ? ` · ${a.outcome.reason}` : ''}</span>
-        ${(a.rounds || []).map((r) => html`<button type="button" style="pointer-events:auto" disabled=${busy}
+        ${(a.rounds || []).map((r) => html`<button type="button" disabled=${busy}
           title=${`从 attempt ${a.attempt} 的第 ${r.round} 回合（${r.phase}）重启：服务端重放该 attempt 的已确认前缀并校验 checkpoint`}
           onClick=${() => confirmDo(`从 attempt-${String(a.attempt).padStart(3, '0')} 的第 ${r.round} 回合重新开始？当前对局会被结束，新的一局会从该回合的 ${r.phase} 继续。`, () => post('/__rec/resume', { attempt: a.attempt, round: r.round }, (j) => `已从 attempt-${String(a.attempt).padStart(3, '0')} R${j.round} 续跑：新 attempt ${j.attempt}，seed ${j.seed}`))}>
           R${r.round}${r.phase === 'SP_DRAFT' ? '·机变前' : ''}
@@ -435,11 +434,11 @@ function LayoutPanel({ open, api }) {
       <span>damageDealt: <b>${L.pending.result.damageDealt}</b></span>
     </div>
     <div class="testconsole__row">
-      <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => post('/__lab/accept')}>接受 → 下一回合</button>
-      <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => post('/__lab/rearrange')}>重新摆放（同一状态）</button>
+      <button type="button" disabled=${busy} onClick=${() => post('/__lab/accept')}>接受 → 下一回合</button>
+      <button type="button" disabled=${busy} onClick=${() => post('/__lab/rearrange')}>重新摆放（同一状态）</button>
     </div>` : null}
     ${canSkip ? html`<div class="testconsole__row">
-      <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => post('/__lab/skip')}
+      <button type="button" disabled=${busy} onClick=${() => post('/__lab/skip')}
         title="由服务端把当前这场战斗（同一份 BattleSpec）算到结束，结果照常记录">⏭ 跳过战斗</button>
       <span class="t-dim">看完仍是默认</span>
     </div>` : null}
@@ -536,25 +535,25 @@ function Short4Panel({ open, api }) {
       ${status?.lastResult ? html`<span>上回合 damage <b>${status.lastResult.damageDealt}</b></span>` : null}
     </div>` : null}
     ${canSkip ? html`<div class="testconsole__row">
-      <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => act('skip', {}, (j) => `服务端已算完战斗（${j.skipped} 场）`)}>⏭ 跳过战斗</button>
+      <button type="button" disabled=${busy} onClick=${() => act('skip', {}, (j) => `服务端已算完战斗（${j.skipped} 场）`)}>⏭ 跳过战斗</button>
       <span class="t-dim">同一份 BattleSpec 由服务端结算，结果照常记录</span>
     </div>` : null}
     <${SeedFilterRows} filters=${seedFilter} />
     <div class="testconsole__row">
       <label class="testconsole__field">seed
-        <input type="text" inputmode="numeric" value=${seedText} style="pointer-events:auto;width:92px"
+        <input type="text" inputmode="numeric" value=${seedText} style="width:92px"
           onInput=${(e) => { seedDirtyRef.current = true; setSeedText(String(e.target.value || '').replace(/[^\d]/g, '')); }} />
       </label>
       <${SeedSelect} items=${items} value=${seedText} mode=${seedFilter.mode}
         onChange=${(v) => { seedDirtyRef.current = true; setSeedText(String(v)); }} />
-      <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => {
+      <button type="button" disabled=${busy} onClick=${() => {
         const n = Number(seedText);
         if (!(Number.isInteger(n) && n > 0)) { setMsg('请输入正整数 seed'); return; }
         act('seed', { seed: n }, (j) => `已用 seed ${j.seed} 开新局`);
       }}>用这个 seed 开新局</button>
     </div>
     <div class="testconsole__row">
-      <button type="button" style="pointer-events:auto" disabled=${busy}
+      <button type="button" disabled=${busy}
         onClick=${() => act('restart', {}, (j) => `已重开 seed ${j.seed}`, '重开当前 seed？当前对局会结束并保留为 aborted run。')}>重开当前 seed</button>
     </div>
     ${msg ? html`<div class="testconsole__row"><span class="t-dim">${msg}</span></div>` : null}`;

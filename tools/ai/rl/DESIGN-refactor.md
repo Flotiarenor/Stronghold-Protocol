@@ -86,9 +86,10 @@ node tools/ai/rl/short4.mjs --seed 1011 --port 3000
   `stopped/ended` manifest；full 读 `out/browser-recorder/**/attempts`，要求未 discarded 且有进度（finished 看
   manifest.counts，running 且无 counts 时看 JSONL 首个 accepted/checkpoint）。完成一局 short4 后下一次 status 就能
   筛到「已打 short4」，无需重建 catalog。
-- **Dock 滚动**：`game.css` 的 `.testconsole__body` 增加 `pointer-events:auto; overscroll-behavior:contain;`；`aside`
-  仍为外围 `pointer-events:none`。打开时 body 的 `overflow:auto` + flex/min-height 约束（移动端 48vh）不变，默认
-  位置/尺寸和关键按钮避让未改。
+- **Dock 指针/滚动**：`DockFrame` 的 `<aside>` 不再内联 `pointerEvents:'none'`，三个 AI Dock 正常接收指针；按钮/
+  输入/select/列表上为穿透加的 inline `pointer-events:auto` 已移除。`game.css` 的 `.testconsole__body` 保留
+  `overscroll-behavior:contain`、`overflow:auto` 和打开时 flex/min-height 约束（移动端 48vh）；默认位置/尺寸和关键
+  按钮避让未改。
 
 ## 1. 现状盘点
 

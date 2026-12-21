@@ -31,9 +31,9 @@
   已打（全部 / 已打 / 未打，按所选模式的 `played.full` / `played.short4`）、地图 stage（全部 / 各 stage）。
   最终下拉只显示筛选后的种子；下拉项显示 `（已打）/（未打）` 和可选的 `· 复奏胜/负 R14 · stage`。选清单只改输入框，
   点「用这个 seed 开新局」才发 `/__ai/action seed`。筛选逻辑在 `public/js/ui/aiLabSeedFilter.js`，可脱离 Preact 单测。
-- Dock 滚动：`DockFrame` 的 `<aside>` 仍是 `pointer-events:none`（外围穿透），但 `public/css/screens/game.css` 的
-  `.testconsole__body` 现在是 `pointer-events:auto; overscroll-behavior:contain;`，并有 `overflow:auto` 和打开时的
-  `min-height:0`/flex 约束；因此正文空白/左半部分也能接收滚轮和触摸滚动，按钮位置与默认几何没有改动。
+- Dock 指针/滚动：`DockFrame` 的 `<aside>` 不再设 `pointer-events:none`，`RecorderDock`/`Short4Dock`/`LayoutLabDock`
+  共用正常指针；按钮/输入/select/列表上为穿透加的 inline `pointer-events:auto` 已移除。`.testconsole__body` 保留
+  `overflow:auto`、`overscroll-behavior:contain` 和打开时的 `min-height:0`/flex 约束（移动端 48vh），默认位置/尺寸未改。
 - seed 输入框只在首次拿到状态、或 status 的 seed 真正变化时自动填（记上一次自动值）。用户编辑/清空后不再被轮询覆盖；
   成功开新局后由响应里的 seed 回填。Recorder dock 用同一规则（初始值取 `selectedSeed ?? live.seed ?? seed`）。
 

@@ -13,7 +13,8 @@ dock 上还有「**⏭ 跳过战斗**」，直接让这一场算完并结算（�
 - **不硬编码 R1 定式**：玩家先后给过 R1 定式（买 2 个 chess、重复优先、剩余钱/买不起 → 冻结），`layout-opening.mjs`
   曾接上跑通过（seed 1001：R1 买 2 人），但玩家后来明确「不要用硬规则定式限制，要模型学」→ 该模块**保留但已不接**
   （`layout-lab-match.mjs` 不再 import 它；`labInfo` 里没有 opening 字段）。替代方向见 §7 的回合条件对照实验。
-- **「布局」dock 改为可穿透 + 可拖动 + 可复位**（见 §1）；**新增「跳过战斗」**（见 §2.2）。
+- **「布局」dock 可拖动 + 可复位**（见 §1）；**新增「跳过战斗」**（见 §2.2）。后续按玩家澄清取消点击穿透：
+  Dock 现在正常接收指针事件，和 `TestConsole` 一样。
 - `labInfo` 增加了 `level / owned / upgradePrice / deployCap / skip` 这些诊断字段（记录格式不变，只加了 `skip` 这一种新行）。
 
 ## 1. 启动 / 玩家步骤
@@ -39,10 +40,10 @@ node tools/ai/rl/layout-lab.mjs --port 3010 --seeds 1011,1012,1018,1025,1035,103
 3. 到第 1 回合 PREP，棋盘/手牌/商店是你的。游戏页里出现**两个测试风格的悬浮 dock**：
    - 内置**「测试」**dock（`public/js/ui/testConsole.js` 的 `TestConsole` / `testSidebar/panel.js`，`m.public.test===true` 且房主时出现）：
      状态（LP/队伍生命/无限资金/跳到回合…）、干员、装备、盟约、敌人、木桩；反引号键开关、拖动；
-   - **「布局」**dock（同一个 `testConsole.js` 里的 `LayoutLabDock`，`m.public.lab===true` 时才渲染）：
-     - **可点击穿透**：dock 容器（`<aside>`）始终 `pointer-events: none` —— 展开的深色面板正文、面板周围的空处都**不吃点击**，
-       点下去落到下层的游戏界面（棋盘格子、准备/开始对局、手牌、商店…）。只有 dock 自己的按钮带 `pointer-events: auto`：
-       收起的「布局」小按钮、展开后的「↺ 复位」「接受 → 下一回合」「重新摆放（同一状态）」「⏭ 跳过战斗」。
+   - **「布局」**dock（现在由 `public/js/ui/aiLabDock.js` 的 `LayoutLabDock` + 共用 `DockFrame` 渲染，`m.public.lab===true`
+     时才渲染）：**正常接收指针事件**（不再有容器的 `pointer-events:none` 或按钮上为穿透加的 inline `pointer-events:auto`）。
+     收起的「布局」小按钮、展开后的「↺ 复位」「接受 → 下一回合」「重新摆放（同一状态）」「⏭ 跳过战斗」都按正常 CSS 交互，
+     面板正文（含空白/左侧）能接收滚轮和触摸滚动。
      - **默认位置**：不在右下角（玩家指出右下角是「开始对局 / 准备」按钮那一带），而是在**测试 dock 默认位置的右侧**
        （`dockHome()` 的 `x + width + gap`，同一行：顶栏下方、手牌/商店上方 —— 战场左上的空区）。几何核对过
        `dockObstacles()` 的 HUD 盒（topBar / team / bonds / ready / hand / shop / funds）：1280×720、1366×768、1920×1080
@@ -217,15 +218,15 @@ R4 触发升级；R2/R3 没升（人类 8 局里 5/8 在 R3 到 L2，这一项�
 
 ### 4.3 dock 的静态核对
 
-- `node --check public/js/ui/testConsole.js`、`screens/game.js`、`screens/lobby.js` 通过；
+- `node --check public/js/ui/aiLabDock.js`、`public/js/ui/testConsole.js`、`screens/game.js`、`screens/lobby.js` 通过；
   `node tools/i18n.mjs check --all --strict` 仍 0 missing（新 dock 文案是写死的开发工具文字，不走 `t()`，i18n-ignore）。
 - 几何核对（`testDock.js` 纯函数）：默认 home = 测试 dock 的 home 右侧；1280×720、1366×768、1920×1080 下，默认的
   「布局」小按钮 (70×26 px 估) 与 `dockObstacles()` 的 ready / hand / shop / funds / topBar / team / bonds **零重叠**；
-  容器 `pointer-events:none` 所以展开的面板正文也不吃点击。没有真浏览器自动化（见 §5）。
+  容器现在是正常指针事件（`pointer-events:auto` 来自 `.testconsole`，不再内联 none），面板正文可交互。没有真浏览器自动化（见 §5）。
 
 ## 5. 限制 / 没做的
 
-- 没有用真浏览器自动化验证 dock 的渲染/拖动/穿透/跳过按钮点击（无头验证到 `m.public.test/lab`、`labInfo.skip.available`、
+- 没有用真浏览器自动化验证 dock 的渲染/拖动/滚动/跳过按钮点击（无头验证到 `m.public.test/lab`、`labInfo.skip.available`、
   `POST /__lab/skip` 的结算结果；`LayoutLabDock` 只做了语法检查 + 几何纯函数核对 + 按 `CommandEditor`/`TestPanel` 同类写法）。
   `--host` 不是回环时测试闸门关，内置「测试」dock 不出现（启动器会提示），布局 dock 仍显示、循环仍可跑。
 - 跳过战斗只支持 `kind==='normal'` 的回合战斗（boss / hidden / 联防场不支持：`UNSUPPORTED`，dock 在那些场不显示按钮）。
@@ -249,7 +250,7 @@ R4 触发升级；R2/R3 没升（人类 8 局里 5/8 在 R3 到 L2，这一项�
 - `tools/ai/rl/layout-opening.mjs` — **保留但不启用**（PARKED）：R1 定式硬规则（曾接上跑通，玩家改主意后不再 import）。
 - `tools/ai/rl/py/unit_score_round_exp.py` — **新**：§7 的回合条件对照实验（8 局、LOTO、变体 base/round/split/big/linear/linear76）。
 - `tools/ai/rl/py/unit_score_v0.py` — 只加了 1018/1037 两个 seed 到 `SEED_FILES` / `SEED_ORDER`（默认数据变 8 局 388 个 buy）。
-- `public/js/ui/testConsole.js` — `LayoutLabDock`（穿透容器、只按钮 auto、默认在测试 dock 右侧、小按钮可拖、右键/「↺ 复位」复位、
+- `public/js/ui/aiLabDock.js` — `LayoutLabDock`（共用 `DockFrame`、正常指针、默认在测试 dock 右侧、小按钮可拖、右键/「↺ 复位」复位、
   战斗中「⏭ 跳过战斗」）；`public/js/screens/game.js` 渲染它；`public/js/screens/lobby.js` 的 `asTest` 初值读 `?lab=1`。
 - 复跑：`node tools/ai/rl/layout-lab.selftest.mjs --seed 1011`（out `tools/ai/rl/out/layout-lab-selftest/` 每次重建）；
   `node tools/ai/rl/layout-lab-dryrun.mjs --seed 1001 --rounds 5`；实验 `python tools/ai/rl/py/unit_score_round_exp.py`
@@ -334,4 +335,3 @@ batch 16、lr 3e-3、wd 0.05、dropout 0.2、3 个初始化种子取均值；标
 2. 中期：把 action 扩到 legacy 的「买 / 升级 / 刷新 / 冻结 / 停」并用人类 trace 训（现有 43 个 g.* intent 只抽了 buy/reward）；
    再采 30–50 局补早期标签。
 3. 别做的：硬规则 R1 定式（已撤）、只加 `is_item×r1` 一列、为前 4 回合单独训一个模型（数据不够、没收益）。
-
