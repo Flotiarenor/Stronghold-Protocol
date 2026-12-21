@@ -202,6 +202,9 @@ function RecorderPanel({ open, api }) {
   const [seedText, setSeedText] = useState('');
   const [showResume, setShowResume] = useState(false);
   const [tick, setTick] = useState(0);
+  const seedDirtyRef = useRef(false);
+  const seedAutoRef = useRef(null);
+  const initialSeed = status?.selectedSeed ?? status?.live?.seed ?? status?.seed ?? null;
 
   const pullStatus = () => fetch(api + '/__rec/status', { cache: 'no-store' })
     .then((r) => r.json()).then((s) => setStatus(s))
@@ -230,11 +233,13 @@ function RecorderPanel({ open, api }) {
     return () => { alive = false; clearInterval(timer); };
   }, [open, api, tick]);
   useEffect(() => {
-    if (status && !seedText) {
-      const s = status.selectedSeed ?? status.live?.seed ?? status.seed;
-      if (s != null) setSeedText(String(s));
-    }
-  }, [status, seedText]);
+    if (initialSeed == null) return;
+    const s = String(initialSeed);
+    if (seedAutoRef.current === s) return;
+    seedAutoRef.current = s;
+    seedDirtyRef.current = false;
+    setSeedText(s);
+  }, [initialSeed]);
 
   const post = async (path, body, describe) => {
     if (busy) return;
@@ -245,7 +250,7 @@ function RecorderPanel({ open, api }) {
       const j = await r.json().catch(() => ({}));
       if (j && j.ok) {
         setMsg(describe ? describe(j) : '完成');
-        if (j.seed != null && j.seed !== '') setSeedText(String(j.seed));
+        if (j.seed != null && j.seed !== '') { setSeedText(String(j.seed)); seedDirtyRef.current = false; }
       } else setMsg(`${(j && (j.detail || j.error)) || '失败'}`);
       setTick((x) => x + 1);
       pullStatus();
@@ -269,11 +274,11 @@ function RecorderPanel({ open, api }) {
     <div class="testconsole__row">
       <label class="testconsole__field">seed
         <input type="text" inputmode="numeric" value=${seedText} style="pointer-events:auto;width:92px"
-          onInput=${(e) => setSeedText(String(e.target.value || '').replace(/[^\d]/g, ''))}
+          onInput=${(e) => { seedDirtyRef.current = true; setSeedText(String(e.target.value || '').replace(/[^\d]/g, '')); }}
           onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); const n = Number(seedText); if (n > 0) confirmDo(`用 seed ${n} 开新局？当前对局会被结束并保留。`, () => post('/__rec/new-match', { seed: n }, (j) => `已开新局：seed ${j.seed}，attempt ${j.attempt}`)); } }} />
       </label>
       <select style="pointer-events:auto;max-width:190px" value=${items.some((x) => x.seed === Number(seedText)) ? String(seedText) : ''}
-        onChange=${(e) => { if (e.target.value) setSeedText(String(e.target.value)); }} title="从可打种子清单选择（已打/未打）">
+        onChange=${(e) => { if (e.target.value) { seedDirtyRef.current = true; setSeedText(String(e.target.value)); } }} title="从可打种子清单选择（已打/未打）">
         <option value="">清单…</option>
         ${items.map((it) => html`<option value=${String(it.seed)}>${it.seed}${it.played ? '（已打）' : '（未打）'}${it.forcedResult ? ` · 复奏${it.forcedResult} R${it.forcedRounds}` : ''}</option>`)}
       </select>
@@ -412,6 +417,9 @@ function Short4Panel({ open, api }) {
   const [seedText, setSeedText] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const seedDirtyRef = useRef(false);
+  const seedAutoRef = useRef(null);
+  const initialSeed = status?.seed ?? null;
   useEffect(() => {
     if (!open) return undefined;
     let alive = true;
@@ -425,8 +433,13 @@ function Short4Panel({ open, api }) {
     return () => { alive = false; clearInterval(timer); };
   }, [open, api]);
   useEffect(() => {
-    if (status?.seed != null && !seedText) setSeedText(String(status.seed));
-  }, [status, seedText]);
+    if (initialSeed == null) return;
+    const s = String(initialSeed);
+    if (seedAutoRef.current === s) return;
+    seedAutoRef.current = s;
+    seedDirtyRef.current = false;
+    setSeedText(s);
+  }, [initialSeed]);
   const act = async (action, args, describe, confirmText) => {
     if (busy) return;
     if (confirmText) {
@@ -439,7 +452,10 @@ function Short4Panel({ open, api }) {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, args: args || {} }),
       });
       const j = await r.json().catch(() => ({}));
-      if (j && j.ok) setMsg(describe ? describe(j) : '完成');
+      if (j && j.ok) {
+        setMsg(describe ? describe(j) : '完成');
+        if (j.seed != null && j.seed !== '') { setSeedText(String(j.seed)); seedDirtyRef.current = false; }
+      }
       else setMsg(`${(j && (j.detail || j.error)) || '失败'}`);
     } catch (e) { setMsg(`请求失败: ${e}`); }
     finally { setBusy(false); }
@@ -447,6 +463,7 @@ function Short4Panel({ open, api }) {
   const L = status?.live || null;
   const comp = status?.completed || null;
   const canSkip = !!(status?.can?.skip && status.can.skip.available > 0);
+  const items = status?.seeds || [];
   const state = !status ? '读取状态…'
     : status.error ? '控制接口不可用（short4 启动器还在运行吗？）'
       : comp ? `第 ${comp.afterRound ?? 4} 回合结算完成，已停止（不会进入下一回合）。`
@@ -465,8 +482,14 @@ function Short4Panel({ open, api }) {
     <div class="testconsole__row">
       <label class="testconsole__field">seed
         <input type="text" inputmode="numeric" value=${seedText} style="pointer-events:auto;width:92px"
-          onInput=${(e) => setSeedText(String(e.target.value || '').replace(/[^\d]/g, ''))} />
+          onInput=${(e) => { seedDirtyRef.current = true; setSeedText(String(e.target.value || '').replace(/[^\d]/g, '')); }} />
       </label>
+      <select style="pointer-events:auto;max-width:190px" value=${items.some((x) => x.seed === Number(seedText)) ? String(seedText) : ''}
+        onChange=${(e) => { if (e.target.value) { seedDirtyRef.current = true; setSeedText(String(e.target.value)); } }}
+        title="从可打种子清单选择（已打/未打）">
+        <option value="">清单…</option>
+        ${items.map((it) => html`<option value=${String(it.seed)}>${it.seed}${it.played ? '（已打）' : '（未打）'}${it.forcedResult ? ` · 复奏${it.forcedResult} R${it.forcedRounds}` : ''}</option>`)}
+      </select>
       <button type="button" style="pointer-events:auto" disabled=${busy} onClick=${() => {
         const n = Number(seedText);
         if (!(Number.isInteger(n) && n > 0)) { setMsg('请输入正整数 seed'); return; }

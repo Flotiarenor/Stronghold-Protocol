@@ -57,6 +57,18 @@ node tools/ai/rl/short4.mjs --seed 1011 --port 3000
 
 打开终端打印的游戏地址 → 创建房间（同盟 / 终极，一个真人座位）→ 开始；驱动会自动完成 INFO/BAND 等非经济阶段。真人用正常商店购买、刷新、升级（`g.levelUp`），摆阵后点「准备」；`短局` Dock 在战斗期提供「跳过战斗」，也可以在回合结束后重开/换 seed。R4 结算后 Dock 显示完成、不再进入下一回合。输出在 `tools/ai/rl/out/short4/runs/run-NNN.jsonl` 与同名 manifest；`--out <dir>` 可改。要复现本仓库的 ws selftest（需要引擎测试房以调高 LP），用 `node tools/ai/rl/short4.selftest.mjs --seed 1011`，不要把这个夹具当成正常开局步骤。
 
+### 0.5 试用反馈修复（后续）
+
+- **Short4Dock 加可打种子清单**：新增 `lab/seeds.mjs` 复用 `browser-recorder-seeds.json` 的 `order/played/untried` 和可选的
+  `out/human-seeds/seeds-act3.md` 复奏结果；`/__ai/status` 增加 `seeds`（每项含 `seed/played`，有表时还有
+  `stageId/bossId/forcedResult/forcedRounds/forcedLp`）和 `seedLine`。`Short4Panel` 的 seed 行现在是输入框 + 下拉，
+  展示「（已打）/（未打）」及「复奏胜/负 R…」，选择后仍需点「用这个 seed 开新局」。字段说明见 `NOTES-short4.md`。
+- **输入框不再删不掉**：`RecorderPanel` 与 `Short4Panel` 都改为用 `seedAutoRef` 记住上次自动填入值、`seedDirtyRef` 记住
+  用户是否编辑；依赖只有派生的初始 seed，清空输入框不会再被轮询填回。只有真正切换到不同 seed 时自动值才更新；
+  成功开新局时用响应里的 seed 回填。
+- 回归：`node tools/ai/rl/short4.selftest.mjs --seed 1011`（新增 status.seeds 断言）通过；
+  `node --test test/client-static.test.js test/test-mode.test.js` 920 pass / 0 fail；`node --check` 相关模块通过。
+
 ## 1. 现状盘点
 
 ### 1.1 文件与职责
