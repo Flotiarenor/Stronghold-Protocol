@@ -159,6 +159,12 @@ export class SkillRuntime {
     this.triggerRanges = [];      // content trigger ranges (addTriggerRange)
     this.attackTriggerRanges = new Set(); // special targeting checked only at the next attack
     this.noSkill = !spec;         // unit without any skill spec
+    // spCost cache: the getter is read several times a tick per skill; valid while the unit's stats generation and
+    // both inputs (baseSpCost, _spCostMul) are unchanged (Unit._recalc bumps _sGen on every rebuild)
+    this._spCostGen = -1;
+    this._spCostBase = -1;
+    this._spCostMulRaw = -1;
+    this._spCostVal = 0;
   }
 
   /**
@@ -244,9 +250,19 @@ export class SkillRuntime {
   }
 
   get spCost() {
-    const c = Math.floor(this.baseSpCost * this.spCostMul + (this.unit.s ? this.unit.s.spCostFlat : 0));
+    const u = this.unit;
+    if (this._spCostGen === u._sGen && this._spCostBase === this.baseSpCost && this._spCostMulRaw === this._spCostMul) {
+      return this._spCostVal;
+    }
+    const s = u.s;
+    const c = Math.floor(this.baseSpCost * this._spCostMul + (s ? s.spCostFlat : 0));
     // content writes spCostMul / spCostFlat: a NaN/Infinity cost would freeze SP forever — use the base cost instead
-    return Number.isFinite(c) ? Math.max(0, c) : this.baseSpCost;
+    const v = Number.isFinite(c) ? Math.max(0, c) : this.baseSpCost;
+    this._spCostGen = u._sGen;
+    this._spCostBase = this.baseSpCost;
+    this._spCostMulRaw = this._spCostMul;
+    this._spCostVal = v;
+    return v;
   }
 
   /** SP cost multiplier (content-writable). Invalid values count as 1; SP/charges are re-normalised immediately. */

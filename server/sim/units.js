@@ -74,6 +74,8 @@ export class Unit {
     this.buffs = [];
     this._dirty = true;
     this._s = null;
+    // generation of the aggregated stats object (skills.js `spCost` caches against it)
+    this._sGen = 0;
     // cached isFlying (the hot loops ask it per candidate blocker / target): valid while the aggregated stats object
     // (flags) and `motion` are the ones it was computed from
     this._flyS = null;
@@ -218,6 +220,7 @@ export class Unit {
     // so a 'rate' event has to go out — set here instead of comparing every unit's stats on every tick
     if (!this._s || Math.abs(this._s.interval - s.interval) > 1e-9) this._rateDirty = true;
     this._s = s;
+    this._sGen++;
     this._flyS = null; // drop the cached answer's reference to the previous stats object
     this._dirty = false;
     if (this.alive && prevMax > 0 && Math.abs(prevMax - maxHp) > 1e-9) {

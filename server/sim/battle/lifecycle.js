@@ -105,7 +105,7 @@ export class BattleLifecycle {
           const u = list[i];
           if (!u.alive || !u.deployed) continue;
           try {
-            if (u.skill) u.skill.tick(dt);
+            if (u.skill && !u.skill.noSkill) u.skill.tick(dt);
             if (u.alive && u.kind !== 'device') updateAlly(this, u, dt);
           } catch (err) { this._internalError('updateAlly', err); }
         }
