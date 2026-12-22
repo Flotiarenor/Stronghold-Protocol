@@ -366,3 +366,49 @@ GC/分配：construct 窗口 GC 2.7% 采样（每单位时间分配最密），s
 7 状态 × 12 个均匀随机编辑 = 84 rollouts）：若在「live leaks 已超过人类基线 leaks」的 tick 停掉，平均只省 **3.5%** 的 tick
 （20/84 个编辑会触发，触发者平均省 14.7%；因为多数随机编辑不 leak、只是打得更慢）。所以不值得为 RL 做 leaks 截断；
 RL 吞吐更现实的提升来自上面 1+2 的引擎微优化（−10~15% 总时）或直接加 CPU 并行。
+
+---
+
+## 11. 引擎热点优化尝试（2026-12-22，玩家批准改 `server/sim`；最终只保留 1 处）
+
+**保留：`server/sim/ai.js` `effectiveProfile()` — `Object.assign({}, base)` → `{ ...base }`（+2 行注释）。**
+- 依据：真实 profile（24 个字段的形状）上 `Object.assign({}, base)` 663.7 ns/次，`{...base}` 30.5 ns/次（V8 CloneObjectIC）。
+  临时插桩计数：`effectiveProfile` 调用中走「有 override → 复制」路径的占 14–26%（1011 R2 683/2752、1011 R10 4880/23325、
+  1080 R13 8009/30239、1037 R10 4909/35690，均为每场一次 rollout 的调用数）。语义：克隆一个同形新对象，自有可枚举属性
+  与 `Object.assign({}, base)` 相同，后续 override 代码不变。
+- 改前/改后（同一天、同机、同一脚本 `rl-layout-profile.mjs --mode phases-all --reps 3`，各跑两轮；96 状态 × human/legacy × 3）：
+  - human 中位 total：baseline 59.55 / 58.93 ms（均值 59.24）→ final 56.06 / 57.20 ms（均值 56.63）→ **−4.4%**；
+    step 循环 57.75 → 55.11 ms（**−4.6%**）；env 固定成本 1.44 ms 不变；**ticks 2325 逐数不变**；ms/tick 0.0248 → 0.0237。
+  - legacy 中位 total：58.75 → 56.95 ms（**−3.1%**）；ticks 2513 不变。
+  - GC 暂停中位 0.80 → 0.80 ms（不变）。
+- 复现命令：`node tools/ai/rl/rl-layout-profile.mjs --mode phases-all --reps 3`；对比文件
+  `out/rl-layout/profile-phases-all-{base1,base2,final1,final2}.json`。数值等价用 `node tools/ai/rl/rl-layout-digest.mjs --out …` +
+  `--compare baseline,after`（`out/rl-layout/digest-{baseline,step1,step2,step2b,step2c,final}.json`）。
+
+**试过但回退（有同进程 A/B 数字，收益不如预期 → 不留）**
+1. `step()` 内联（`_phase(name, closure)` 20 个/ tick 的闭包+调用、allies/enemies/dp 循环闭包、局部缓存 `u.skill`）：
+   改动 110 行；用 `rl-layout-stepbench.mjs`（同进程交替 `Battle.prototype.step`：内联版 vs `out/rl-layout/step-orig.mjs` 原版，
+   5 个场景：perf-h05-wave、perf-70-alive、3 个 RL preview Battle）21 轮加权 **−0.8%**（场景 −0.7/−3.0/−1.2/+0.2/+0.7%）；
+   在改 spread 之前的引擎上曾测到 +1.9%（7 轮），最终引擎上不复现 → 回退（且 diff 大）。
+2. `_recalc` 内 `a()/m()` 闭包内联 + `get canAct` 内联 + `Skill.spCost` 缓存（按 unit.s 对象身份 + baseSpCost/spCostMul 值）+ `_tickBuffs`
+   里局部 `us = u.s`：用 `rl-layout-funcbench.mjs`（同进程交替 `Unit.prototype._recalc` / `get canAct` / `SkillRuntime.prototype.spCost`
+   的原版，5 场景 15 轮）平均 **−0.2%**（+0.6…−1.0%）→ 回退。
+3. `_checkBlock` 跳过 / `_buildEnemyIndex` dirty / 目标候选缓存：**没做**。原因：`_buildEnemyIndex` 每 tick 重建是因为敌人在动，
+   「没有移动就不建」不成立（增量维护复杂）；`updateEnemy` 里每 tick 的 `_checkBlock` 是「新部署的阻挡者落在静止敌人旁边」的
+   唯一发现途径（除一处 bond addon 外没有其它调用点），跳过需要全局 blockers-changed 信号（deploy/retreat/death/buff 多处），
+   为 ≤4% 引入语义风险不划算。
+
+**逐位不变 + 测试（最终状态 = 只改 ai.js）**
+- `rl-layout-digest.mjs`：96 状态 × 4 布局（human、legacy、2 个固定随机合法布局）= **384/384 条完全相等**
+  （leaks/killed/total/perfect/layerGainSum/layerGains/damageDealt/coins/bossDamage/ticks/reason/finished），每步改动后都重跑。
+- `node tools/golden.mjs`：**ok**（roster/bonds/fields/matches/standins/diy 全部 match，≈80 s）。
+- `node --test test/sim/*.test.js`（除 *.browser）：**1435 tests · 1432 pass · 0 fail · 3 skipped**。
+- `node --test test/match/*.test.js`（除 *.browser）：**1731 tests · 1729 pass · 0 fail · 2 skipped**。
+- `test/content` + `test/kits` + `test/bonds` + `test/items` + `test/bands` + `test/garrisons`：**3307 pass · 0 fail**。
+- `node tools/ai/rl/browser-recorder-digest.selftest.mjs`：**DIGEST SELFTEST OK**。
+- `node --test test/sim/perf.test.js`：bench wave 3235 ticks **36.8 µs/tick**，worst 1200 ticks **68.9 µs/tick**（阈值 500 µs）。
+- 其他：`server/sim` 只改了 `ai.js` 一个表达式（无 Node API / 无随机数 / 无时钟）；`server/**` 其余未动。新增工具
+  `tools/ai/rl/rl-layout-digest.mjs`、`rl-layout-stepbench.mjs`、`rl-layout-funcbench.mjs`（均只在 tools 侧计时/比对）。
+- 遗留可做的（未做）：`effectiveProfile` 的 override 路径现在仍有 1 次 `{...base}` + 若干 for-in，自 hot 6.1% → 2.2%（profile 采样）；
+  下一步的大头在 ai 主循环（updateEnemy/updateAlly）、`_checkBlock`、`_tickBuffs`、`emit`/技能 tick，都需要先做「状态变更代次/
+  dirty 信号」类语义工作；WASM/事件驱动跳过空 tick 仍是数量级方案（风险高）。
