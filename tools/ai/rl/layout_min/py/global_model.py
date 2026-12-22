@@ -29,6 +29,7 @@ class GlobalLayoutPolicy(MinLayoutPolicy):
         self.pos_unit = nn.Linear(d, d)
         self.pos_tile = nn.Linear(d, d)
         self.dir_head = nn.Sequential(nn.Linear(3 * d, d), nn.GELU(), nn.Linear(d, N_DIRS))
+        self.bond_pred_head = nn.Sequential(nn.Linear(d, d), nn.GELU(), nn.Linear(d, 4 * 7))
         # This branch is used from scratch for BC, unlike the old zero-init warm-start branch.
         nn.init.normal_(self.bond_proj.weight, std=0.02)
         nn.init.zeros_(self.bond_proj.bias)
@@ -80,7 +81,9 @@ class GlobalLayoutPolicy(MinLayoutPolicy):
         return self.dir_head(torch.cat([units, tv, ctx], dim=-1))  # [B,N,4]
 
     def forward_bc(self, batch: dict, selected: torch.Tensor,
-                   tile_target: torch.Tensor, dir_target: torch.Tensor):
+                   tile_target: torch.Tensor, dir_target: torch.Tensor,
+                   bond_weight: float = 0.0, select_weight: float = 1.0,
+                   pos_weight: float = 1.0, dir_weight: float = 1.0):
         """Teacher-forced supervised loss.  Labels are only used on valid, selected units."""
         units, tiles, _glob = self.encode_global(batch)
         valid = batch['unit_mask']
@@ -105,7 +108,14 @@ class GlobalLayoutPolicy(MinLayoutPolicy):
             loss_dir = F.cross_entropy(d_logits[sel_mask], dir_target[sel_mask].long())
         else:
             loss_dir = d_logits.sum() * 0.0
-        return {'loss': loss_sel + loss_pos + loss_dir,
+        # Auxiliary final bond-count supervision through the selection probabilities.
+        p = torch.sigmoid(sel_logits) * valid.float()
+        pooled = (units * p.unsqueeze(-1)).sum(dim=1) / p.sum(dim=1, keepdim=True).clamp(min=1.0)
+        bond_logits = self.bond_pred_head(pooled).view(-1, 4, 7)
+        target_counts = self.bond_counts(batch, selected & valid)
+        loss_bond = F.cross_entropy(bond_logits.reshape(-1, 7), target_counts.reshape(-1))
+        return {'loss': select_weight * loss_sel + pos_weight * loss_pos + dir_weight * loss_dir + bond_weight * loss_bond,
                 'loss_select': loss_sel.detach(), 'loss_position': loss_pos.detach(),
                 'loss_direction': loss_dir.detach(),
+                'loss_bond': loss_bond.detach(),
                 'units': units, 'tiles': tiles}

@@ -125,7 +125,7 @@ def hungarian_max(score):
 
 
 @torch.no_grad()
-def decode_layouts(model, states, dims, device):
+def decode_layouts(model, states, dims, device, oracle_selection=False):
     """Greedy global decode: threshold select -> Hungarian tiles -> argmax dirs."""
     model.eval()
     layouts = []
@@ -137,14 +137,33 @@ def decode_layouts(model, states, dims, device):
         probs = torch.sigmoid(sel_logits)
         valid = b['unit_mask'][0]
         # Select sigmoid >= .5, capped at state cap; if none, take the highest one.
-        chosen = torch.where(valid & (probs >= 0.5))[0]
+        if oracle_selection:
+            human_uids = {int(p['uid']) for p in s['human']}
+            chosen = torch.tensor([i for i, p in enumerate(ordered_pieces(s))
+                                   if int(p['uid']) in human_uids], dtype=torch.long, device=device)
+        else:
+            # Identical copies of one base are interchangeable in the current observation.
+            # Decode a count per base-group from the sum of copy probabilities, then pick
+            # the highest-probability copies inside that group.
+            gids = b['unit_group'][0].tolist()
+            groups = {}
+            for ui, gid in enumerate(gids):
+                if bool(valid[ui]):
+                    groups.setdefault(int(gid), []).append(ui)
+            chosen_list = []
+            for gid, inds in groups.items():
+                expected = sum(float(probs[i].item()) for i in inds)
+                m = int(round(expected))
+                m = max(0, min(len(inds), m))
+                order_g = sorted(inds, key=lambda i: float(probs[i].item()), reverse=True)
+                chosen_list.extend(order_g[:m])
+            chosen_list = sorted(chosen_list, key=lambda i: float(probs[i].item()), reverse=True)
+            cap = int(b['cap'][0].item())
+            chosen = torch.tensor(chosen_list[:cap], dtype=torch.long, device=device)
         cap = int(b['cap'][0].item())
         if len(chosen) > cap:
             order = chosen[torch.argsort(probs[chosen], descending=True)[:cap]]
             chosen = order
-        if len(chosen) == 0 and int(valid.sum().item()) > 0:
-            chosen = torch.argsort(torch.where(valid, probs, torch.zeros_like(probs)),
-                                   descending=True)[:1]
         selected = torch.zeros_like(valid)
         selected[chosen] = True
         _counts, bctx = model.bond_context(b, selected.unsqueeze(0))
@@ -193,7 +212,13 @@ async def main():
     ap.add_argument('--remote-workers', type=int, default=0)
     ap.add_argument('--chunk-size', type=int, default=0)
     ap.add_argument('--epochs', type=int, default=400)
+    ap.add_argument('--eval-only', action='store_true')
     ap.add_argument('--lr', type=float, default=1e-3)
+    ap.add_argument('--bond-weight', type=float, default=0.3)
+    ap.add_argument('--select-weight', type=float, default=1.0)
+    ap.add_argument('--pos-weight', type=float, default=1.0)
+    ap.add_argument('--dir-weight', type=float, default=1.0)
+    ap.add_argument('--init-ckpt', default='')
     ap.add_argument('--d', type=int, default=48)
     ap.add_argument('--layers', type=int, default=2)
     ap.add_argument('--heads', type=int, default=4)
@@ -226,23 +251,31 @@ async def main():
     log(f"ready dims={ready['dims']} train={len(train_states)} eval={len(eval_states)} workers={len(pool.workers)}")
     cfg = ModelCfg(d_model=args.d, n_layers=args.layers, n_heads=args.heads, ffn=args.ffn, dropout=args.dropout)
     model = GlobalLayoutPolicy(ready['dims'], cfg).to(device)
+    if args.init_ckpt:
+        ck = torch.load(args.init_ckpt, map_location='cpu', weights_only=False)
+        model.load_state_dict(ck['state_dict'], strict=False)
+        log(f"loaded weights {args.init_ckpt}")
     n_params = sum(p.numel() for p in model.parameters())
     log(f"params={n_params} device={device}")
     batch = collate_states(train_states, ready['dims'], device)
     tsel, ttile, tdir = pad_targets(make_targets(train_states), device)
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
-    best = None
-    for ep in range(1, args.epochs + 1):
-        model.train(); opt.zero_grad()
-        out = model.forward_bc(batch, tsel, ttile, tdir)
-        loss = out['loss']; loss.backward()
-        gn = torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
-        opt.step()
-        if ep == 1 or ep % 20 == 0 or ep == args.epochs:
-            log(f"epoch {ep:4d}/{args.epochs} loss={loss.item():.4f} sel={out['loss_select'].item():.4f} pos={out['loss_position'].item():.4f} dir={out['loss_direction'].item():.4f} gn={gn:.2f}")
+    if not args.eval_only:
+        for ep in range(1, args.epochs + 1):
+            model.train(); opt.zero_grad()
+            out = model.forward_bc(batch, tsel, ttile, tdir, bond_weight=args.bond_weight,
+                                    select_weight=args.select_weight, pos_weight=args.pos_weight,
+                                    dir_weight=args.dir_weight)
+            loss = out['loss']; loss.backward()
+            gn = torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+            opt.step()
+            if ep == 1 or ep % 20 == 0 or ep == args.epochs:
+                log(f"epoch {ep:4d}/{args.epochs} loss={loss.item():.4f} sel={out['loss_select'].item():.4f} pos={out['loss_position'].item():.4f} dir={out['loss_direction'].item():.4f} bond={out['loss_bond'].item():.4f} gn={gn:.2f}")
     model.eval()
     with torch.no_grad():
-        out = model.forward_bc(batch, tsel, ttile, tdir)
+        out = model.forward_bc(batch, tsel, ttile, tdir, bond_weight=args.bond_weight,
+                                select_weight=args.select_weight, pos_weight=args.pos_weight,
+                                dir_weight=args.dir_weight)
         units = out['units']; tiles = out['tiles']
         sel_logits = model.select_logits(units)
         _c, bctx = model.bond_context(batch, tsel)
@@ -254,10 +287,12 @@ async def main():
         dir_acc = (torch.argmax(dlog, -1)[selmask] == tdir[selmask]).float().mean().item() if selmask.any() else 0
         log(f"teacher sel_acc={sel_acc:.4f} pos_acc={pos_acc:.4f} dir_acc={dir_acc:.4f}")
     layouts, recs = decode_layouts(model, eval_states, ready['dims'], device)
+    oracle_layouts, oracle_recs = decode_layouts(model, eval_states, ready['dims'], device, oracle_selection=True)
     exact = 0
     for s, lay in zip(eval_states, layouts):
         if layout_key(lay) == layout_key(s['human']):
             exact += 1
+    oracle_exact = sum(layout_key(lay) == layout_key(s['human']) for s, lay in zip(eval_states, oracle_layouts))
     log(f"decoded exact_match={exact}/{len(eval_states)} selected_mean={sum(r['selected'] for r in recs)/max(1,len(recs)):.2f} placed_mean={sum(r['placed'] for r in recs)/max(1,len(recs)):.2f}")
     # Exact rollout evaluation against the human layout.
     groups = {s['idx']: [lay] for s, lay in zip(eval_states, layouts)}
@@ -265,13 +300,19 @@ async def main():
     leaks = sum(res[s['idx']][0].get('leaks', 0) for s in eval_states)
     zero = sum(res[s['idx']][0].get('leaks', 0) == 0 for s in eval_states)
     targets = sum(target_layers(res[s['idx']][0]) for s in eval_states)
+    groups_oracle = {s['idx']: [lay] for s, lay in zip(eval_states, oracle_layouts)}
+    res_oracle = await pool.rollout_groups(groups_oracle)
+    oracle_leaks = sum(res_oracle[s['idx']][0].get('leaks', 0) for s in eval_states)
+    oracle_zero = sum(res_oracle[s['idx']][0].get('leaks', 0) == 0 for s in eval_states)
     human = await pool.rollout_groups({s['idx']: [s['human']] for s in eval_states})
     hleaks = sum(human[s['idx']][0].get('leaks', 0) for s in eval_states)
     hzero = sum(human[s['idx']][0].get('leaks', 0) == 0 for s in eval_states)
     log(f"rollout BC leaks={leaks} zero={zero} target={targets} | human leaks={hleaks} zero={hzero}")
+    log(f"oracle-selection exact={oracle_exact}/{len(eval_states)} leaks={oracle_leaks} zero={oracle_zero} | human leaks={hleaks}")
     result = {'config': vars(args), 'params': n_params, 'dims': ready['dims'],
               'teacher': {'sel_acc': sel_acc, 'pos_acc': pos_acc, 'dir_acc': dir_acc},
-              'exact_match': exact, 'eval_n': len(eval_states), 'rollout': {'leaks': leaks, 'zero': zero, 'targetLayers': targets},
+              'exact_match': exact, 'oracle_exact_match': oracle_exact, 'oracle_rollout': {'leaks': oracle_leaks, 'zero': oracle_zero},
+              'eval_n': len(eval_states), 'rollout': {'leaks': leaks, 'zero': zero, 'targetLayers': targets},
               'human_rollout': {'leaks': hleaks, 'zero': hzero},
               'layouts': {str(s['idx']): lay for s, lay in zip(eval_states, layouts)}}
     Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf8')

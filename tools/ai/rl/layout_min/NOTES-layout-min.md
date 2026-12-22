@@ -424,3 +424,15 @@ probe: leaks 0, layerGains {arcane32, preci32, lethania61}, prep {preci6, visi3,
 - GlobalLayoutPolicy（159654含未用旧pointer）全批BC，d48/2层，dropout0，lr1e-3，600epochs：loss 5.1333→0.2723；teacher `sel_acc=0.8591 pos_acc=0.9667 dir_acc=1.0000`。
 - 端到端 greedy：exact_match=24/117，selected_mean=7.89/placed_mean=7.89；rollout BC leaks407、0漏73、target4142；同117状态 human leaks40、0漏102。多地图训练仍主要受选择头（~86%）/teacher-forcing exposure bias限制；位置/方向teacher准确率仍高。
 - 结论：先用现有117状态打磨选择头（bond辅助监督、group选择、teacher-selected/模型selected混合训练），再考虑补录m01/m04/m11/m12或更多seed；暂时不要盲目扩数据。bc_min已修正target_layers统计。
+
+
+## 第二十六轮：重复base分组解码突破（BC接近人类）
+
+- 诊断117状态：115状态含重复base，324重复组里319组特征完全相同；228组目标选1、73组选0、23组选2。per-unit BCE对完全相同副本标1/0是固有歧义；topcap可能把同组两个都选上。
+- 改为group-aware选择解码：按unit_group把每base副本分组，组内期望选择数=round(sum sigmoid prob)，按组内概率选前m个，再按cap裁剪。无需重训。
+- 117状态评估（bc-global-all15-bond.pt）：
+  - 旧topcap: exact16/117, leaks381, zero72
+  - group-aware: exact82/117, leaks41, zero102；oracle选择exact106/117,leaks42,zero102
+  - 同117人类: leaks40,zero102
+  - selection-boost ckpt group-aware: exact81/117,leaks55,zero99 -> 不如bond ckpt。
+- 结论：新三步全局架构容量足够，选择头在group-count语义下已接近/达到人类；下一步从BC checkpoint做联合微调或RL，注意保留group-aware解码和同组约束。
