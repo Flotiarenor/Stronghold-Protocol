@@ -107,9 +107,6 @@ export class BattleStatus {
           for (let k = 0; k < arr.length; k++) {
             const b = arr[k];
             if (!u.alive) break;
-            // No callback and no timer: this buff does nothing in this pass (most buffs are such passive mods).
-            // The snapshot above still gives every buff that does run its exact removal/mutation semantics.
-            if (!b.onTick && b.timeLeft === Infinity) continue;
             if (u.buffs.indexOf(b) < 0) continue;
             if (b.onTick) {
               if (b.interval > 0 && b._firstAt != null) {
@@ -143,11 +140,10 @@ export class BattleStatus {
         }
         // natural HP regeneration
         if (u.alive && u.deployed && !u.bossPool) {
-          const s = u._dirty ? u.s : u._s;
-          const regen = s.hpRegen;
-          if (regen > 0 && u.hp < s.maxHp) {
+          const regen = u.s.hpRegen;
+          if (regen > 0 && u.hp < u.s.maxHp) {
             u._regenAcc = (u._regenAcc ?? 0) + regen * dt;
-            if (u._regenAcc >= 1 || u.hp + u._regenAcc >= s.maxHp) {
+            if (u._regenAcc >= 1 || u.hp + u._regenAcc >= u.s.maxHp) {
               this.heal(u, u, u._regenAcc, { self: true, silent: true, regen: true });
               u._regenAcc = 0;
             }

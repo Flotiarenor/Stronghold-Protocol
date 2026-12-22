@@ -54,9 +54,6 @@ import { PLUGIN_TIMES_MAX } from '../../shared/plugins/limits.js';
 export function effectiveProfile(u) {
   const base = u.profile;
   const sk = u.skill;
-  // attackOverride / targetingOverride both return null while the skill is not active: the profile then is the base
-  // object itself (most units most ticks) — skip both calls.
-  if (!sk || !sk.active) return base;
   const ov = sk ? sk.attackOverride() : null;
   const tg = sk ? sk.targetingOverride() : null;
   if (!ov && !tg) return base;
@@ -189,9 +186,6 @@ export function updateAlly(b, u, dt) {
   if (!u.canAct || !u.profile) { cutSwing(u); return; }
   // a rangeExtend change (buff added / expired) rebuilds the range — also for units that never attack (auras)
   if (b.rangeChanged(u)) b._refreshRange(u);
-  // Cooling down with no swing under way: the checks below only end in `return` (or cutSwing on a swing that is not
-  // there), so the profile clone + flag reads are pure waste. Idle ready units (atkCd === 0) still run them.
-  if (u.atkCd > 0 && !u.swing) return;
   const sk = u.skill;
   let prof = effectiveProfile(u);
   // no attack now — nor the rest of a swing under way (cutSwing). A skill's cast clip (SkillSpec `cast`, skills.js
