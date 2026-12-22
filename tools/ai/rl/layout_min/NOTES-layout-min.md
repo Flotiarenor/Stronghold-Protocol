@@ -436,3 +436,11 @@ probe: leaks 0, layerGains {arcane32, preci32, lethania61}, prep {preci6, visi3,
   - 同117人类: leaks40,zero102
   - selection-boost ckpt group-aware: exact81/117,leaks55,zero99 -> 不如bond ckpt。
 - 结论：新三步全局架构容量足够，选择头在group-count语义下已接近/达到人类；下一步从BC checkpoint做联合微调或RL，注意保留group-aware解码和同组约束。
+
+
+## 第二十七轮：选择头专项（冻结编码器/位置/方向）
+
+- 新增 `group_count_head`（输入base组平均embedding，输出组内选0..3）与 `sel_bc.py`；冻结编码器、位置、方向，只训练group-count head。
+- 按seed留出：val_seeds=1011(m10),1012(m02),1025(m05),1035(m09),1036(m06),1041(m03)，val54状态；train63状态。5000 epochs，train loss0.0001，val group-count acc最高**0.9537** / MAE0.046（200epoch后基本平台）。最佳权重 sel-group-bc.pt。
+- 留出54状态端到端（用group_count_head预测计数 + 已有位置/方向/Hungarian）：teacher sel_acc~0.8832, pos_acc0.9674, dir_acc1.0；decoded exact27/54, selected_mean7.72；rollout leaks89、0漏42；oracle-selection leaks18、0漏48；同54人类 leaks18、0漏48。说明选择头组级泛化尚可，但~5%组计数错误会被漏怪放大；现有数据/特征下继续epoch已平台，需要更多人类选人数据（新seed/map）或更强selection特征/模型。
+- 全链路RL smoke结果不佳（group-count采样后 rollout leaks ~4.3k/936，BC确定性仅~0.35/状态），已停止；暂不后训练位置/方向。

@@ -125,7 +125,7 @@ def hungarian_max(score):
 
 
 @torch.no_grad()
-def decode_layouts(model, states, dims, device, oracle_selection=False):
+def decode_layouts(model, states, dims, device, oracle_selection=False, use_group_head=False):
     """Greedy global decode: threshold select -> Hungarian tiles -> argmax dirs."""
     model.eval()
     layouts = []
@@ -150,10 +150,17 @@ def decode_layouts(model, states, dims, device, oracle_selection=False):
             for ui, gid in enumerate(gids):
                 if bool(valid[ui]):
                     groups.setdefault(int(gid), []).append(ui)
+            predicted_counts = None
+            if use_group_head:
+                gc_logits, _gsizes = model.group_count_logits(b, units)
+                predicted_counts = torch.argmax(gc_logits[0], dim=-1).tolist()
             chosen_list = []
             for gid, inds in groups.items():
-                expected = sum(float(probs[i].item()) for i in inds)
-                m = int(round(expected))
+                if predicted_counts is not None and 0 <= int(gid) - 1 < len(predicted_counts):
+                    m = int(predicted_counts[int(gid) - 1])
+                else:
+                    expected = sum(float(probs[i].item()) for i in inds)
+                    m = int(round(expected))
                 m = max(0, min(len(inds), m))
                 order_g = sorted(inds, key=lambda i: float(probs[i].item()), reverse=True)
                 chosen_list.extend(order_g[:m])
@@ -213,6 +220,7 @@ async def main():
     ap.add_argument('--chunk-size', type=int, default=0)
     ap.add_argument('--epochs', type=int, default=400)
     ap.add_argument('--eval-only', action='store_true')
+    ap.add_argument('--use-group-head', action='store_true')
     ap.add_argument('--lr', type=float, default=1e-3)
     ap.add_argument('--bond-weight', type=float, default=0.3)
     ap.add_argument('--select-weight', type=float, default=1.0)
@@ -286,7 +294,7 @@ async def main():
         pos_acc = (torch.argmax(pos.masked_fill(~batch['legal_mask'], -1e9), -1)[selmask] == ttile[selmask]).float().mean().item() if selmask.any() else 0
         dir_acc = (torch.argmax(dlog, -1)[selmask] == tdir[selmask]).float().mean().item() if selmask.any() else 0
         log(f"teacher sel_acc={sel_acc:.4f} pos_acc={pos_acc:.4f} dir_acc={dir_acc:.4f}")
-    layouts, recs = decode_layouts(model, eval_states, ready['dims'], device)
+    layouts, recs = decode_layouts(model, eval_states, ready['dims'], device, use_group_head=args.use_group_head)
     oracle_layouts, oracle_recs = decode_layouts(model, eval_states, ready['dims'], device, oracle_selection=True)
     exact = 0
     for s, lay in zip(eval_states, layouts):

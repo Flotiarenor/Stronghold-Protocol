@@ -30,6 +30,8 @@ class GlobalLayoutPolicy(MinLayoutPolicy):
         self.pos_tile = nn.Linear(d, d)
         self.dir_head = nn.Sequential(nn.Linear(3 * d, d), nn.GELU(), nn.Linear(d, N_DIRS))
         self.bond_pred_head = nn.Sequential(nn.Linear(d, d), nn.GELU(), nn.Linear(d, 4 * 7))
+        # Group/base-level selection count: classes 0..MAX_GROUP_COUNT.
+        self.group_count_head = nn.Sequential(nn.Linear(d, d), nn.GELU(), nn.Linear(d, 4))
         # This branch is used from scratch for BC, unlike the old zero-init warm-start branch.
         nn.init.normal_(self.bond_proj.weight, std=0.02)
         nn.init.zeros_(self.bond_proj.bias)
@@ -66,6 +68,23 @@ class GlobalLayoutPolicy(MinLayoutPolicy):
 
     def select_logits(self, units: torch.Tensor) -> torch.Tensor:
         return self.select_head(units).squeeze(-1)  # [B,N]
+
+    def group_embeddings(self, batch: dict, units: torch.Tensor):
+        gid = batch['unit_group']
+        maxg = int(gid.max().item()) if gid.numel() else 0
+        if maxg <= 0:
+            return units.new_zeros((units.size(0), 0, units.size(-1))), units.new_zeros((units.size(0), 0))
+        gm = F.one_hot(gid, maxg + 1).float()[:, :, 1:]  # [B,N,G]
+        sizes = gm.sum(dim=1)                             # [B,G]
+        emb = (units.unsqueeze(2) * gm.unsqueeze(-1)).sum(dim=1) / sizes.unsqueeze(-1).clamp(min=1.0)
+        return emb, sizes
+
+    def group_count_logits(self, batch: dict, units: torch.Tensor):
+        emb, sizes = self.group_embeddings(batch, units)
+        logits = self.group_count_head(emb)               # [B,G,4]
+        counts = torch.arange(logits.size(-1), device=logits.device).view(1, 1, -1)
+        logits = logits.masked_fill(counts > sizes.unsqueeze(-1), -1e9)
+        return logits, sizes
 
     def position_logits(self, units: torch.Tensor, tiles: torch.Tensor, bond_ctx: torch.Tensor) -> torch.Tensor:
         q = self.pos_unit(units) + bond_ctx.unsqueeze(1)
