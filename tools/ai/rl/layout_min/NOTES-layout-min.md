@@ -416,3 +416,11 @@ probe: leaks 0, layerGains {arcane32, preci32, lethania61}, prep {preci6, visi3,
 - 旧配置已提交：ba9c6373。新BC模型参数159654（含继承但暂未使用的旧pointer模块；后续可清理）。
 - m06 45状态，d48/2层，dropout0，lr1e-3，400 epochs（全批45状态，无RL）：loss 5.0956→0.2476；teacher `sel_acc=0.8552 pos_acc=0.9750 dir_acc=1.0000`。
 - 端到端 greedy：decoded exact_match=4/45，selected_mean=7.31/placed_mean=7.31；BC rollout leaks331、0漏19；人类同45 leaks15、0漏40。结论：给定teacher选择时位置/方向可学；当前主要问题是选择头（85.5%）和teacher-forcing选择误差传播/exposure bias，不是位置/方向容量。下一步加强选择头（更长训练/盟约辅助目标/group选择）并做oracle-selection诊断消融。远程worker协议/serve_min未改，A端仍兼容，无需重启。
+
+
+## 第二十五轮：多地图BC大训练（117 available states）
+
+- 请求15 seeds×R5-R13，实际仅117状态存在（18个seed/round录制缺失）；覆盖m02/m03/m05/m06/m09/m10。
+- GlobalLayoutPolicy（159654含未用旧pointer）全批BC，d48/2层，dropout0，lr1e-3，600epochs：loss 5.1333→0.2723；teacher `sel_acc=0.8591 pos_acc=0.9667 dir_acc=1.0000`。
+- 端到端 greedy：exact_match=24/117，selected_mean=7.89/placed_mean=7.89；rollout BC leaks407、0漏73、target4142；同117状态 human leaks40、0漏102。多地图训练仍主要受选择头（~86%）/teacher-forcing exposure bias限制；位置/方向teacher准确率仍高。
+- 结论：先用现有117状态打磨选择头（bond辅助监督、group选择、teacher-selected/模型selected混合训练），再考虑补录m01/m04/m11/m12或更多seed；暂时不要盲目扩数据。bc_min已修正target_layers统计。

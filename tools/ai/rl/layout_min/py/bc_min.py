@@ -24,6 +24,7 @@ import torch.nn.functional as F
 from min_env import MinPool
 from min_model import ModelCfg, collate_states, ordered_pieces, DIRS, TILES, N_TILES, N_DIRS
 from global_model import GlobalLayoutPolicy
+from min_rl import target_layers
 
 ROOT = Path(__file__).resolve().parents[5]
 
@@ -263,7 +264,7 @@ async def main():
     res = await pool.rollout_groups(groups)
     leaks = sum(res[s['idx']][0].get('leaks', 0) for s in eval_states)
     zero = sum(res[s['idx']][0].get('leaks', 0) == 0 for s in eval_states)
-    targets = sum(float(res[s['idx']][0].get('targetLayers') or 0) for s in eval_states)
+    targets = sum(target_layers(res[s['idx']][0]) for s in eval_states)
     human = await pool.rollout_groups({s['idx']: [s['human']] for s in eval_states})
     hleaks = sum(human[s['idx']][0].get('leaks', 0) for s in eval_states)
     hzero = sum(human[s['idx']][0].get('leaks', 0) == 0 for s in eval_states)
