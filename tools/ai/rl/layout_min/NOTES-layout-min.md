@@ -408,3 +408,11 @@ probe: leaks 0, layerGains {arcane32, preci32, lethania61}, prep {preci6, visi3,
   - B本地32: wall103.54s avg9.76s/iter
   - B本地36: wall103.14s avg9.69s/iter
 - 结论：协同配置最优仍是 **B本地24 + A remote16 + chunk2**；本地36在纯本地最佳，但在协同下没有优势。A不需要加workers。后续训练/架构实验使用该配置。
+
+
+## 第二十四轮：三步全局BC原型首轮（选人/位置/方向三头）
+
+- 新文件 `py/global_model.py`（继承旧编码器，新增 `select_head`/`pos_unit,pos_tile`/`dir_head`，集合级bond_context、Hungarian唯一位置解码）与 `py/bc_min.py`（人类布局teacher forcing、BC训练/评估；无放置顺序）。
+- 旧配置已提交：ba9c6373。新BC模型参数159654（含继承但暂未使用的旧pointer模块；后续可清理）。
+- m06 45状态，d48/2层，dropout0，lr1e-3，400 epochs（全批45状态，无RL）：loss 5.0956→0.2476；teacher `sel_acc=0.8552 pos_acc=0.9750 dir_acc=1.0000`。
+- 端到端 greedy：decoded exact_match=4/45，selected_mean=7.31/placed_mean=7.31；BC rollout leaks331、0漏19；人类同45 leaks15、0漏40。结论：给定teacher选择时位置/方向可学；当前主要问题是选择头（85.5%）和teacher-forcing选择误差传播/exposure bias，不是位置/方向容量。下一步加强选择头（更长训练/盟约辅助目标/group选择）并做oracle-selection诊断消融。远程worker协议/serve_min未改，A端仍兼容，无需重启。
