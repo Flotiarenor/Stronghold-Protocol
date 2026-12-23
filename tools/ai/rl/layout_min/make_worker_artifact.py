@@ -31,7 +31,9 @@ def main():
     clear_data = ROOT / 'tools/ai/rl/out/heuristic-clear/cleared-states-r5-r13.jsonl'
     if clear_data.exists():
         files.append(clear_data)
-    for f in ['tools/ai/rl/rl-layout-env.mjs', 'package.json']:
+    for f in ['tools/ai/rl/rl-layout-env.mjs', 'package.json',
+              'tools/ai/rl/bot-unit-score.mjs', 'tools/ai/rl/unit-score-v0.mjs',
+              'tools/ai/rl/obs.mjs', 'tools/ai/rl/out/unit-score-integration/model.json']:
         files.append(ROOT / f)
     suffix = ''
     if '--suffix' in sys.argv:
