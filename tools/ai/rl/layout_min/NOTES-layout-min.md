@@ -458,3 +458,10 @@ probe: leaks 0, layerGains {arcane32, preci32, lethania61}, prep {preci6, visi3,
 - 修复 `MinPool.start`：`remote_tcp`不再被误归入local workers；远端TCP init等待从60s降到12s并重试2次；失败的remote workers自动剔除，保留本地workers，不再阻塞训练启动。已用死端口测试：local1照常常启动。
 - 修正 `rl_global.py` group-count采样：直接使用训练好的 `group_count_head` 的组计数 logits 采样，而不是逐副本logit近似；eval用group-aware解码。从sel-group-bc-all117初始化跑纯本地全链路微调，iter1 leaks972/936 vs旧采样4300+；10iter eval leaks57/zero101（BC全量基线42/102），训练仍在继续。
 - 新增 `make_worker_artifact.py`：按git commit生成 `stronghold-worker-<short>.zip` 与 `worker-manifest.json`（commit、dirty、sha256、bytes、包含目录）。因`browser-recorder`是忽略的118MB运行数据，不在git archive中，所以manifest同时记录zip哈希；生成时工作树dirty=true，需提交后重生成。
+
+
+## 第三十轮：修正采样器后的20iter全链路RL（未超过BC）
+
+- 从sel-group-bc-all117.pt初始化，group_count_head采样，K8，117状态，纯本地24workers，20iter，REINFORCE+BC anchor0.5，完整reward，save-every5/eval-every10。wall533.3s；20iter结束。
+- iter10 eval leaks57/0漏101；iter20 eval leaks59/0漏101；训练rollout平均每iter漏约1.0/rollout（936条）。BC全量确定性基线leaks42/0漏102；RL未超过BC，仍以BC/selection head权重为最佳。
+- A端B-011后暂无新reply；通信改进（git artifact manifest、MinPool超时降级）已完成。
