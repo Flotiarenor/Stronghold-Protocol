@@ -84,6 +84,11 @@ async def main():
         for i, (e, s, t) in enumerate(zip(embs, sizes, tgts)):
             k = e.size(0); emb[i, :k] = e; sz[i, :k] = s; tg[i, :k] = t; msk[i, :k] = True
         return emb, sz, tg, msk
+    if not val_emb:
+        # All-available-data run: there is no held-out seed.  Reuse the train pack
+        # for monitoring only and clearly label it as an in-sample metric.
+        val_emb = train_emb; val_sizes = train_sizes; val_targets = train_targets
+        log('no val seeds -> validation metrics are in-sample')
     te, ts, tt, tm = pack(train_emb, train_sizes, train_targets)
     ve, vs, vt, vm = pack(val_emb, val_sizes, val_targets)
     log(f"states train={len(train_emb)} val={len(val_emb)} val_seeds={sorted(val_seeds)} groups={te.size(1)} params_group_head={sum(p.numel() for p in model.group_count_head.parameters())}")

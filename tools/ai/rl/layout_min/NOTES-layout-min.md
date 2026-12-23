@@ -444,3 +444,10 @@ probe: leaks 0, layerGains {arcane32, preci32, lethania61}, prep {preci6, visi3,
 - 按seed留出：val_seeds=1011(m10),1012(m02),1025(m05),1035(m09),1036(m06),1041(m03)，val54状态；train63状态。5000 epochs，train loss0.0001，val group-count acc最高**0.9537** / MAE0.046（200epoch后基本平台）。最佳权重 sel-group-bc.pt。
 - 留出54状态端到端（用group_count_head预测计数 + 已有位置/方向/Hungarian）：teacher sel_acc~0.8832, pos_acc0.9674, dir_acc1.0；decoded exact27/54, selected_mean7.72；rollout leaks89、0漏42；oracle-selection leaks18、0漏48；同54人类 leaks18、0漏48。说明选择头组级泛化尚可，但~5%组计数错误会被漏怪放大；现有数据/特征下继续epoch已平台，需要更多人类选人数据（新seed/map）或更强selection特征/模型。
 - 全链路RL smoke结果不佳（group-count采样后 rollout leaks ~4.3k/936，BC确定性仅~0.35/状态），已停止；暂不后训练位置/方向。
+
+
+## 第二十八轮：全部现有117状态一起训练（无holdout）
+
+- `sel_bc.py` 支持 val-seeds 为空时复用train做监控（in-sample）；冻结编码器/位置/方向，仅训练group_count_head 5000epochs。全117状态 group-count in-sample acc=1.0000, MAE0（约800epoch到100%）；证明该小头能记住全部现有选人数量。
+- 使用 sel-group-bc-all117.pt + group_count_head 解码全117：exact83/117，leaks42、zero102、target4629；同117人类 leaks40、zero102；oracle-selection leaks42、zero102、exact106/117。说明全现有数据下选人+位置+方向已近人类；但这是in-sample，上一轮按seed留出54状态group-count acc95.37且端到端leaks89，泛化仍有差距。
+- 当前数据仅15 seeds/117 states/6 maps（m02,m03,m05,m06,m09,m10）；缺m01,m04,m11,m12。下一步真正要提升泛化应补录这些地图/新seed，而不是继续在同一117状态上加epoch。A远端worker仍在线但本训练本地完成。
