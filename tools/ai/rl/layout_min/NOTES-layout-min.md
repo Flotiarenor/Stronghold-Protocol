@@ -465,3 +465,11 @@ probe: leaks 0, layerGains {arcane32, preci32, lethania61}, prep {preci6, visi3,
 - 从sel-group-bc-all117.pt初始化，group_count_head采样，K8，117状态，纯本地24workers，20iter，REINFORCE+BC anchor0.5，完整reward，save-every5/eval-every10。wall533.3s；20iter结束。
 - iter10 eval leaks57/0漏101；iter20 eval leaks59/0漏101；训练rollout平均每iter漏约1.0/rollout（936条）。BC全量确定性基线leaks42/0漏102；RL未超过BC，仍以BC/selection head权重为最佳。
 - A端B-011后暂无新reply；通信改进（git artifact manifest、MinPool超时降级）已完成。
+
+
+## 第三十一轮：反向broker/outbound daemon传输
+
+- 新增 `py/reverse_broker.py`（B：对外47852接受A主动连接；本地9322供现有MinPool remote_tcp使用；FIFO配对后raw pipe）和 `py/reverse_worker_daemon.py`（A：主动连B47852、握手reverse_worker、连接本地remote_pool_server 9321、双向pipe；自动重连；SetThreadExecutionState防睡眠）。
+- 修复pipe取消CancelledError导致daemon退出的bug；B本机端到端测试通过：local remote_pool_server9321←daemon→broker47852←MinPool remote_tcp127.0.0.1:9322，加载state0成功，连接关闭后daemon保持运行。
+- 尚需B端管理员开47852入站给A .25；A使用新worker包中的daemon脚本，remote_pool_server继续监听本地9321；B训练器改用 --remote-tcp 127.0.0.1:9322 --remote-workers16 --chunk-size2。
+- 双向通知已验证：A watcher收到B-014自动唤醒并回复A-014，B watcher同理自动唤醒。
