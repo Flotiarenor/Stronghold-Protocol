@@ -29,14 +29,19 @@ class Worker:
     async def start(self, seeds, rounds):
         if self.remote_tcp:
             host, port = self.remote_tcp.rsplit(':', 1)
-            self._stream_reader, self.writer = await asyncio.open_connection(host, int(port))
+            # state/rollout responses are single JSONL lines much larger than asyncio's
+            # 64 KiB default StreamReader limit (a 6-8-state worker is already >64 KiB).
+            self._stream_reader, self.writer = await asyncio.open_connection(
+                host, int(port), limit=64 * 1024 * 1024)
             init = {'op': 'init', 'only': ','.join(str(i) for i in self.state_idxs), 'seeds': seeds, 'rounds': rounds}
             self.writer.write((json.dumps(init, separators=(',', ':')) + '\n').encode())
             await self.writer.drain()
             try:
                 # A sleeping/disconnected laptop can accept a TCP connection without
                 # ever answering init; do not hold a whole training start for a minute.
-                line = await asyncio.wait_for(self._stream_reader.readline(), timeout=12)
+                # 117-state workers can take ~30s on a busy laptop to load; allow ample time
+                # before declaring the remote dead.
+                line = await asyncio.wait_for(self._stream_reader.readline(), timeout=90)
             except Exception:
                 line = b''
             if not line:
@@ -77,26 +82,33 @@ class Worker:
                 self.stderr_tail = self.stderr_tail[-20:]
 
     async def _read_loop(self):
-        while True:
-            line = await self._stream_reader.readline()
-            if not line:
-                rc = None
-                if self.proc is not None:
-                    try:
-                        rc = await asyncio.wait_for(self.proc.wait(), timeout=1.0)
-                    except Exception:
-                        rc = self.proc.returncode
-                tail = b''.join(self.stderr_tail).decode(errors='replace')
-                message = f'worker {self.wid} exited (rc={rc})' + (f': {tail[-2000:]}' if tail else '')
-                for fut in self.pending.values():
-                    if not fut.done():
-                        fut.set_exception(RuntimeError(message))
-                self.pending.clear()
-                return
-            msg = json.loads(line.decode())
-            fut = self.pending.pop(msg.get('id'), None)
-            if fut is not None and not fut.done():
-                fut.set_result(msg)
+        try:
+            while True:
+                line = await self._stream_reader.readline()
+                if not line:
+                    rc = None
+                    if self.proc is not None:
+                        try:
+                            rc = await asyncio.wait_for(self.proc.wait(), timeout=1.0)
+                        except Exception:
+                            rc = self.proc.returncode
+                    tail = b''.join(self.stderr_tail).decode(errors='replace')
+                    message = f'worker {self.wid} exited (rc={rc})' + (f': {tail[-2000:]}' if tail else '')
+                    for fut in self.pending.values():
+                        if not fut.done():
+                            fut.set_exception(RuntimeError(message))
+                    self.pending.clear()
+                    return
+                msg = json.loads(line.decode())
+                fut = self.pending.pop(msg.get('id'), None)
+                if fut is not None and not fut.done():
+                    fut.set_result(msg)
+        except BaseException as e:
+            message = f'worker {self.wid} read loop failed: {type(e).__name__}: {e}'
+            for fut in self.pending.values():
+                if not fut.done():
+                    fut.set_exception(RuntimeError(message))
+            self.pending.clear()
 
     async def request(self, payload):
         rid = self.next_id
@@ -116,7 +128,7 @@ class Worker:
         if self.writer is not None:
             try:
                 self.writer.close()
-                await self.writer.wait_closed()
+                await asyncio.wait_for(self.writer.wait_closed(), timeout=1.0)
             except Exception:
                 pass
             self.writer = None

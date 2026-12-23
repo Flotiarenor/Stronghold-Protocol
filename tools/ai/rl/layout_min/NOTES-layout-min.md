@@ -473,3 +473,11 @@ probe: leaks 0, layerGains {arcane32, preci32, lethania61}, prep {preci6, visi3,
 - 修复pipe取消CancelledError导致daemon退出的bug；B本机端到端测试通过：local remote_pool_server9321←daemon→broker47852←MinPool remote_tcp127.0.0.1:9322，加载state0成功，连接关闭后daemon保持运行。
 - 尚需B端管理员开47852入站给A .25；A使用新worker包中的daemon脚本，remote_pool_server继续监听本地9321；B训练器改用 --remote-tcp 127.0.0.1:9322 --remote-workers16 --chunk-size2。
 - 双向通知已验证：A watcher收到B-014自动唤醒并回复A-014，B watcher同理自动唤醒。
+
+
+## 第三十二轮：remote16 all117卡states根因修复
+
+- 根因：min_env.py remote_tcp 使用asyncio.open_connection默认StreamReader limit=64KiB；A每个remote worker的states响应单行(6-8状态)超过64KiB，_read_loop抛LimitOverrunError后pending futures无人resolve，表现为ready后states()永久挂起/日志0。小状态(2/4/16)和本地worker(64MB limit)正常，所以之前误判A/超时。
+- 修复：remote open_connection limit=64*1024*1024；_read_loop包裹异常并给pending设置RuntimeError。
+- 验证：MinPool(workers=0,remote_tcp=127.0.0.1:9322,remote_workers=16) all117：READY 12.79s、STATES 117 at12.89s；A端remote_pool_server PID33500/new daemon不变。
+- 另：按state owners其实是1 local+1 remote（各shard每state一个），K8/chunk2时4 chunks可被local/remote初始各拿；eval单layout只发ws[0] local。子代理已通知下一段切remote16。
