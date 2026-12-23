@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { CLEAR_VERSION_ID, evaluateLayoutOnState } from './clear_replay.mjs';
+import { CLEAR_VERSION_ID, ClearReplayCache, evaluateLayoutOnState } from './clear_replay.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -25,6 +25,8 @@ if (!opt.serve) { console.error('use --serve'); process.exit(2); }
 const DATASETS = {
   'heuristic-clear-abyss': path.resolve(HERE, '../out/heuristic-clear/cleared-states-r5-r13.jsonl'),
   'heuristic-clear-normal': path.resolve(HERE, '../out/heuristic-clear/normal/cleared-states-r5-r13.jsonl'),
+  'heuristic-granted': path.resolve(HERE, '../out/heuristic-clear-granted/cleared-states-r5-r13.jsonl'),
+  'heuristic-clear-granted': path.resolve(HERE, '../out/heuristic-clear-granted/cleared-states-r5-r13.jsonl'),
 };
 const dataset = typeof opt.dataset === 'string' ? opt.dataset : 'heuristic-clear-abyss';
 const statesPath = typeof opt.states === 'string' ? path.resolve(process.cwd(), opt.states) : DATASETS[dataset];
@@ -40,7 +42,8 @@ const trimmed = [];
 const KEEP = ['idx', 'seed', 'round', 'version', 'cap', 'stage', 'stageId', 'bossId', 'config', 'difficulty', 'modeId', 'band', 'bandId',
   'strategy', 'strategyId', 'arm', 'focus', 'source', 'usage', 'notForBC', 'state_ref', 'sampledAt', 'sampledBeforeBattle', 'sampledPhase',
   'pieces', 'tiles', 'bonds', 'enemies', 'global', 'enemyCounts', 'dims', 'fixedLayerSnapshot',
-  'heuristicLayout', 'heuristicSelected', 'roundResult', 'quality', 'outcome'];
+  'heuristicLayout', 'heuristicSelected', 'roundResult', 'quality', 'outcome',
+  'variant', 'variantKey', 'variantSpec', 'grantTiming'];
 for (const s of all) {
   if (onlySet && !onlySet.has(Number(s.idx))) continue;
   const o = {};
@@ -49,7 +52,14 @@ for (const s of all) {
 }
 const byIdx = new Map(trimmed.map((s) => [Number(s.idx), s]));
 const dims = trimmed[0]?.dims || null;
-process.stdout.write(JSON.stringify({ ready: true, n: trimmed.length, version: CLEAR_VERSION_ID, dims, dataset, difficulty: trimmed[0]?.difficulty || null, loadMs: Date.now() - t0 }) + '\n');
+// One prefix cache per worker process: a state's full replay to its target round is built once and its paused
+// Match/PlayerState snapshot is restored before every layout, so a {state, layouts:[...]} batch and later requests
+// for the same state only run the target round per layout. Bounded LRU; any anomaly falls back to the full replay.
+const cache = new ClearReplayCache({
+  maxStates: opt['cache-states'] != null ? Number(opt['cache-states']) : undefined,
+  maxLayouts: opt['cache-layouts'] != null ? Number(opt['cache-layouts']) : undefined,
+});
+process.stdout.write(JSON.stringify({ ready: true, n: trimmed.length, version: CLEAR_VERSION_ID, dims, dataset, difficulty: trimmed[0]?.difficulty || null, loadMs: Date.now() - t0, cacheStates: cache.maxStates, cacheLayouts: cache.maxLayouts }) + '\n');
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 rl.on('line', (line) => {
@@ -68,11 +78,11 @@ rl.on('line', (line) => {
     if (!st) throw new Error(`no clear state ${req.state}`);
     const layouts = Array.isArray(req.layouts) ? req.layouts : [req.layout];
     const results = layouts.map((layout) => {
-      try { return evaluateLayoutOnState(st, layout || []); }
+      try { return evaluateLayoutOnState(st, layout || [], cache); }
       catch (e) { return { error: String(e && e.stack || e), ok: false, leaks: null, finished: false, state_ref: st.state_ref, seed: st.seed, round: st.round }; }
     });
     process.stdout.write(JSON.stringify({ id: req.id, results }) + '\n');
   } catch (e) {
     process.stdout.write(JSON.stringify({ id: req.id, error: String(e && e.stack || e) }) + '\n');
   }
-}).on('close', () => process.exit(0));
+}).on('close', () => { try { cache.dispose(); } catch { /* ignore */ } process.exit(0); });
