@@ -34,10 +34,16 @@ class Worker:
             self.writer.write((json.dumps(init, separators=(',', ':')) + '\n').encode())
             await self.writer.drain()
             try:
-                line = await asyncio.wait_for(self._stream_reader.readline(), timeout=60)
+                # A sleeping/disconnected laptop can accept a TCP connection without
+                # ever answering init; do not hold a whole training start for a minute.
+                line = await asyncio.wait_for(self._stream_reader.readline(), timeout=12)
             except Exception:
                 line = b''
             if not line:
+                try:
+                    self.writer.close()
+                except Exception:
+                    pass
                 raise RuntimeError(f'worker {self.wid}: remote TCP worker died during startup')
             self.ready = json.loads(line.decode())
             self.reader = asyncio.create_task(self._read_loop())
@@ -159,16 +165,17 @@ class MinPool:
         for w in self.workers:
             for si in w.state_idxs:
                 self.owners.setdefault(si, []).append(w)
-        local_ws = [w for w in self.workers if not w.remote_host]
+        local_ws = [w for w in self.workers if not w.remote_host and not w.remote_tcp]
         remote_ws = [w for w in self.workers if w.remote_host or w.remote_tcp]
         try:
             await asyncio.gather(*(w.start(seeds, rounds) for w in local_ws))
             # SSH needs small batches (sshd MaxStartups); plain LAN TCP can start concurrently.
             batch_size = 4 if any(w.remote_host for w in remote_ws) else max(1, len(remote_ws))
+            failed = []
             for i in range(0, len(remote_ws), batch_size):
                 batch = remote_ws[i:i + batch_size]
                 async def start_retry(w):
-                    for attempt in range(3):
+                    for attempt in range(2):
                         try:
                             await w.start(seeds, rounds)
                             return
@@ -178,15 +185,32 @@ class MinPool:
                                     w.proc.kill()
                             except Exception:
                                 pass
-                            if attempt == 2:
+                            if attempt == 1:
                                 raise
                             await asyncio.sleep(0.75 * (attempt + 1))
-                await asyncio.gather(*(start_retry(w) for w in batch))
+                results = await asyncio.gather(*(start_retry(w) for w in batch), return_exceptions=True)
+                for w, result in zip(batch, results):
+                    if isinstance(result, Exception):
+                        failed.append(w)
+                        try:
+                            await w.close()
+                        except Exception:
+                            pass
                 if i + batch_size < len(remote_ws):
                     await asyncio.sleep(0.25)
+            if failed:
+                self.workers = [w for w in self.workers if w not in failed]
+                self.owners = {}
+                for w in self.workers:
+                    for si in w.state_idxs:
+                        self.owners.setdefault(si, []).append(w)
+                if not local_ws:
+                    raise RuntimeError(f'all remote workers failed to start ({len(failed)})')
         except Exception:
             await self.close()
             raise
+        if not self.workers:
+            raise RuntimeError('no workers available')
         self.ready = self.workers[0].ready
         return self.ready
 

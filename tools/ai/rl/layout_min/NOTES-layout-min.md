@@ -451,3 +451,10 @@ probe: leaks 0, layerGains {arcane32, preci32, lethania61}, prep {preci6, visi3,
 - `sel_bc.py` 支持 val-seeds 为空时复用train做监控（in-sample）；冻结编码器/位置/方向，仅训练group_count_head 5000epochs。全117状态 group-count in-sample acc=1.0000, MAE0（约800epoch到100%）；证明该小头能记住全部现有选人数量。
 - 使用 sel-group-bc-all117.pt + group_count_head 解码全117：exact83/117，leaks42、zero102、target4629；同117人类 leaks40、zero102；oracle-selection leaks42、zero102、exact106/117。说明全现有数据下选人+位置+方向已近人类；但这是in-sample，上一轮按seed留出54状态group-count acc95.37且端到端leaks89，泛化仍有差距。
 - 当前数据仅15 seeds/117 states/6 maps（m02,m03,m05,m06,m09,m10）；缺m01,m04,m11,m12。下一步真正要提升泛化应补录这些地图/新seed，而不是继续在同一117状态上加epoch。A远端worker仍在线但本训练本地完成。
+
+
+## 第二十九轮：通信健壮性与git版本化worker工件
+
+- 修复 `MinPool.start`：`remote_tcp`不再被误归入local workers；远端TCP init等待从60s降到12s并重试2次；失败的remote workers自动剔除，保留本地workers，不再阻塞训练启动。已用死端口测试：local1照常常启动。
+- 修正 `rl_global.py` group-count采样：直接使用训练好的 `group_count_head` 的组计数 logits 采样，而不是逐副本logit近似；eval用group-aware解码。从sel-group-bc-all117初始化跑纯本地全链路微调，iter1 leaks972/936 vs旧采样4300+；10iter eval leaks57/zero101（BC全量基线42/102），训练仍在继续。
+- 新增 `make_worker_artifact.py`：按git commit生成 `stronghold-worker-<short>.zip` 与 `worker-manifest.json`（commit、dirty、sha256、bytes、包含目录）。因`browser-recorder`是忽略的118MB运行数据，不在git archive中，所以manifest同时记录zip哈希；生成时工作树dirty=true，需提交后重生成。
