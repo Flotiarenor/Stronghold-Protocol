@@ -37,6 +37,7 @@ import { Match as InnerMatch } from '../../../server/match/Match.js';
 import { PHASE } from '../../../shared/constants.js';
 import { PacedScheduler } from './lab/clock.mjs';
 import { snapshotState, canonicalView, stableStringify } from './lab/digest.mjs';
+import { applyModelLayout } from './layout_min/clear_replay.mjs';
 import { SessionRuntime, FACADE_GETTERS, installFacade } from './lab/session.mjs';
 import { skipAvailability, skipNormalBattle } from './lab/battle.mjs';
 import { publicAiLab } from './lab/control.mjs';
@@ -193,6 +194,30 @@ export class Match {
       // Only the 莱塔尼亚线 (focus = lethaniaShip): the old non-莱塔尼亚 queue file was recorded with the bot's own
       // 自选 roster — gating keeps that file replayable as recorded (its entries carry no focus → heuristic line).
       if (focus === AI_FOCUS_DEFAULT) forceEmptyDiyBring(inner, this._pid);
+      // Optional operator grants for synthetic heuristic-granted states. They are
+      // applied at the same round nodes as the generator (T3 R6 / T4 R9 / T5 R11).
+      const grantTargets = Array.isArray(entry.grants) ? entry.grants : [];
+      const processedGrants = new Set();
+      const grantLog = [];
+      const gd = ps.gd || inner.gd;
+      const existingOwned = (chessId) => {
+        try { for (const q of ps.allChess?.() || []) if (gd.baseIdOf(q.id) === gd.baseIdOf(chessId)) return q; } catch { /* ignore */ }
+        return null;
+      };
+      function applyGrants() {
+        if (!grantTargets.length || inner.phase !== PHASE.PREP) return;
+        for (const target of grantTargets) {
+          const nodeRound = target.tier === 3 ? 6 : target.tier === 4 ? 9 : target.tier === 5 ? 11 : null;
+          if (nodeRound == null || inner.round < nodeRound) continue;
+          const key = `${target.tier}|${target.chessId}`;
+          if (processedGrants.has(key)) continue;
+          processedGrants.add(key);
+          if (existingOwned(target.chessId)) { grantLog.push({ chessId: target.chessId, round: inner.round, status: 'skippedExisting' }); continue; }
+          let piece = null, err = null;
+          try { piece = ps.acquireChess(target.chessId, { source: 'heuristic-grant', fromPool: true, silent: false }); } catch (e) { err = String(e && e.message || e); }
+          grantLog.push({ chessId: target.chessId, round: inner.round, status: piece ? 'granted' : 'failed', uid: piece?.uid ?? null, error: err });
+        }
+      }
       // stop the bot exactly at its own pre-Ready moment of the queued round: its prepEnd ends with ps.setReady(true)
       const origSetReady = ps.setReady.bind(ps);
       let readyCalls = 0;
@@ -204,6 +229,7 @@ export class Match {
       inner.start();
       let guard = 0;
       while (guard++ < 5e6) {
+        applyGrants();
         if (readyCalls > 0) break;
         if (inner.ended || inner.disposed) break;
         if (!sched.runNext()) break;
@@ -220,8 +246,8 @@ export class Match {
       // Now the seat is the player's: clear it (untimed prep, so the player cannot be timed out) — also makes
       // deadline 0 in the handover snapshot and in every fresh replay (the digest covers it).
       try { inner.setDeadline(0); } catch { /* ignore */ }
-      const snap = snapshotState(inner, ps);
-      const boardNow = snapLabel(ps);
+      let snap = snapshotState(inner, ps);
+      let boardNow = snapLabel(ps);
       // the AI's recorded board for that round must be what the replay produced
       const want = boardKeys(entry.ai?.board || []);
       const got = boardKeys(boardNow.board);
@@ -229,6 +255,12 @@ export class Match {
       if (!boardOk) {
         throw new Error(`BOARD_MISMATCH seed ${seed} R${round}: replay has ${got.length} pieces, AI record ${want.length}` +
           `\n  replay: ${got.slice(0, 6).join(' ; ')}\n  record: ${want.slice(0, 6).join(' ; ')}`);
+      }
+      if (Array.isArray(entry.displayLayout) && entry.displayLayout.length) {
+        const displayInfo = applyModelLayout(ps, entry.displayLayout);
+        if (!displayInfo.ok) throw new Error(`DISPLAY_LAYOUT_FAILED seed ${seed} R${round}: ${displayInfo.verifyErrors.join('; ')}`);
+        boardNow = snapLabel(ps);
+        snap = snapshotState(inner, ps);
       }
       let digestOk = null;
       if (rearrange) {
