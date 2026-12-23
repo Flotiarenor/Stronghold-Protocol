@@ -7,16 +7,18 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[4]
 ENV_SCRIPT = ROOT / 'tools' / 'ai' / 'rl' / 'layout_min' / 'serve_min.mjs'
+CLEAR_SCRIPT = ROOT / 'tools' / 'ai' / 'rl' / 'layout_min' / 'serve_clear.mjs'
 
 
 class Worker:
-    def __init__(self, wid, state_idxs, node='node', remote_host='', remote_dir='/opt/stronghold-rl', remote_tcp=''):
+    def __init__(self, wid, state_idxs, node='node', remote_host='', remote_dir='/opt/stronghold-rl', remote_tcp='', dataset=''):
         self.wid = wid
         self.state_idxs = list(state_idxs)
         self.node = node
         self.remote_host = remote_host
         self.remote_dir = remote_dir
         self.remote_tcp = remote_tcp
+        self.dataset = dataset
         self.proc = None
         self.writer = None
         self._stream_reader = None
@@ -34,6 +36,9 @@ class Worker:
             self._stream_reader, self.writer = await asyncio.open_connection(
                 host, int(port), limit=64 * 1024 * 1024)
             init = {'op': 'init', 'only': ','.join(str(i) for i in self.state_idxs), 'seeds': seeds, 'rounds': rounds}
+            if self.dataset:
+                init['dataset'] = self.dataset
+                init['mode'] = 'clear'
             self.writer.write((json.dumps(init, separators=(',', ':')) + '\n').encode())
             await self.writer.drain()
             try:
@@ -53,13 +58,19 @@ class Worker:
             self.ready = json.loads(line.decode())
             self.reader = asyncio.create_task(self._read_loop())
             return
+        only_arg = ','.join(str(i) for i in self.state_idxs)
         if self.remote_host:
-            remote_args = ['node', 'tools/ai/rl/layout_min/serve_min.mjs', '--serve', '--only', ','.join(str(i) for i in self.state_idxs),
-                           '--seeds', seeds, '--rounds', rounds]
+            if self.dataset:
+                remote_args = ['node', 'tools/ai/rl/layout_min/serve_clear.mjs', '--serve', '--only', only_arg, '--dataset', self.dataset]
+            else:
+                remote_args = ['node', 'tools/ai/rl/layout_min/serve_min.mjs', '--serve', '--only', only_arg,
+                               '--seeds', seeds, '--rounds', rounds]
             remote_cmd = f"cd {shlex.quote(self.remote_dir)} && exec {shlex.join(remote_args)}"
             args = ['ssh', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=30', self.remote_host, remote_cmd]
+        elif self.dataset:
+            args = [self.node, str(CLEAR_SCRIPT), '--serve', '--only', only_arg, '--dataset', self.dataset]
         else:
-            args = [self.node, str(ENV_SCRIPT), '--serve', '--only', ','.join(str(i) for i in self.state_idxs),
+            args = [self.node, str(ENV_SCRIPT), '--serve', '--only', only_arg,
                     '--seeds', seeds, '--rounds', rounds]
         self.proc = await asyncio.create_subprocess_exec(
             *args, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
@@ -149,7 +160,7 @@ class Worker:
 
 class MinPool:
     def __init__(self, workers=1, node='node', remote_host='', remote_workers=0,
-                 remote_dir='/opt/stronghold-rl', remote_tcp='', chunk_size=0):
+                 remote_dir='/opt/stronghold-rl', remote_tcp='', chunk_size=0, dataset=''):
         self.n_workers = workers
         self.node = node
         self.remote_host = remote_host
@@ -157,6 +168,7 @@ class MinPool:
         self.remote_dir = remote_dir
         self.remote_tcp = remote_tcp
         self.chunk_size = chunk_size
+        self.dataset = dataset
         self.workers = []
         self.owners = {}
         self.ready = None
@@ -165,15 +177,15 @@ class MinPool:
         state_idxs = list(state_idxs)
         n = max(0, min(self.n_workers, len(state_idxs)))
         shards = [state_idxs[i::n] for i in range(n)]
-        self.workers = [Worker(i, shard, self.node) for i, shard in enumerate(shards) if shard]
+        self.workers = [Worker(i, shard, self.node, dataset=self.dataset) for i, shard in enumerate(shards) if shard]
         if (self.remote_tcp or self.remote_host) and self.remote_workers > 0:
             rn = min(self.remote_workers, len(state_idxs))
             rshards = [state_idxs[i::rn] for i in range(rn)]
             for j, shard in enumerate(rshards):
                 if self.remote_tcp:
-                    self.workers.append(Worker(n + j, shard, remote_tcp=self.remote_tcp))
+                    self.workers.append(Worker(n + j, shard, remote_tcp=self.remote_tcp, dataset=self.dataset))
                 else:
-                    self.workers.append(Worker(n + j, shard, remote_host=self.remote_host, remote_dir=self.remote_dir))
+                    self.workers.append(Worker(n + j, shard, remote_host=self.remote_host, remote_dir=self.remote_dir, dataset=self.dataset))
         for w in self.workers:
             for si in w.state_idxs:
                 self.owners.setdefault(si, []).append(w)

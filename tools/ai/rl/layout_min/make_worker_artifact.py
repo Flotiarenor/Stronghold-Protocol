@@ -5,7 +5,7 @@ as an immutable blob and accounted for by the manifest checksum.  The archive na
 contains the commit hash and the manifest records dirty state.
 """
 from __future__ import annotations
-import hashlib, json, subprocess, zipfile
+import hashlib, json, subprocess, sys, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -27,9 +27,16 @@ def main():
     for d in ['server', 'shared', 'data/versions/act3autochess-v3_1_1', 'tools/ai/rl/lab',
               'tools/ai/rl/layout_min', 'tools/ai/rl/out/browser-recorder']:
         files.extend(p for p in (ROOT / d).rglob('*') if p.is_file() and p.suffix != '.pyc')
+    # heuristic-clear remote replay data (fixed ai-arm ABYSS R5-R13 states, read-only)
+    clear_data = ROOT / 'tools/ai/rl/out/heuristic-clear/cleared-states-r5-r13.jsonl'
+    if clear_data.exists():
+        files.append(clear_data)
     for f in ['tools/ai/rl/rl-layout-env.mjs', 'package.json']:
         files.append(ROOT / f)
-    out = OUT / f'stronghold-worker-{short}.zip'
+    suffix = ''
+    if '--suffix' in sys.argv:
+        suffix = sys.argv[sys.argv.index('--suffix') + 1]
+    out = OUT / f'stronghold-worker-{short}{suffix}.zip'
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for p in files:
             z.write(p, p.relative_to(ROOT).as_posix())

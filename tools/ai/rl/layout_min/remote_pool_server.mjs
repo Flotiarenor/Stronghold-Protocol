@@ -10,15 +10,20 @@ const HOST = String(opt.host || '0.0.0.0');
 const PORT = Number(opt.port || 9321);
 const CWD = String(opt.cwd || '/opt/stronghold-rl');
 const ENTRY = 'tools/ai/rl/layout_min/serve_min.mjs';
+const CLEAR_ENTRY = 'tools/ai/rl/layout_min/serve_clear.mjs';
 
 const server = net.createServer((sock) => {
   sock.setNoDelay(true);
   let child = null;
   let buf = '';
   const spawnWorker = (init) => {
-    child = spawn(process.execPath, [ENTRY, '--serve', '--only', String(init.only ?? '0'),
-      '--seeds', String(init.seeds ?? '1018'), '--rounds', String(init.rounds ?? '5')],
-      { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'] });
+    const dataset = typeof init.dataset === 'string' ? init.dataset : '';
+    const isClear = dataset.startsWith('heuristic-clear') || init.mode === 'clear';
+    const args = isClear
+      ? [CLEAR_ENTRY, '--serve', '--only', String(init.only ?? ''), '--dataset', dataset || 'heuristic-clear-abyss']
+      : [ENTRY, '--serve', '--only', String(init.only ?? '0'),
+         '--seeds', String(init.seeds ?? '1018'), '--rounds', String(init.rounds ?? '5')];
+    child = spawn(process.execPath, args, { cwd: CWD, stdio: ['pipe', 'pipe', 'pipe'] });
     child.stdout.on('data', (d) => sock.write(d));
     child.stderr.on('data', (d) => process.stderr.write(d));
     child.on('exit', () => { try { sock.end(); } catch { /* closed */ } });
