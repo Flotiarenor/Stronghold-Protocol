@@ -481,3 +481,13 @@ probe: leaks 0, layerGains {arcane32, preci32, lethania61}, prep {preci6, visi3,
 - 修复：remote open_connection limit=64*1024*1024；_read_loop包裹异常并给pending设置RuntimeError。
 - 验证：MinPool(workers=0,remote_tcp=127.0.0.1:9322,remote_workers=16) all117：READY 12.79s、STATES 117 at12.89s；A端remote_pool_server PID33500/new daemon不变。
 - 另：按state owners其实是1 local+1 remote（各shard每state一个），K8/chunk2时4 chunks可被local/remote初始各拿；eval单layout只发ws[0] local。子代理已通知下一段切remote16。
+
+
+## 第三十三轮：技能loadout与观察一致性修复
+
+- 录像 `state.loadout[chessId] = {skill: index, module}`；单排每个seed全程一个loadout版本，`buildOpts`取首条intent的loadout放入seat0。回放战斗用记录技能已实测：1011 R8 `ps.loadout` 有 archet skill1，`ps.battleInput().units[archet].skillIndex=1`。
+- 重要bug：`serve_min.pieceFeature`此前始终读 `E.DATA.chess[pc.id].skill`（默认技能）计算output/operatorQuant，并不是loadout选中的技能；且不输出技能标识。模型观察对11/13单排种子错误，但rollout战斗正确。
+- 单排技能改动：1011/1035 空弦 skill1=S2箭矢·追猎（默认S3箭矢·暴风）；1018/1025/1036/1037/1041/1129/1263/1432 霍尔海雅 skill0=S1但为求索（默认S2群星逶迤）；1012/1022/1080 loadout={}全部默认。module都与数据默认一致。双人存档：reno seat0仅霍尔海雅S1；Glazein seat1 loadout 7项（空弦S1、霍尔海雅S1、仇白S1、塞雷娅S3、克莱门莎S3、荒芜拉普兰德S2、锏S1），当前双人未接入。
+- 修复：pieceFeature从env.ps.loadout取选中skillIndex，用row.skills[idx]计算skill.bb output；operatorQuant对非默认技能用quantifyOperator(选中skill)重算hasDamage/heal、phys/arts/true、burst、skillDps、targetModeCode、hitsPerTarget、hasControl、maxControlDurationSec、partial；piece metadata增加skillId/skillIndex/moduleId（不改变33维）。验证：1011 R8 archet skillS2 output skillDps2587.8；1012默认仍2996.4；1018 R8 heyak S1=690（默认S2 838.35）。
+- 影响：BC v2/floor-v1权重均用旧错误特征训练过，已暂停且不能直接当最终方案；修复后需重训BC并重新评估/重启Phase1。A端必须更新新worker包（下一commit）后remote才能使用修正特征。
+- Phase1旧floor-v1：iter20安全停住，eval10/20均29/107（起点BC v2 15/109、新教师14/109），退化主要来自位置/方向头漂移；无rl_global进程。

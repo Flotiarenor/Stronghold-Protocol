@@ -9,6 +9,7 @@ import {
   initEngine, readRecord, buildOpts, makeStateEnv, rollout, VERSION,
 } from '../rl-layout-env.mjs';
 import { pieceBonds } from '../../../../server/match/bondsMeta.js';
+import { quantifyOperator, readData as readOperatorQuantData } from './operator_quantify.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TARGET_BONDS = ['lethaniaShip', 'preciShip', 'arcaneShip', 'visiShip'];
@@ -36,6 +37,41 @@ const ENEMY_DIM = 42;
 const ENEMY_QUANT = JSON.parse(fs.readFileSync(path.join(HERE, 'enemy_quant_features.json'), 'utf8')).enemies;
 const OPERATOR_QUANT = JSON.parse(fs.readFileSync(path.join(HERE, 'operator_quant_features.json'), 'utf8')).operators;
 const MAP_QUANT = JSON.parse(fs.readFileSync(path.join(HERE, 'map_quant_features.json'), 'utf8')).stages;
+let OPERATOR_QUANT_RAW = null;
+const CHOSEN_QUANT_CACHE = new Map();
+
+/** Quantifier features for the skill actually selected by the recorded loadout. */
+function chosenOperatorQuant(row, skillIndex) {
+  const chosen = Array.isArray(row.skills) ? row.skills[skillIndex] : null;
+  if (!chosen || !chosen.skillId) return null;
+  const key = `${row.chessId || row.id || ''}|${skillIndex}|${chosen.skillId}`;
+  if (CHOSEN_QUANT_CACHE.has(key)) return CHOSEN_QUANT_CACHE.get(key);
+  if (!OPERATOR_QUANT_RAW) OPERATOR_QUANT_RAW = readOperatorQuantData();
+  let out = null;
+  try {
+    const q = quantifyOperator({ ...row, skill: chosen }, OPERATOR_QUANT_RAW.garrisons);
+    const s = q.selectedSkill || {};
+    const dt = Array.isArray(s.damageTypes) ? s.damageTypes : [];
+    const ctrl = Array.isArray(s.control) ? s.control : [];
+    const ctrlDur = ctrl.reduce((mx, c) => Math.max(mx, num(c.durationSec)), 0);
+    out = {
+      hasDamageSkill: s.skillKind === 'damage' ? 1 : 0,
+      hasHealSkill: s.skillKind === 'heal' ? 1 : 0,
+      phys: dt.includes('phys') ? 1 : 0,
+      arts: dt.includes('arts') ? 1 : 0,
+      true: dt.includes('true') ? 1 : 0,
+      burst: num(s.burstCoefTotal),
+      skillDps: num(s.skillDpsTotal ?? s.skillDps),
+      targetModeCode: num(s.targetModeCode),
+      hitsPerTarget: num(s.hitsPerTarget),
+      hasControl: ctrl.length || (Array.isArray(s.controlFlags) && s.controlFlags.length) ? 1 : 0,
+      maxControlDurationSec: num(s.maxControlDurationSec, ctrlDur),
+      partial: s.status === 'exact' ? 0 : 1,
+    };
+  } catch { out = null; }
+  CHOSEN_QUANT_CACHE.set(key, out);
+  return out;
+}
 
 const TILE_INDEX = new Map(TILES.map(([r, c], i) => [`${r},${c}`, i]));
 const CHARGE_THREAT_MUL = new Map([
@@ -486,6 +522,11 @@ function rolloutWithLayerSplit(env, E, layout) {
 
 function pieceFeature(env, E, pc, live) {
   const row = E.DATA.chess[pc.id] || E.DATA.chess[pc.base] || {};
+  const loadout = env.ps?.loadout || {};
+  const lo = loadout[pc.base] || loadout[pc.id] || null;
+  const skillIndex = lo && Number.isInteger(Number(lo.skill)) ? Number(lo.skill) : null;
+  const chosenSkill = skillIndex != null && Array.isArray(row.skills) ? row.skills[skillIndex] : null;
+  const skill = chosenSkill || row.skill || {};
   const st = row.stats || {};
   const block = Math.max(0, Math.trunc(num(st.blockCnt)));
   const hp = num(st.maxHp), def = num(st.def), res = num(st.res);
@@ -513,8 +554,8 @@ function pieceFeature(env, E, pc, live) {
   const aspd = num(st.aspd, 100);
   const atk = num(st.atk);
   const baseDps = heal ? 0 : atk * (aspd / 100) / bat;
-  const bb = row.skill?.bb || {};
-  const desc = row.skill?.desc || '';
+  const bb = skill.bb || {};
+  const desc = skill.desc || '';
   const atkMod = Math.max(0.05, 1 + num(bb.atk, 0));
   let scale = num(bb.atk_scale, num(bb['attack@atk_scale'], 1));
   if (!(scale > 0)) scale = 1;
@@ -541,7 +582,11 @@ function pieceFeature(env, E, pc, live) {
     Math.log1p(effectiveDps) / Math.log1p(100000),
     Math.min(5, mult) / 5,
   ];
-  const oq = OPERATOR_QUANT[pc.id] || OPERATOR_QUANT[pc.base] || null;
+  let oq = OPERATOR_QUANT[pc.id] || OPERATOR_QUANT[pc.base] || null;
+  if (chosenSkill && chosenSkill !== row.skill) {
+    const sq = chosenOperatorQuant(row, skillIndex);
+    if (sq) oq = oq ? { ...oq, ...sq } : { ...sq };
+  }
   const targetMode = num(oq?.targetModeCode);
   const operatorQuant = [
     oq?.hasDamageSkill ? 1 : 0,
@@ -559,6 +604,7 @@ function pieceFeature(env, E, pc, live) {
   ];
   return {
     uid: pc.uid, id: pc.id, base: pc.base, name: row.name || pc.id,
+    skillId: skill.skillId || null, skillIndex, moduleId: lo?.module ?? row.module?.id ?? null,
     features: [...blockOh, ...hold, row.canHitFly ? 1 : 0, heal, ...rangeOh, ...effMask, ...outputFeatures, ...operatorQuant],
     effectiveBonds: eff, block, hold, canHitFly: !!row.canHitFly, heal, range,
     output: { baseDps: Math.round(baseDps * 10) / 10, skillDps: Math.round(skillDps * 10) / 10, effectiveDps: Math.round(effectiveDps * 10) / 10, mult: Math.round(mult * 1000) / 1000 },
