@@ -186,6 +186,8 @@ async def main():
     ap.add_argument('--remote-tcp', default='')
     ap.add_argument('--remote-workers', type=int, default=0)
     ap.add_argument('--chunk-size', type=int, default=2)
+    ap.add_argument('--dataset', default='',
+                    help='MinPool dataset (empty = human serve_min states; heuristic-clear-abyss = clear states)')
     ap.add_argument('--iters', type=int, default=20)
     ap.add_argument('--k', type=int, default=16)
     ap.add_argument('--lr', type=float, default=1e-5)
@@ -237,7 +239,7 @@ async def main():
     def log(x=''):
         print(x, flush=True); lf.write(str(x) + '\n'); lf.flush()
     pool = MinPool(workers=args.workers, remote_tcp=args.remote_tcp, remote_workers=args.remote_workers,
-                   chunk_size=args.chunk_size)
+                   chunk_size=args.chunk_size, dataset=args.dataset)
     ready = await pool.start(idxs, args.seeds, args.rounds)
     states = await pool.states(); by = {s['idx']: s for s in states}
     train_states = [by[i] for i in train_idxs if i in by]
@@ -248,17 +250,22 @@ async def main():
     ck = torch.load(args.init_ckpt, map_location='cpu', weights_only=False)
     model.load_state_dict(ck['state_dict'], strict=False)
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
-    # Teacher batch for BC anchor.
-    tb = collate_states(train_states, ready['dims'], device)
-    tsel, ttile, tdir = pad_targets(make_targets(train_states), device)
-    # BC labels for the group-count head: selected operators per base group (padding gid 0 ignored).
-    gid_t = tb['unit_group']
-    n_groups_t = int(gid_t.max().item()) if gid_t.numel() else 0
-    gtgt = torch.zeros((gid_t.size(0), n_groups_t), dtype=torch.long, device=device)
-    if n_groups_t > 0:
-        g_rows, g_cols = torch.nonzero(tb['unit_mask'] & tsel & (gid_t > 0), as_tuple=True)
-        gtgt.index_put_((g_rows, gid_t[g_rows, g_cols] - 1),
-                        torch.ones_like(g_cols, dtype=torch.long), accumulate=True)
+    # Teacher batch for the BC anchor. Disabled (both weights 0) means no human/heuristic
+    # layout or selection labels are touched at all (required for the clear-state RL arm).
+    use_anchor = bool(args.anchor_weight != 0.0 or args.group_anchor_weight != 0.0)
+    if use_anchor:
+        tb = collate_states(train_states, ready['dims'], device)
+        tsel, ttile, tdir = pad_targets(make_targets(train_states), device)
+        # BC labels for the group-count head: selected operators per base group (padding gid 0 ignored).
+        gid_t = tb['unit_group']
+        n_groups_t = int(gid_t.max().item()) if gid_t.numel() else 0
+        gtgt = torch.zeros((gid_t.size(0), n_groups_t), dtype=torch.long, device=device)
+        if n_groups_t > 0:
+            g_rows, g_cols = torch.nonzero(tb['unit_mask'] & tsel & (gid_t > 0), as_tuple=True)
+            gtgt.index_put_((g_rows, gid_t[g_rows, g_cols] - 1),
+                            torch.ones_like(g_cols, dtype=torch.long), accumulate=True)
+    else:
+        tb = tsel = ttile = tdir = gtgt = None
     ckpt_path = Path(args.ckpt) if args.ckpt else Path(args.out).with_suffix('.pt')
     best_path = Path(args.best_ckpt) if args.best_ckpt else ckpt_path.with_name(ckpt_path.stem + '-best.pt')
     best_eval = None
@@ -267,12 +274,13 @@ async def main():
         torch.save({'model': 'global_layout_v1', 'cfg': cfg.__dict__, 'dims': ready['dims'],
                     'state_dict': model.state_dict(), 'iteration': it}, path)
 
-    log(f"ready train={len(train_states)} eval={len(eval_states)} workers={len(pool.workers)} params={sum(p.numel() for p in model.parameters())}")
+    log(f"ready train={len(train_states)} eval={len(eval_states)} workers={len(pool.workers)} params={sum(p.numel() for p in model.parameters())} dataset={args.dataset or 'human'}")
     log("semantics: 1) selection=softmax(group_count_head logits 0..min(k,remaining)) per base group; "
         "2) position=softmax(position_logits) over legal free tiles, sampled without replacement, each selected operator placed once; "
         "3) direction=softmax(direction_logits) 4-way given selection+placement+bond context; "
         "eval=group-count argmax + Hungarian unique tiles + direction argmax")
-    log(f"anchor: BC CE(select,pos,dir) * {args.anchor_weight} + group_count CE * {args.group_anchor_weight}")
+    log(f"anchor: BC CE(select,pos,dir) * {args.anchor_weight} + group_count CE * {args.group_anchor_weight}"
+        + (" [DISABLED: no BC/CE labels used]" if not use_anchor else ""))
     log(f"reward: leak={args.leak_weight} leak_quad={args.leak_quad_weight} zero_bonus={args.zero_leak_bonus} "
         f"gate_shaping={args.gate_shaping_on_leaks} layer={args.layer_weight} air={args.air_weight} "
         f"demo={args.demo_weight} bridge={args.bridge_weight} bridge_demo={args.bridge_demo_weight} bond={args.bond_weight} "
@@ -309,21 +317,29 @@ async def main():
             losses.append(loss)
         policy_loss = torch.stack(losses).mean()
         model.train(); opt.zero_grad()
-        bc = model.forward_bc(tb, tsel, ttile, tdir, bond_weight=0.0)
-        gc_logits, _gc_sizes = model.group_count_logits(tb, bc['units'])
-        if gc_logits.size(1) > 0:
-            gc_t = gtgt[:, :gc_logits.size(1)].clamp(max=gc_logits.size(-1) - 1)
-            gc_loss = F.cross_entropy(gc_logits.reshape(-1, gc_logits.size(-1)), gc_t.reshape(-1))
+        if use_anchor:
+            bc = model.forward_bc(tb, tsel, ttile, tdir, bond_weight=0.0)
+            gc_logits, _gc_sizes = model.group_count_logits(tb, bc['units'])
+            if gc_logits.size(1) > 0:
+                gc_t = gtgt[:, :gc_logits.size(1)].clamp(max=gc_logits.size(-1) - 1)
+                gc_loss = F.cross_entropy(gc_logits.reshape(-1, gc_logits.size(-1)), gc_t.reshape(-1))
+            else:
+                gc_loss = bc['loss'] * 0.0
+            loss = policy_loss + args.anchor_weight * bc['loss'] + args.group_anchor_weight * gc_loss
+            bc_val = float(bc['loss'].item()); gc_val = float(gc_loss.item())
         else:
-            gc_loss = bc['loss'] * 0.0
-        loss = policy_loss + args.anchor_weight * bc['loss'] + args.group_anchor_weight * gc_loss
+            loss = policy_loss
+            bc_val = 0.0; gc_val = 0.0
         loss.backward(); gn = torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0); opt.step()
         allm = [m for s in train_states for m in res[s['idx']]]
         leaks = sum(int(m.get('leaks', 0) or 0) for m in allm if not m.get('error'))
         zero = sum(int(m.get('leaks', 0) or 0) == 0 for m in allm)
-        log(f"iter {it}/{args.iters} policy={policy_loss.item():.3f} bc={bc['loss'].item():.3f} gc={gc_loss.item():.4f} loss={loss.item():.3f} gn={gn:.2f} leaks={leaks}/{len(allm)} zero={zero} env_s={time.time()-t0:.1f}")
-        history.append({'iter': it, 'policy_loss': float(policy_loss.item()), 'bc_loss': float(bc['loss'].item()),
-                        'group_count_loss': float(gc_loss.item()),
+        underfill_n = sum(1 for m in allm if int(m.get('underfill') or 0) > 0)
+        bond_mean = sum(float(m.get('bondTierBonus') or 0) for m in allm if not m.get('error')) / max(1, len(allm))
+        log(f"iter {it}/{args.iters} policy={policy_loss.item():.3f} bc={bc_val:.3f} gc={gc_val:.4f} loss={loss.item():.3f} gn={gn:.2f} leaks={leaks}/{len(allm)} zero={zero} underfill_states={underfill_n} bond_mean={bond_mean:.1f} env_s={time.time()-t0:.1f}")
+        history.append({'iter': it, 'policy_loss': float(policy_loss.item()), 'bc_loss': bc_val,
+                        'group_count_loss': gc_val,
+                        'underfill_states': underfill_n, 'bond_mean': bond_mean,
                         'leaks': leaks, 'rollouts': len(allm), 'zero': zero})
         if args.save_every > 0 and it % args.save_every == 0:
             save_ckpt(ckpt_path, it)
@@ -332,19 +348,56 @@ async def main():
             # deterministic group-aware decode
             from bc_min import decode_layouts
             lays, recs = decode_layouts(model, eval_states, ready['dims'], device, use_group_head=True)
-            er = await pool.rollout_groups({s['idx']: [lay] for s, lay in zip(eval_states, lays)})
-            el = sum(int(er[s['idx']][0].get('leaks', 0) or 0) for s in eval_states)
-            ez = sum(int(er[s['idx']][0].get('leaks', 0) or 0) == 0 for s in eval_states)
             sel_mean = sum(r['selected'] for r in recs) / max(1, len(recs))
-            save_ckpt(ckpt_path.with_name(ckpt_path.stem + f'-eval{it}.pt'), it)
-            key = (el, -ez)
-            tag = ''
-            if best_eval is None or key < best_eval['key']:
-                best_eval = {'key': key, 'iter': it, 'eval_leaks': el, 'eval_zero': ez}
-                save_ckpt(best_path, it)
-                tag = f" [best -> {best_path}]"
-            log(f"eval iter={it} leaks={el} zero={ez} n={len(eval_states)} selected_mean={sel_mean:.2f}{tag}")
-            history[-1].update({'eval_leaks': el, 'eval_zero': ez})
+            is_clear = str(args.dataset).startswith('heuristic-clear')
+            if is_clear:
+                # Compare model full layout against the state's heuristic baseline layout; 2 layouts per state
+                # are split across local/remote owners when --chunk-size 1 (or local + remote workers exist).
+                eg = {s['idx']: [lay, s.get('heuristicLayout') or []] for s, lay in zip(eval_states, lays)}
+                er = await pool.rollout_groups(eg)
+                mr = [er[s['idx']][0] for s in eval_states]
+                hr = [er[s['idx']][1] for s in eval_states]
+                el = sum(int(r.get('leaks', 0) or 0) for r in mr)
+                ez = sum(int(r.get('leaks', 0) or 0) == 0 for r in mr)
+                hl = sum(int(r.get('leaks', 0) or 0) for r in hr)
+                hz = sum(int(r.get('leaks', 0) or 0) == 0 for r in hr)
+                mb = sum(float(r.get('bondTierBonus') or 0) for r in mr)
+                hb = sum(float(r.get('bondTierBonus') or 0) for r in hr)
+                mu = sum(int(r.get('underfill') or 0) for r in mr)
+                hu = sum(int(r.get('underfill') or 0) for r in hr)
+                muf = sum(1 for r in mr if int(r.get('underfill') or 0) > 0)
+                huf = sum(1 for r in hr if int(r.get('underfill') or 0) > 0)
+                mbad = sum(1 for r in mr if not r.get('ok', True))
+                w = sum(1 for a, b in zip(mr, hr) if int(a.get('leaks', 0) or 0) < int(b.get('leaks', 0) or 0))
+                t_ = sum(1 for a, b in zip(mr, hr) if int(a.get('leaks', 0) or 0) == int(b.get('leaks', 0) or 0))
+                l_ = len(mr) - w - t_
+                key = (el, -ez, mu, -mb)
+                if best_eval is None or key < best_eval['key']:
+                    best_eval = {'key': key, 'iter': it, 'eval_leaks': el, 'eval_zero': ez}
+                    save_ckpt(best_path, it)
+                    tag = f" [best -> {best_path}]"
+                else:
+                    tag = ''
+                save_ckpt(ckpt_path.with_name(ckpt_path.stem + f'-eval{it}.pt'), it)
+                log(f"eval iter={it} val_model leaks={el} zero={ez} bond={mb:.1f} underfill_sum={mu} underfill_states={muf} bad={mbad} | val_heur leaks={hl} zero={hz} bond={hb:.1f} underfill_sum={hu} underfill_states={huf} | win/tie/lose={w}/{t_}/{l_} n={len(eval_states)} selected_mean={sel_mean:.2f}{tag}")
+                history[-1].update({'eval_leaks': el, 'eval_zero': ez, 'eval_heur_leaks': hl, 'eval_heur_zero': hz,
+                                    'eval_model_bond': mb, 'eval_heur_bond': hb, 'eval_model_underfill_sum': mu,
+                                    'eval_heur_underfill_sum': hu, 'eval_model_underfill_states': muf,
+                                    'eval_heur_underfill_states': huf, 'eval_win': w, 'eval_tie': t_, 'eval_lose': l_,
+                                    'eval_bad': mbad})
+            else:
+                er = await pool.rollout_groups({s['idx']: [lay] for s, lay in zip(eval_states, lays)})
+                el = sum(int(er[s['idx']][0].get('leaks', 0) or 0) for s in eval_states)
+                ez = sum(int(er[s['idx']][0].get('leaks', 0) or 0) == 0 for s in eval_states)
+                save_ckpt(ckpt_path.with_name(ckpt_path.stem + f'-eval{it}.pt'), it)
+                key = (el, -ez)
+                tag = ''
+                if best_eval is None or key < best_eval['key']:
+                    best_eval = {'key': key, 'iter': it, 'eval_leaks': el, 'eval_zero': ez}
+                    save_ckpt(best_path, it)
+                    tag = f" [best -> {best_path}]"
+                log(f"eval iter={it} leaks={el} zero={ez} n={len(eval_states)} selected_mean={sel_mean:.2f}{tag}")
+                history[-1].update({'eval_leaks': el, 'eval_zero': ez})
     out = {'config': vars(args), 'dims': ready['dims'], 'params': sum(p.numel() for p in model.parameters()),
            'history': history,
            'best_eval': None if best_eval is None else {k: best_eval[k] for k in ('iter', 'eval_leaks', 'eval_zero')},
