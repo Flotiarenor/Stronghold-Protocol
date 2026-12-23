@@ -1,0 +1,892 @@
+{
+ "schema": "stronghold-teacher-overrides/1",
+ "sourceRun": "tools/ai/rl/out/layout-lab/lab-queue-1797989277698.jsonl",
+ "note": "accepted chess placements replayed in layout-lab; original recordings remain unchanged; tokens follow the recorded board",
+ "entries": {
+  "1011:8": {
+   "seed": 1011,
+   "round": 8,
+   "queueId": "q01",
+   "rank": 1,
+   "humanLeaks": 5,
+   "acceptedLeaks": 1,
+   "acceptedAttempt": 4,
+   "placements": [
+    {
+     "uid": 7,
+     "row": 9,
+     "col": 3,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 9,
+     "row": 11,
+     "col": 3,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 15,
+     "row": 10,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 21,
+     "row": 11,
+     "col": 5,
+     "dir": "DOWN"
+    },
+    {
+     "uid": 22,
+     "row": 10,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 25,
+     "row": 9,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 30,
+     "row": 11,
+     "col": 4,
+     "dir": "DOWN"
+    },
+    {
+     "uid": 33,
+     "row": 10,
+     "col": 3,
+     "dir": "RIGHT"
+    }
+   ]
+  },
+  "1035:12": {
+   "seed": 1035,
+   "round": 12,
+   "queueId": "q02",
+   "rank": 2,
+   "humanLeaks": 5,
+   "acceptedLeaks": 2,
+   "acceptedAttempt": 23,
+   "placements": [
+    {
+     "uid": 24,
+     "row": 10,
+     "col": 6,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 42,
+     "row": 11,
+     "col": 3,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 43,
+     "row": 12,
+     "col": 4,
+     "dir": "DOWN"
+    },
+    {
+     "uid": 44,
+     "row": 9,
+     "col": 5,
+     "dir": "UP"
+    },
+    {
+     "uid": 45,
+     "row": 11,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 49,
+     "row": 10,
+     "col": 5,
+     "dir": "UP"
+    },
+    {
+     "uid": 53,
+     "row": 9,
+     "col": 4,
+     "dir": "UP"
+    },
+    {
+     "uid": 66,
+     "row": 12,
+     "col": 3,
+     "dir": "RIGHT"
+    }
+   ]
+  },
+  "1035:10": {
+   "seed": 1035,
+   "round": 10,
+   "queueId": "q03",
+   "rank": 3,
+   "humanLeaks": 4,
+   "acceptedLeaks": 0,
+   "acceptedAttempt": 25,
+   "placements": [
+    {
+     "uid": 16,
+     "row": 12,
+     "col": 3,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 24,
+     "row": 10,
+     "col": 6,
+     "dir": "UP"
+    },
+    {
+     "uid": 42,
+     "row": 11,
+     "col": 3,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 43,
+     "row": 9,
+     "col": 5,
+     "dir": "UP"
+    },
+    {
+     "uid": 44,
+     "row": 10,
+     "col": 5,
+     "dir": "UP"
+    },
+    {
+     "uid": 45,
+     "row": 11,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 49,
+     "row": 12,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 53,
+     "row": 9,
+     "col": 4,
+     "dir": "UP"
+    }
+   ]
+  },
+  "1129:6": {
+   "seed": 1129,
+   "round": 6,
+   "queueId": "q04",
+   "rank": 4,
+   "humanLeaks": 4,
+   "acceptedLeaks": 1,
+   "acceptedAttempt": 40,
+   "placements": [
+    {
+     "uid": 5,
+     "row": 9,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 8,
+     "row": 9,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 12,
+     "row": 10,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 14,
+     "row": 11,
+     "col": 6,
+     "dir": "DOWN"
+    },
+    {
+     "uid": 15,
+     "row": 10,
+     "col": 6,
+     "dir": "LEFT"
+    },
+    {
+     "uid": 20,
+     "row": 9,
+     "col": 3,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 21,
+     "row": 11,
+     "col": 5,
+     "dir": "DOWN"
+    },
+    {
+     "uid": 22,
+     "row": 10,
+     "col": 5,
+     "dir": "RIGHT"
+    }
+   ]
+  },
+  "1432:9": {
+   "seed": 1432,
+   "round": 9,
+   "queueId": "q05",
+   "rank": 5,
+   "humanLeaks": 4,
+   "acceptedLeaks": 2,
+   "acceptedAttempt": 43,
+   "placements": [
+    {
+     "uid": 11,
+     "row": 9,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 12,
+     "row": 10,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 18,
+     "row": 11,
+     "col": 8,
+     "dir": "DOWN"
+    },
+    {
+     "uid": 36,
+     "row": 11,
+     "col": 6,
+     "dir": "DOWN"
+    },
+    {
+     "uid": 41,
+     "row": 9,
+     "col": 3,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 44,
+     "row": 10,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 45,
+     "row": 9,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 54,
+     "row": 10,
+     "col": 6,
+     "dir": "RIGHT"
+    }
+   ]
+  },
+  "1432:10": {
+   "seed": 1432,
+   "round": 10,
+   "queueId": "q06",
+   "rank": 6,
+   "humanLeaks": 4,
+   "acceptedLeaks": 0,
+   "acceptedAttempt": 44,
+   "placements": [
+    {
+     "uid": 11,
+     "row": 9,
+     "col": 3,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 12,
+     "row": 10,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 18,
+     "row": 10,
+     "col": 6,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 36,
+     "row": 9,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 44,
+     "row": 10,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 54,
+     "row": 9,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 63,
+     "row": 11,
+     "col": 5,
+     "dir": "DOWN"
+    },
+    {
+     "uid": 67,
+     "row": 12,
+     "col": 6,
+     "dir": "DOWN"
+    }
+   ]
+  },
+  "1022:10": {
+   "seed": 1022,
+   "round": 10,
+   "queueId": "q07",
+   "rank": 7,
+   "humanLeaks": 3,
+   "acceptedLeaks": 0,
+   "acceptedAttempt": 46,
+   "placements": [
+    {
+     "uid": 16,
+     "row": 12,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 20,
+     "row": 11,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 21,
+     "row": 10,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 27,
+     "row": 10,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 49,
+     "row": 9,
+     "col": 6,
+     "dir": "UP"
+    },
+    {
+     "uid": 58,
+     "row": 11,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 60,
+     "row": 12,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 61,
+     "row": 9,
+     "col": 4,
+     "dir": "UP"
+    }
+   ]
+  },
+  "1012:8": {
+   "seed": 1012,
+   "round": 8,
+   "queueId": "q08",
+   "rank": 8,
+   "humanLeaks": 2,
+   "acceptedLeaks": 0,
+   "acceptedAttempt": 52,
+   "placements": [
+    {
+     "uid": 1,
+     "row": 9,
+     "col": 6,
+     "dir": "UP"
+    },
+    {
+     "uid": 3,
+     "row": 10,
+     "col": 6,
+     "dir": "UP"
+    },
+    {
+     "uid": 17,
+     "row": 12,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 19,
+     "row": 10,
+     "col": 5,
+     "dir": "UP"
+    },
+    {
+     "uid": 23,
+     "row": 11,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 29,
+     "row": 12,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 30,
+     "row": 11,
+     "col": 6,
+     "dir": "UP"
+    },
+    {
+     "uid": 36,
+     "row": 11,
+     "col": 4,
+     "dir": "RIGHT"
+    }
+   ]
+  },
+  "1018:13": {
+   "seed": 1018,
+   "round": 13,
+   "queueId": "q09",
+   "rank": 9,
+   "humanLeaks": 2,
+   "acceptedLeaks": 1,
+   "acceptedAttempt": 53,
+   "placements": [
+    {
+     "uid": 5,
+     "row": 9,
+     "col": 3,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 33,
+     "row": 10,
+     "col": 6,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 41,
+     "row": 11,
+     "col": 6,
+     "dir": "DOWN"
+    },
+    {
+     "uid": 50,
+     "row": 10,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 54,
+     "row": 9,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 62,
+     "row": 10,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 63,
+     "row": 12,
+     "col": 6,
+     "dir": "DOWN"
+    },
+    {
+     "uid": 83,
+     "row": 9,
+     "col": 5,
+     "dir": "RIGHT"
+    }
+   ]
+  },
+  "1022:6": {
+   "seed": 1022,
+   "round": 6,
+   "queueId": "q10",
+   "rank": 10,
+   "humanLeaks": 2,
+   "acceptedLeaks": 1,
+   "acceptedAttempt": 54,
+   "placements": [
+    {
+     "uid": 9,
+     "row": 12,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 10,
+     "row": 10,
+     "col": 5,
+     "dir": "UP"
+    },
+    {
+     "uid": 12,
+     "row": 10,
+     "col": 6,
+     "dir": "UP"
+    },
+    {
+     "uid": 13,
+     "row": 11,
+     "col": 6,
+     "dir": "UP"
+    },
+    {
+     "uid": 15,
+     "row": 9,
+     "col": 6,
+     "dir": "UP"
+    },
+    {
+     "uid": 16,
+     "row": 11,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 20,
+     "row": 12,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 21,
+     "row": 11,
+     "col": 4,
+     "dir": "RIGHT"
+    }
+   ]
+  },
+  "1022:9": {
+   "seed": 1022,
+   "round": 9,
+   "queueId": "q11",
+   "rank": 11,
+   "humanLeaks": 1,
+   "acceptedLeaks": 0,
+   "acceptedAttempt": 63,
+   "placements": [
+    {
+     "uid": 20,
+     "row": 12,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 21,
+     "row": 11,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 25,
+     "row": 10,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 28,
+     "row": 11,
+     "col": 6,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 36,
+     "row": 11,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 40,
+     "row": 12,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 41,
+     "row": 10,
+     "col": 5,
+     "dir": "UP"
+    },
+    {
+     "uid": 49,
+     "row": 9,
+     "col": 6,
+     "dir": "UP"
+    }
+   ]
+  },
+  "1022:11": {
+   "seed": 1022,
+   "round": 11,
+   "queueId": "q12",
+   "rank": 12,
+   "humanLeaks": 1,
+   "acceptedLeaks": 0,
+   "acceptedAttempt": 64,
+   "placements": [
+    {
+     "uid": 16,
+     "row": 9,
+     "col": 6,
+     "dir": "UP"
+    },
+    {
+     "uid": 20,
+     "row": 12,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 21,
+     "row": 11,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 27,
+     "row": 11,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 49,
+     "row": 12,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 58,
+     "row": 10,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 60,
+     "row": 10,
+     "col": 6,
+     "dir": "UP"
+    },
+    {
+     "uid": 61,
+     "row": 11,
+     "col": 3,
+     "dir": "RIGHT"
+    }
+   ]
+  },
+  "1035:8": {
+   "seed": 1035,
+   "round": 8,
+   "queueId": "q13",
+   "rank": 13,
+   "humanLeaks": 1,
+   "acceptedLeaks": 1,
+   "acceptedAttempt": 65,
+   "placements": [
+    {
+     "uid": 10,
+     "row": 9,
+     "col": 5,
+     "dir": "UP"
+    },
+    {
+     "uid": 11,
+     "row": 12,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 13,
+     "row": 11,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 16,
+     "row": 10,
+     "col": 5,
+     "dir": "UP"
+    },
+    {
+     "uid": 24,
+     "row": 12,
+     "col": 3,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 25,
+     "row": 11,
+     "col": 3,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 27,
+     "row": 12,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 35,
+     "row": 11,
+     "col": 5,
+     "dir": "RIGHT"
+    }
+   ]
+  },
+  "1041:12": {
+   "seed": 1041,
+   "round": 12,
+   "queueId": "q14",
+   "rank": 14,
+   "humanLeaks": 1,
+   "acceptedLeaks": 0,
+   "acceptedAttempt": 67,
+   "placements": [
+    {
+     "uid": 39,
+     "row": 9,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 55,
+     "row": 10,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 57,
+     "row": 10,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 66,
+     "row": 10,
+     "col": 7,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 69,
+     "row": 11,
+     "col": 8,
+     "dir": "DOWN"
+    },
+    {
+     "uid": 76,
+     "row": 9,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 90,
+     "row": 10,
+     "col": 8,
+     "dir": "LEFT"
+    },
+    {
+     "uid": 93,
+     "row": 10,
+     "col": 3,
+     "dir": "RIGHT"
+    }
+   ]
+  },
+  "1263:9": {
+   "seed": 1263,
+   "round": 9,
+   "queueId": "q15",
+   "rank": 15,
+   "humanLeaks": 1,
+   "acceptedLeaks": 0,
+   "acceptedAttempt": 73,
+   "placements": [
+    {
+     "uid": 11,
+     "row": 10,
+     "col": 6,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 14,
+     "row": 9,
+     "col": 3,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 20,
+     "row": 11,
+     "col": 5,
+     "dir": "DOWN"
+    },
+    {
+     "uid": 21,
+     "row": 10,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 22,
+     "row": 9,
+     "col": 4,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 28,
+     "row": 9,
+     "col": 5,
+     "dir": "RIGHT"
+    },
+    {
+     "uid": 40,
+     "row": 11,
+     "col": 6,
+     "dir": "DOWN"
+    },
+    {
+     "uid": 41,
+     "row": 10,
+     "col": 4,
+     "dir": "RIGHT"
+    }
+   ]
+  }
+ }
+}

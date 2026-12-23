@@ -31,17 +31,33 @@ def fixed_layer_sum(m):
 
 
 def reward_of(m, leak_weight=100.0, layer_weight=0.0, air_weight=0.0, demo_weight=0.0,
-              bridge_weight=0.0, bridge_demo_weight=0.0, bond_tier_weight=0.0):
+              bridge_weight=0.0, bridge_demo_weight=0.0, bond_tier_weight=0.0,
+              leak_quad_weight=0.0, zero_leak_bonus=0.0, gate_shaping_on_leaks=False):
+    """Exact-env reward.
+
+    Legacy mode (gate_shaping_on_leaks=False, leak_quad_weight=0, zero_leak_bonus=0)
+    is unchanged.  Phase-1 floor mode sets gate_shaping_on_leaks=True: a zero-leak
+    layout earns zero_leak_bonus plus any ceiling/shaping terms, while a layout with
+    leaks > 0 earns only the (convex) leak penalty and the unfinished penalty, so
+    layer/branch/damage shaping cannot trade against leaks.
+    """
     if not m or m.get('error'):
         return -50.0 * leak_weight
-    return (-float(m.get('leaks') or 0) * leak_weight
-            - (0.0 if m.get('finished') else 5.0)
-            + float(layer_weight) * target_layers(m)
-            + float(air_weight) * float(m.get('airShaping') or 0)
-            + float(demo_weight) * float(m.get('demoShaping') or 0)
-            + float(bridge_weight) * float(m.get('bridgeShaping') or 0)
-            + float(bridge_demo_weight) * float(m.get('bridgeDemoShaping') or 0)
-            + float(bond_tier_weight) * float(m.get('bondTierBonus') or 0))
+    leaks = float(m.get('leaks') or 0)
+    unfinished = -5.0 if not m.get('finished') else 0.0
+    shaping = (float(layer_weight) * target_layers(m)
+               + float(air_weight) * float(m.get('airShaping') or 0)
+               + float(demo_weight) * float(m.get('demoShaping') or 0)
+               + float(bridge_weight) * float(m.get('bridgeShaping') or 0)
+               + float(bridge_demo_weight) * float(m.get('bridgeDemoShaping') or 0)
+               + float(bond_tier_weight) * float(m.get('bondTierBonus') or 0))
+    if gate_shaping_on_leaks:
+        if leaks <= 0.0:
+            return float(zero_leak_bonus) + shaping + unfinished
+        return -(float(leak_weight) * leaks + float(leak_quad_weight) * leaks * leaks) + unfinished
+    return (-leaks * leak_weight - (0.0 if m.get('finished') else 5.0)
+            + shaping - float(leak_quad_weight) * leaks * leaks
+            + (float(zero_leak_bonus) if leaks <= 0.0 else 0.0))
 
 
 async def main():

@@ -190,6 +190,8 @@ async def main():
     ap.add_argument('--k', type=int, default=16)
     ap.add_argument('--lr', type=float, default=1e-5)
     ap.add_argument('--anchor-weight', type=float, default=0.5)
+    ap.add_argument('--group-anchor-weight', type=float, default=1.0,
+                    help='BC cross-entropy weight on the per-base-group count head used by sampling/eval (0 disables)')
     ap.add_argument('--leak-weight', type=float, default=2000.0)
     ap.add_argument('--layer-weight', type=float, default=1.0)
     ap.add_argument('--air-weight', type=float, default=0.0)
@@ -197,6 +199,12 @@ async def main():
     ap.add_argument('--bridge-weight', type=float, default=0.0)
     ap.add_argument('--bridge-demo-weight', type=float, default=0.0)
     ap.add_argument('--bond-weight', type=float, default=0.0)
+    ap.add_argument('--leak-quad-weight', type=float, default=0.0,
+                    help='extra convex penalty leak_quad_weight * leaks^2 (0 = legacy)')
+    ap.add_argument('--zero-leak-bonus', type=float, default=0.0,
+                    help='bonus when leaks == 0 (0 = legacy)')
+    ap.add_argument('--gate-shaping-on-leaks', action='store_true',
+                    help='Phase-1 floor mode: shaping/ceiling terms only when leaks == 0; leaks>0 gets leak penalty only')
     ap.add_argument('--temp', type=float, default=1.0)
     ap.add_argument('--eval-every', type=int, default=10)
     ap.add_argument('--d', type=int, default=48)
@@ -206,6 +214,8 @@ async def main():
     ap.add_argument('--seed', type=int, default=0)
     ap.add_argument('--init-ckpt', required=True)
     ap.add_argument('--save-every', type=int, default=0)
+    ap.add_argument('--best-ckpt', default='',
+                    help='best-eval checkpoint path (default: <ckpt stem>-best.pt next to --ckpt)')
     ap.add_argument('--out', default=str(ROOT / 'tools/ai/rl/out/layout-min/rl-global.json'))
     ap.add_argument('--ckpt', default='')
     ap.add_argument('--log', default='')
@@ -235,7 +245,31 @@ async def main():
     # Teacher batch for BC anchor.
     tb = collate_states(train_states, ready['dims'], device)
     tsel, ttile, tdir = pad_targets(make_targets(train_states), device)
+    # BC labels for the group-count head: selected operators per base group (padding gid 0 ignored).
+    gid_t = tb['unit_group']
+    n_groups_t = int(gid_t.max().item()) if gid_t.numel() else 0
+    gtgt = torch.zeros((gid_t.size(0), n_groups_t), dtype=torch.long, device=device)
+    if n_groups_t > 0:
+        g_rows, g_cols = torch.nonzero(tb['unit_mask'] & tsel & (gid_t > 0), as_tuple=True)
+        gtgt.index_put_((g_rows, gid_t[g_rows, g_cols] - 1),
+                        torch.ones_like(g_cols, dtype=torch.long), accumulate=True)
+    ckpt_path = Path(args.ckpt) if args.ckpt else Path(args.out).with_suffix('.pt')
+    best_path = Path(args.best_ckpt) if args.best_ckpt else ckpt_path.with_name(ckpt_path.stem + '-best.pt')
+    best_eval = None
+
+    def save_ckpt(path, it):
+        torch.save({'model': 'global_layout_v1', 'cfg': cfg.__dict__, 'dims': ready['dims'],
+                    'state_dict': model.state_dict(), 'iteration': it}, path)
+
     log(f"ready train={len(train_states)} eval={len(eval_states)} workers={len(pool.workers)} params={sum(p.numel() for p in model.parameters())}")
+    log("semantics: 1) selection=softmax(group_count_head logits 0..min(k,remaining)) per base group; "
+        "2) position=softmax(position_logits) over legal free tiles, sampled without replacement, each selected operator placed once; "
+        "3) direction=softmax(direction_logits) 4-way given selection+placement+bond context; "
+        "eval=group-count argmax + Hungarian unique tiles + direction argmax")
+    log(f"anchor: BC CE(select,pos,dir) * {args.anchor_weight} + group_count CE * {args.group_anchor_weight}")
+    log(f"reward: leak={args.leak_weight} leak_quad={args.leak_quad_weight} zero_bonus={args.zero_leak_bonus} "
+        f"gate_shaping={args.gate_shaping_on_leaks} layer={args.layer_weight} air={args.air_weight} "
+        f"demo={args.demo_weight} bridge={args.bridge_weight} bridge_demo={args.bridge_demo_weight} bond={args.bond_weight}")
     history = []
     t0 = time.time()
     for it in range(1, args.iters + 1):
@@ -259,37 +293,55 @@ async def main():
             ms = res[s['idx']]
             rw = torch.tensor([reward_of(m, args.leak_weight, args.layer_weight, args.air_weight,
                                          args.demo_weight, args.bridge_weight, args.bridge_demo_weight,
-                                         args.bond_weight) for m in ms], dtype=torch.float32, device=device)
+                                         args.bond_weight, args.leak_quad_weight, args.zero_leak_bonus,
+                                         args.gate_shaping_on_leaks) for m in ms],
+                              dtype=torch.float32, device=device)
             adv = (rw - rw.mean()) / (rw.std(unbiased=False) + 1e-6) if len(rw) > 1 else rw * 0
             loss = -(adv * lp).mean()
             losses.append(loss)
         policy_loss = torch.stack(losses).mean()
         model.train(); opt.zero_grad()
         bc = model.forward_bc(tb, tsel, ttile, tdir, bond_weight=0.0)
-        loss = policy_loss + args.anchor_weight * bc['loss']
+        gc_logits, _gc_sizes = model.group_count_logits(tb, bc['units'])
+        if gc_logits.size(1) > 0:
+            gc_t = gtgt[:, :gc_logits.size(1)].clamp(max=gc_logits.size(-1) - 1)
+            gc_loss = F.cross_entropy(gc_logits.reshape(-1, gc_logits.size(-1)), gc_t.reshape(-1))
+        else:
+            gc_loss = bc['loss'] * 0.0
+        loss = policy_loss + args.anchor_weight * bc['loss'] + args.group_anchor_weight * gc_loss
         loss.backward(); gn = torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0); opt.step()
         allm = [m for s in train_states for m in res[s['idx']]]
         leaks = sum(int(m.get('leaks', 0) or 0) for m in allm if not m.get('error'))
         zero = sum(int(m.get('leaks', 0) or 0) == 0 for m in allm)
-        log(f"iter {it}/{args.iters} policy={policy_loss.item():.3f} bc={bc['loss'].item():.3f} loss={loss.item():.3f} gn={gn:.2f} leaks={leaks}/{len(allm)} zero={zero} env_s={time.time()-t0:.1f}")
+        log(f"iter {it}/{args.iters} policy={policy_loss.item():.3f} bc={bc['loss'].item():.3f} gc={gc_loss.item():.4f} loss={loss.item():.3f} gn={gn:.2f} leaks={leaks}/{len(allm)} zero={zero} env_s={time.time()-t0:.1f}")
         history.append({'iter': it, 'policy_loss': float(policy_loss.item()), 'bc_loss': float(bc['loss'].item()),
+                        'group_count_loss': float(gc_loss.item()),
                         'leaks': leaks, 'rollouts': len(allm), 'zero': zero})
         if args.save_every > 0 and it % args.save_every == 0:
-            ckpt = Path(args.ckpt) if args.ckpt else Path(args.out).with_suffix('.pt')
-            torch.save({'model': 'global_layout_v1', 'cfg': cfg.__dict__, 'dims': ready['dims'],
-                        'state_dict': model.state_dict(), 'iteration': it}, ckpt)
-            log(f"# saved {ckpt} at {it}")
+            save_ckpt(ckpt_path, it)
+            log(f"# saved {ckpt_path} at {it}")
         if args.eval_every > 0 and (it % args.eval_every == 0 or it == args.iters):
             # deterministic group-aware decode
             from bc_min import decode_layouts
-            lays, _recs = decode_layouts(model, eval_states, ready['dims'], device, use_group_head=True)
+            lays, recs = decode_layouts(model, eval_states, ready['dims'], device, use_group_head=True)
             er = await pool.rollout_groups({s['idx']: [lay] for s, lay in zip(eval_states, lays)})
             el = sum(int(er[s['idx']][0].get('leaks', 0) or 0) for s in eval_states)
             ez = sum(int(er[s['idx']][0].get('leaks', 0) or 0) == 0 for s in eval_states)
-            log(f"eval iter={it} leaks={el} zero={ez} n={len(eval_states)}")
+            sel_mean = sum(r['selected'] for r in recs) / max(1, len(recs))
+            save_ckpt(ckpt_path.with_name(ckpt_path.stem + f'-eval{it}.pt'), it)
+            key = (el, -ez)
+            tag = ''
+            if best_eval is None or key < best_eval['key']:
+                best_eval = {'key': key, 'iter': it, 'eval_leaks': el, 'eval_zero': ez}
+                save_ckpt(best_path, it)
+                tag = f" [best -> {best_path}]"
+            log(f"eval iter={it} leaks={el} zero={ez} n={len(eval_states)} selected_mean={sel_mean:.2f}{tag}")
             history[-1].update({'eval_leaks': el, 'eval_zero': ez})
     out = {'config': vars(args), 'dims': ready['dims'], 'params': sum(p.numel() for p in model.parameters()),
-           'history': history, 'wall_s': round(time.time() - t0, 2)}
+           'history': history,
+           'best_eval': None if best_eval is None else {k: best_eval[k] for k in ('iter', 'eval_leaks', 'eval_zero')},
+           'best_ckpt': str(best_path) if best_eval is not None else '',
+           'wall_s': round(time.time() - t0, 2)}
     Path(args.out).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding='utf8')
     await pool.close(); lf.close()
 

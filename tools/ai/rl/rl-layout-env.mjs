@@ -25,6 +25,17 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(HERE, '../../..');
 export const VERSION = 'act3autochess@V3_1_1';
 export const DIRS = ['UP', 'RIGHT', 'DOWN', 'LEFT'];
+
+// Optional teacher-label overrides produced by accepted layout-lab attempts.  The raw
+// browser-recorder replay stays untouched; only env.human.placements used as the BC
+// selection/position/direction target is replaced for matching (seed, round) states.
+const TEACHER_OVERRIDES_PATH = process.env.SP_TEACHER_OVERRIDES
+  || path.join(HERE, 'layout_min', 'teacher-overrides.json');
+let TEACHER_OVERRIDES = {};
+try {
+  const j = JSON.parse(fs.readFileSync(TEACHER_OVERRIDES_PATH, 'utf8'));
+  TEACHER_OVERRIDES = j && typeof j.entries === 'object' ? j.entries : {};
+} catch { /* no override file: original human labels */ }
 const SKIP_TYPES = new Set(['g.emote', 'g.watch', 'g.peek', 'g.unitStats', 'g.bandFocus', 'g.pause']);
 const quietLog = { info() {}, debug() {}, warn() {}, error() {} };
 
@@ -176,9 +187,25 @@ export function makeStateEnv(seed, round, rec, ctx, E) {
     tokens.push({ uid: p.uid, id: p.id, ownerUid: p.ownerUid, row: Number(String(key).slice(0, comma)), col: Number(String(key).slice(comma + 1)), dir: dirOk(p.dir) });
   }
   const cap = ps.deployCap;
+  const humanOriginal = pieces.filter((p) => p.zone === 'board').map((p) => ({ uid: p.uid, row: p.row, col: p.col, dir: p.dir }));
+  let humanPlacements = humanOriginal;
+  let teacherOverride = false;
+  const ov = TEACHER_OVERRIDES[`${seed}:${round}`];
+  if (ov && Array.isArray(ov.placements) && ov.placements.length) {
+    const pieceByUid = new Map(pieces.map((p) => [Number(p.uid), p]));
+    const applied = [];
+    for (const p of ov.placements) {
+      const piece = pieceByUid.get(Number(p.uid));
+      if (!piece || !Number.isFinite(Number(p.row)) || !Number.isFinite(Number(p.col))) continue;
+      applied.push({ uid: piece.uid, row: Number(p.row), col: Number(p.col), dir: dirOk(p.dir) });
+    }
+    if (applied.length) { humanPlacements = applied; teacherOverride = true; }
+  }
   const env = {
     seed, round, pid: ctx.pid, m, sched, ps, gd, cap,
-    human: { placements: pieces.filter((p) => p.zone === 'board').map((p) => ({ uid: p.uid, row: p.row, col: p.col, dir: p.dir })) },
+    human: { placements: humanPlacements },
+    humanOriginal: { placements: humanOriginal },
+    teacherOverride,
     tokens, pieces, replayMs, readyMsg: readyRow.msg,
   };
   const spec = {
