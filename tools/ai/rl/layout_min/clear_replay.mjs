@@ -12,6 +12,8 @@ import { getVersionData, setData } from '../../../../server/data.js';
 import { rememberOfficialBounds } from '../../../../shared/plugins/officialBounds.js';
 import { PHASE } from '../../../../shared/constants.js';
 import { AI_ARM_DEFAULT, AI_ROOM, AI_SEAT, AI_NOOP_LOG, AI_FOCUS_DEFAULT, buildAiOpponent, forceEmptyDiyBring } from '../lab/ai-arm.mjs';
+import { pieceBonds } from '../../../../server/match/bondsMeta.js';
+import { scoreBondCounts } from './bond_reward.mjs';
 
 export const CLEAR_VERSION_ID = 'act3autochess@V3_1_1';
 const QUIET = { info() {}, debug() {}, warn() {}, error() {} };
@@ -23,6 +25,28 @@ const DIRS_OK = new Set(['UP', 'RIGHT', 'DOWN', 'LEFT']);
 
 export function data() {
   return ACTIVE_DATA;
+}
+
+function bondScoreForPs(ps, data, stealthEnemy) {
+  const allBonds = Object.keys(data.bonds || {});
+  const sets = Object.fromEntries(allBonds.map((bid) => [bid, new Set()]));
+  const rules = ps.m?.rules ?? null;
+  const add = (p) => {
+    if (!p || p.kind !== 'chess') return;
+    let eff = [];
+    try { eff = pieceBonds(ps.gd, p, rules) || []; } catch { eff = []; }
+    const base = ps.gd.baseIdOf ? ps.gd.baseIdOf(p.id) : (p.base || p.id);
+    for (const bid of allBonds) if (eff.includes(bid)) sets[bid].add(base);
+  };
+  for (const [, p] of ps.board) add(p);
+  for (const bid of allBonds) {
+    if (data.bonds?.[bid]?.countMode !== 'BOARD_AND_DECK') continue;
+    sets[bid].clear();
+    for (const [, p] of ps.board) if (p && p.kind === 'chess' && pieceBonds(ps.gd, p, rules)?.includes(bid)) sets[bid].add(ps.gd.baseIdOf ? ps.gd.baseIdOf(p.id) : (p.base || p.id));
+    for (const p of ps.hand) if (p && p.kind === 'chess' && pieceBonds(ps.gd, p, rules)?.includes(bid)) sets[bid].add(ps.gd.baseIdOf ? ps.gd.baseIdOf(p.id) : (p.base || p.id));
+  }
+  const counts = Object.fromEntries(allBonds.map((bid) => [bid, sets[bid].size]));
+  return scoreBondCounts(data, counts, !!stealthEnemy);
 }
 
 export function roundResultOf(pp) {
@@ -160,6 +184,7 @@ export function runOne(seed, difficulty, override) {
         overrideOwnedBefore = rec.owned;
         overrideInfo = applyModelLayout(ps, override.layout);
         overrideInfo.appliedAt = `PREP Ready R${m.round}`;
+        try { overrideInfo.bond = bondScoreForPs(ps, d, override.stealthEnemy); } catch (e) { overrideInfo.verifyErrors.push(`bond score: ${e && e.message || e}`); }
         rec.layoutAfter = boardLayout(ps);
       }
       captures.set(m.round, rec);
@@ -204,10 +229,15 @@ export function evaluateLayoutOnState(state, layout) {
   const round = Number(state.round);
   const seed = Number(state.seed);
   const difficulty = state.difficulty || 'ABYSS';
-  const res = runOne(seed, difficulty, { round, layout: layout || [] });
+  const stealthEnemy = (state.enemies || []).some((t) => Number(t?.features?.[18] || 0) > 0);
+  const res = runOne(seed, difficulty, { round, layout: layout || [], stealthEnemy });
   const cap = res.captures[String(round)] || res.captures[round];
   const rr = cap && cap.result ? cap.result : null;
   const info = res.override ? res.override.info : null;
+  const bond = info && info.bond ? info.bond : { raw: 0, effective: 0, parts: {} };
+  const selectedCount = (layout || []).length;
+  const targetCount = Math.min(Number(state.cap) || 0, (state.pieces || []).length);
+  const underfill = Math.max(0, targetCount - selectedCount);
   const out = {
     state_ref: state.state_ref || null, seed, round, difficulty,
     ok: !!(res.ok && rr && info && info.ok), error: null,
@@ -218,6 +248,8 @@ export function evaluateLayoutOnState(state, layout) {
     finished: true,
     apply_ok: !!(info && info.ok), verifyErrors: info ? info.verifyErrors : ['no override info'],
     failed: info ? info.failed : [], tokenMissing: info ? info.tokenMissing : 0,
+    bondTierBonus: bond.effective, bondTierBonusRaw: bond.raw, bondParts: bond.parts,
+    selectedCount, targetCount, underfill,
     ms: res.ms, errors: res.errors, engineErrors: res.errors || [],
   };
   if (!rr) out.error = 'missing round result';

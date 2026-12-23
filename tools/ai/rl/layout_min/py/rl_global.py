@@ -205,6 +205,12 @@ async def main():
                     help='bonus when leaks == 0 (0 = legacy)')
     ap.add_argument('--gate-shaping-on-leaks', action='store_true',
                     help='Phase-1 floor mode: shaping/ceiling terms only when leaks == 0; leaks>0 gets leak penalty only')
+    ap.add_argument('--underfill-penalty', type=float, default=0.0,
+                    help='penalty per missing selected operator below min(cap, owned); disables all positive terms')
+    ap.add_argument('--bond-always', action='store_true',
+                    help='pay the normalized static bond score even when leaks > 0')
+    ap.add_argument('--layer-leak1-mult', type=float, default=0.0,
+                    help='fraction of layer shaping allowed on a one-leak round (0 disables)')
     ap.add_argument('--temp', type=float, default=1.0)
     ap.add_argument('--eval-every', type=int, default=10)
     ap.add_argument('--d', type=int, default=48)
@@ -269,7 +275,8 @@ async def main():
     log(f"anchor: BC CE(select,pos,dir) * {args.anchor_weight} + group_count CE * {args.group_anchor_weight}")
     log(f"reward: leak={args.leak_weight} leak_quad={args.leak_quad_weight} zero_bonus={args.zero_leak_bonus} "
         f"gate_shaping={args.gate_shaping_on_leaks} layer={args.layer_weight} air={args.air_weight} "
-        f"demo={args.demo_weight} bridge={args.bridge_weight} bridge_demo={args.bridge_demo_weight} bond={args.bond_weight}")
+        f"demo={args.demo_weight} bridge={args.bridge_weight} bridge_demo={args.bridge_demo_weight} bond={args.bond_weight} "
+        f"underfill={args.underfill_penalty} bond_always={args.bond_always} layer_leak1_mult={args.layer_leak1_mult}")
     history = []
     t0 = time.time()
     for it in range(1, args.iters + 1):
@@ -294,7 +301,8 @@ async def main():
             rw = torch.tensor([reward_of(m, args.leak_weight, args.layer_weight, args.air_weight,
                                          args.demo_weight, args.bridge_weight, args.bridge_demo_weight,
                                          args.bond_weight, args.leak_quad_weight, args.zero_leak_bonus,
-                                         args.gate_shaping_on_leaks) for m in ms],
+                                         args.gate_shaping_on_leaks, args.underfill_penalty,
+                                         args.bond_always, args.layer_leak1_mult) for m in ms],
                               dtype=torch.float32, device=device)
             adv = (rw - rw.mean()) / (rw.std(unbiased=False) + 1e-6) if len(rw) > 1 else rw * 0
             loss = -(adv * lp).mean()

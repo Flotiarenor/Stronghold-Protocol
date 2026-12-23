@@ -10,18 +10,10 @@ import {
 } from '../rl-layout-env.mjs';
 import { pieceBonds } from '../../../../server/match/bondsMeta.js';
 import { quantifyOperator, readData as readOperatorQuantData } from './operator_quantify.mjs';
+import { scoreBondCounts } from './bond_reward.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TARGET_BONDS = ['lethaniaShip', 'preciShip', 'arcaneShip', 'visiShip'];
-// Raw reward points of member-count tiers (index = tier-1). Base activation tiers carry 0; only the explicit
-// upgrade milestones are paid. Lethania 6 is 300, precision 3 is 1000, arcane 3 is 800 (+1200 vs stealth).
-const BOND_TIER_VALUE = {
-  lethaniaShip: [0.0, 300.0], // 6 members = big-section chance/ASPD/summon cap
-  preciShip: [0.0, 1000.0],   // 3 members = ALL ranged + 30% DEF/RES penetration
-  arcaneShip: [0.0, 800.0],   // 3 members = low-HP amp + stacking RES shred (cap up to -100) + stealth reveal
-  visiShip: [0.0, 0.0],
-};
-const STEALTH_ARCANE_BONUS = 1200.0;
 const TILES = [];
 for (let r = 9; r <= 12; r++) for (let c = 2; c <= 10; c++) TILES.push([r, c]);
 function num(v, d = 0) { const x = Number(v); return Number.isFinite(x) ? x : d; }
@@ -442,41 +434,47 @@ function hasStealthEnemy(env, E) {
 
 function candidateBondSummary(env, E, placements) {
   const live = livePieces(env);
-  const sets = Object.fromEntries(TARGET_BONDS.map((b) => [b, new Set()]));
+  const allBonds = Object.keys(E.DATA.bonds || {});
+  const sets = Object.fromEntries(allBonds.map((b) => [b, new Set()]));
   const rules = env.m.rules ?? env.ps.m?.rules ?? null;
   const add = (p) => {
     if (!p || p.kind !== 'chess') return;
     let eff = [];
     try { eff = pieceBonds(env.gd, p, rules) || []; } catch { /* none */ }
     const base = env.gd.baseIdOf ? env.gd.baseIdOf(p.id) : (p.base || p.id);
-    for (const bid of TARGET_BONDS) if (eff.includes(bid)) sets[bid].add(base);
+    for (const bid of allBonds) if (eff.includes(bid)) sets[bid].add(base);
   };
   for (const pl of placements || []) add(live.get(pl.uid));
   // 远见 counts board + bench (BOARD_AND_DECK): candidate placement does not remove ownership.
-  for (const bid of TARGET_BONDS) {
+  for (const bid of allBonds) {
     if (E.DATA.bonds?.[bid]?.countMode !== 'BOARD_AND_DECK') continue;
     sets[bid].clear();
     for (const [, p] of env.ps.board) addFor(p, sets, bid, rules, env);
     // BOARD_AND_DECK counts board + hand (整备区); the temporary slots do not count.
     for (const p of env.ps.hand) addFor(p, sets, bid, rules, env);
   }
+  const counts = Object.fromEntries(allBonds.map((bid) => [bid, sets[bid].size]));
+  const stealthEnemy = hasStealthEnemy(env, E);
+  const scored = scoreBondCounts(E.DATA, counts, stealthEnemy);
   const summary = {};
-  let score = 0;
   for (const bid of TARGET_BONDS) {
     const b = E.DATA.bonds?.[bid] || {};
     const th = Array.isArray(b.thresholds) && b.thresholds.length ? b.thresholds.slice().sort((a, c) => a - c) : [b.activeCount || 1];
-    const count = sets[bid].size;
+    const count = counts[bid];
     let tier = 0;
     for (const n of th) if (count >= n) tier++;
     const next = th.find((n) => count < n);
     summary[bid] = { count, tier, thresholds: th, active: tier >= 1, nextThreshold: next ?? null, gap: next == null ? 0 : next - count };
-    const values = BOND_TIER_VALUE[bid] || [0, 0];
-    score += tier > 0 ? (values[Math.min(tier, values.length) - 1] || 0) : 0;
   }
-  const stealthEnemy = hasStealthEnemy(env, E);
-  const stealthArcaneBonus = stealthEnemy && summary.arcaneShip.tier >= 2 ? STEALTH_ARCANE_BONUS : 0;
-  score += stealthArcaneBonus;
-  return { candidateBonds: summary, bondTierBonus: score, stealthEnemy, stealthArcaneBonus };
+  return {
+    candidateBonds: summary,
+    allBonds: scored.parts,
+    bondTierBonus: scored.effective,
+    bondTierBonusRaw: scored.raw,
+    bondEffectiveCap: 1000,
+    stealthEnemy,
+    stealthArcaneBonus: stealthEnemy && counts.arcaneShip >= 3 ? 200 : 0,
+  };
 }
 
 function addFor(p, sets, bid, rules, env) {
@@ -498,8 +496,12 @@ function rolloutWithLayerSplit(env, E, layout) {
   const bridge = bridgeShaping(env, E, layout || []);
   const bridgeDemoResult = bridgeDemo(env, E, layout || []);
   const bond = candidateBondSummary(env, E, layout || []);
+  const selectedCount = (layout || []).length;
+  const targetCount = Math.min(Number(env.cap) || 0, env.pieces.length);
+  const underfill = Math.max(0, targetCount - selectedCount);
   return {
     ...r,
+    selectedCount, targetCount, underfill,
     airShaping: air.airShaping,
     airShapingDetails: air.airShapingDetails,
     demoShaping: demo.demoShaping,
@@ -509,7 +511,9 @@ function rolloutWithLayerSplit(env, E, layout) {
     bridgeDemoShaping: bridgeDemoResult.bridgeDemoShaping,
     bridgeDemoShapingDetails: bridgeDemoResult.bridgeDemoShapingDetails,
     candidateBonds: bond.candidateBonds,
+    allBonds: bond.allBonds,
     bondTierBonus: bond.bondTierBonus,
+    bondTierBonusRaw: bond.bondTierBonusRaw,
     stealthEnemy: bond.stealthEnemy,
     stealthArcaneBonus: bond.stealthArcaneBonus,
     prepPositionalLayerGains: prep,

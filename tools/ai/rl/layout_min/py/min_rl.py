@@ -32,7 +32,8 @@ def fixed_layer_sum(m):
 
 def reward_of(m, leak_weight=100.0, layer_weight=0.0, air_weight=0.0, demo_weight=0.0,
               bridge_weight=0.0, bridge_demo_weight=0.0, bond_tier_weight=0.0,
-              leak_quad_weight=0.0, zero_leak_bonus=0.0, gate_shaping_on_leaks=False):
+              leak_quad_weight=0.0, zero_leak_bonus=0.0, gate_shaping_on_leaks=False,
+              underfill_penalty=0.0, bond_always=False, layer_leak1_mult=0.0):
     """Exact-env reward.
 
     Legacy mode (gate_shaping_on_leaks=False, leak_quad_weight=0, zero_leak_bonus=0)
@@ -45,12 +46,28 @@ def reward_of(m, leak_weight=100.0, layer_weight=0.0, air_weight=0.0, demo_weigh
         return -50.0 * leak_weight
     leaks = float(m.get('leaks') or 0)
     unfinished = -5.0 if not m.get('finished') else 0.0
+    underfill = max(0.0, float(m.get('underfill') or 0))
+    if underfill_penalty and underfill > 0.0:
+        return -float(underfill_penalty) * underfill + unfinished
     shaping = (float(layer_weight) * target_layers(m)
                + float(air_weight) * float(m.get('airShaping') or 0)
                + float(demo_weight) * float(m.get('demoShaping') or 0)
                + float(bridge_weight) * float(m.get('bridgeShaping') or 0)
                + float(bridge_demo_weight) * float(m.get('bridgeDemoShaping') or 0)
                + float(bond_tier_weight) * float(m.get('bondTierBonus') or 0))
+    if bond_always:
+        # New dense static-bond mode: bond score is combat power and is paid even
+        # when leaks > 0.  Leaks remain steeply penalised; layers only keep a
+        # partial score on a single low-leak round.  Underfill was handled above.
+        bond_term = float(bond_tier_weight) * float(m.get('bondTierBonus') or 0)
+        layer_term = float(layer_weight) * target_layers(m)
+        other_shaping = (shaping - layer_term - bond_term)
+        if leaks <= 0.0:
+            return float(zero_leak_bonus) + bond_term + shaping + unfinished
+        leak_pen = -(float(leak_weight) * leaks + float(leak_quad_weight) * leaks * leaks)
+        if leaks == 1.0 and layer_leak1_mult > 0.0:
+            return leak_pen + bond_term + layer_term * float(layer_leak1_mult) + unfinished
+        return leak_pen + bond_term + unfinished
     if gate_shaping_on_leaks:
         if leaks <= 0.0:
             return float(zero_leak_bonus) + shaping + unfinished
